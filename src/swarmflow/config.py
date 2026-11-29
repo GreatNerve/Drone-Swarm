@@ -3,6 +3,9 @@ import math
 
 GEOMETRIES = ("grid", "circle", "square", "triangle")
 WORLDS = ("empty", "hills", "canyon", "pillars")
+# GPS and radio levels for close formation flight (RTK-class GPS, ~10 Hz broadcasts); `eval --realistic-sensing`.
+REALISTIC_SENSING = {"gps_noise": 0.03, "gps_bias": 0.1, "latency": 0.1, "packet_loss": 0.1, "noise": 0.03,
+                     "dropout": 0.05}
 
 
 @dataclass(frozen=True)
@@ -22,8 +25,14 @@ class Config:
     sensor_range: float = 7.0
     neighbors: int = 6
     obstacles: int = 6
-    noise: float = 0.0
+    noise: float = 0.0  # per-row noise (m) and loss probability of sensed objects and neighbours
     dropout: float = 0.0
+    gps_noise: float = 0.0  # white GPS position noise (m)
+    gps_bias: float = 0.0  # spread (m) of each drone's slowly drifting GPS bias
+    gps_tau: float = 5.0  # bias correlation time (s)
+    latency: float = 0.0  # neighbour broadcast delay (s), rounded to whole steps
+    packet_loss: float = 0.0  # chance that one neighbour broadcast is lost; the last one received is kept
+    stale_after: float = 0.5  # a neighbour unheard this long (s) beyond the latency is masked out
     recovery_position: float = 0.35
     recovery_velocity: float = 0.35
     recovery_hold: float = 1.0
@@ -52,13 +61,16 @@ class Config:
             raise ValueError("rays must be a nonnegative integer")
         for key in ("dt", "duration", "radius", "spacing", "altitude", "stand_off",
                     "max_speed", "max_accel", "response_time", "sensor_range",
-                    "recovery_position", "recovery_velocity", "recovery_hold", "ray_range"):
+                    "recovery_position", "recovery_velocity", "recovery_hold", "ray_range", "gps_tau",
+                    "stale_after"):
             if getattr(self, key) <= 0:
                 raise ValueError(f"{key} must be positive")
         if self.spacing <= 2 * self.radius + 0.2:
             raise ValueError("spacing must leave at least 0.2 m of surface clearance")
         if not 0 <= self.dropout < 1 or self.noise < 0:
             raise ValueError("dropout must be in [0, 1); noise must be nonnegative")
+        if not 0 <= self.packet_loss < 1 or min(self.gps_noise, self.gps_bias, self.latency) < 0:
+            raise ValueError("packet_loss must be in [0, 1); GPS noise, bias and latency must be nonnegative")
         if not 0 <= self.target_speed < self.max_speed:
             raise ValueError("target_speed must be nonnegative and below max_speed")
         if self.dt > 0.1 or self.dt / self.substeps > self.response_time / 2:
@@ -66,3 +78,10 @@ class Config:
 
     def to_dict(self):
         return asdict(self)
+
+
+def sample_sensing(rng, level):
+    """Sensing realism for one training episode: clean a quarter of the time, else each preset value x U(0, level)."""
+    if level <= 0 or rng.random() < 0.25:
+        return {}
+    return {key: value * float(rng.uniform(0, level)) for key, value in REALISTIC_SENSING.items()}

@@ -14,7 +14,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 # The eight scenarios behind the documented 24-episode baseline in docs/validation.md.
 VALIDATION_SCENARIOS = ("hold", "follow", "crossing", "head_on", "double_crossing", "slalom", "turn", "gust")
 OBSTACLE_SCENARIOS = ("crossing", "head_on", "double_crossing", "multi_crossing", "recover_crossing", "popup",
-                      "manoeuvring")
+                      "manoeuvring", "drone_failure")
 # Acceptance targets from docs/research-plan.md: no collisions, >=95% of events recovered within 5 s.
 RECOVERY_LIMIT_S = 5.0
 RECOVERY_RATE = 0.95
@@ -256,22 +256,23 @@ TESTS = (
          f"slot error < {FORMATION_RMSE_M:g} m on hold/follow/turn/agile_leader",
          "training.md · Stage 1; make train-stage1", "reuses model, else ~30-60 min", _run_stage(1),
          ("hold", "follow", "turn", "agile_leader"), watch=LEARNED_VIEW.format("models/stage1-seed0/best.pt")),
-    Test(10, "stage2", "Stage 2 training: + crossing/head-on/pop-up/manoeuvring",
+    Test(10, "stage2", "Stage 2 training: + crossing/head-on/pop-up/manoeuvring/drone failure",
          "Evaluates models/stage2-seed0/best.pt (training it first if needed: 2M PPO steps from the stage 1 best, "
-         "adding crossing, head-on, overlapping, pop-up and manoeuvring objects) against the baseline.",
+         "adding crossing, head-on, overlapping, pop-up and manoeuvring objects and a failed drone) against the "
+         "baseline.",
          f"learned policy: no failures, >={RECOVERY_RATE:.0%} of events recovered within {RECOVERY_LIMIT_S:g} s, "
          f"slot error < {FORMATION_RMSE_M:g} m on hold/follow/turn/agile_leader",
          "training.md · Stage 2; make train-stage2", "reuses model, else ~1-2 h", _run_stage(2),
          ("hold", "follow", "turn", "agile_leader", "crossing", "head_on", "multi_crossing", "recover_crossing",
-          "popup", "manoeuvring"), watch=LEARNED_VIEW.format("models/stage2-seed0/best.pt")),
+          "popup", "manoeuvring", "drone_failure"), watch=LEARNED_VIEW.format("models/stage2-seed0/best.pt")),
     Test(11, "stage3", "Stage 3 training: full benchmark",
          "Evaluates models/stage3-seed0/best.pt (training it first if needed: 2M PPO steps from the stage 2 best "
-         "with repeated crossings and wind) against the baseline on the twelve learned-policy scenarios.",
+         "with repeated crossings and wind) against the baseline on the thirteen learned-policy scenarios.",
          f"learned policy: no failures, >={RECOVERY_RATE:.0%} of events recovered within {RECOVERY_LIMIT_S:g} s, "
          f"slot error < {FORMATION_RMSE_M:g} m on hold/follow/turn/agile_leader",
          "training.md · Stage 3; make train-stage3", "reuses model, else ~2 h", _run_stage(3),
          ("hold", "follow", "crossing", "head_on", "double_crossing", "multi_crossing", "recover_crossing", "popup",
-          "manoeuvring", "turn", "agile_leader", "gust"),
+          "manoeuvring", "drone_failure", "turn", "agile_leader", "gust"),
          watch=LEARNED_VIEW.format("models/stage3-seed0/best.pt")),
 )
 

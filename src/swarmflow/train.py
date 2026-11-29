@@ -7,13 +7,14 @@ import signal
 import threading
 import time
 from collections import deque
+from dataclasses import replace
 from pathlib import Path
 import numpy as np
 import torch
 from torch.nn import functional as F
 
 from .baseline import PredictiveController
-from .config import Config
+from .config import Config, sample_sensing
 from .env import SwarmEnv
 from .evaluate import aggregate, checkpoint_score, min_obstacle_clearance, run_episode, selection_score
 from .files import (append_jsonl, dumps, load_torch, portable_path, read_json, read_jsonl, save_torch_atomic,
@@ -121,15 +122,17 @@ class StopRequest:
 class Worker:
     """One environment that starts a new random training episode whenever the current one ends."""
 
-    def __init__(self, config, scenarios, rng, failure_reset):
+    def __init__(self, config, scenarios, rng, failure_reset, sensing=0.0):
         self.config, self.scenarios, self.rng, self.failure_reset = config, scenarios, rng, failure_reset
+        self.sensing = sensing
         self.interval = max(1, int(2.0 / config.dt))
         self.ring = deque(maxlen=4)
         self.restores = 0
         self.start_episode()
 
     def start_episode(self):
-        self.env = SwarmEnv(self.config, str(self.rng.choice(self.scenarios)))
+        scenario = str(self.rng.choice(self.scenarios))
+        self.env = SwarmEnv(replace(self.config, **sample_sensing(self.rng, self.sensing)), scenario)
         self.observations, _ = self.env.reset(seed=int(self.rng.integers(*TRAINING_SEEDS)))
         self.restores = 0
         self.ring.clear()
@@ -211,18 +214,20 @@ def _fit_clone(model, optimizer, demo, epochs, rng, device, batch_size=1024):
     return float(np.mean(losses)) if losses else float("nan")
 
 
-def _collect(model, teacher, config, scenarios, steps, rng, device, data, labels, noise=None):
+def _collect(model, teacher, config, scenarios, steps, rng, device, data, labels, noise=None, sensing=0.0):
     """Fly `steps` team steps and record every state with the teacher's action as its label.
 
     With `noise` the teacher flies with that much action noise (DART); otherwise the student
-    flies (DAgger). Returns (episodes finished, failed episodes).
+    flies (DAgger). `sensing` randomises sensing realism per episode (config.sample_sensing).
+    Returns (episodes finished, failed episodes).
     """
     student = ModelController(model, device)
     env = None
     episodes = failures = 0
     for _ in range(steps):
         if env is None or not env.agents:
-            env = SwarmEnv(config, str(rng.choice(scenarios)))
+            scenario = str(rng.choice(scenarios))
+            env = SwarmEnv(replace(config, **sample_sensing(rng, sensing)), scenario)
             observations, _ = env.reset(seed=int(rng.integers(*TRAINING_SEEDS)))
         targets = teacher(observations)
         packed = stack_observations(observations)
@@ -275,12 +280,13 @@ def _clone_row(round_index, steps, epochs, demo, episodes, failures, mse):
             "hard_state_share": demo[3], "final_epoch_mse": mse}
 
 
-def demonstrations(model, config, scenarios, steps, rng, device, teacher_margins=(0.35, 0.08), hard_weight=1.0):
+def demonstrations(model, config, scenarios, steps, rng, device, teacher_margins=(0.35, 0.08), hard_weight=1.0,
+                   sensing=0.0):
     """Teacher-labelled states visited by the current student, without refitting (fallback for old runs)."""
     data = {key: [] for key in OBSERVATION_KEYS}
     labels = []
     _collect(model, PredictiveController(config, *teacher_margins), config, scenarios, steps, rng, device,
-             data, labels)
+             data, labels, sensing=sensing)
     return _demo_tensors(data, labels, device, config.radius, hard_weight)
 
 
@@ -347,7 +353,8 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
           init_log_std=None, critic_warmup=None, normalize_rewards=True, eval_every=25000, eval_seeds=5,
           eval_scenarios=None, snapshot_every=0, threads=None, continue_run=False, stage=None,
           width=64, min_log_std=-3.0, bc_coef=1.0, bc_coef_end=0.5, bc_batch=1024, pipeline_version=None,
-          teacher_margins=(0.7, 0.3), hard_weight=1.0, gap_features=False, threat_features=False, stop_at=None):
+          teacher_margins=(0.7, 0.3), hard_weight=1.0, gap_features=False, threat_features=False,
+          sensor_randomization=0.0, stop_at=None):
     """Train the shared drone policy and return the path of latest.pt.
 
     The output folder receives latest.pt (after every update and every cloning round, for resuming),
@@ -356,6 +363,9 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
     With clone_steps the run first clones the predictive controller (DART + DAgger) on its own
     scenarios, also when resuming from an earlier stage, and keeps that teacher data as an
     imitation loss inside PPO whose weight decays from bc_coef to bc_coef_end over the run.
+
+    sensor_randomization > 0 samples GPS, radio and sensor errors for every training and cloning episode
+    (config.sample_sensing); validation and best.pt selection stay on the clean sensing of `config`.
 
     stop_at (a time.monotonic() value) ends this session at the next safe point, as Ctrl+C does.
 
@@ -384,7 +394,7 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
              "eval_scenarios": list(eval_scenarios or scenarios), "snapshot_every": snapshot_every,
              "seed": seed, "stage": stage, "bc_coef": bc_coef, "bc_coef_end": bc_coef_end, "bc_batch": bc_batch,
              "pipeline_version": pipeline_version, "teacher_margins": [float(m) for m in teacher_margins],
-             "hard_weight": float(hard_weight)}
+             "hard_weight": float(hard_weight), "sensor_randomization": float(sensor_randomization)}
     central_critic = critic == "central"
     prior_steps = 0
     checkpoint = None
@@ -639,7 +649,8 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
                 for round_index in range(rounds_done, dagger_rounds + 1):
                     start = len(labels)
                     episodes_done, failures = _collect(model, teacher, config, hyper["scenarios"], clone_steps, rng,
-                                                       device, data, labels, clone_noise if round_index == 0 else None)
+                                                       device, data, labels, clone_noise if round_index == 0 else None,
+                                                       hyper["sensor_randomization"])
                     demo = _demo_tensors(data, labels, device, config.radius, hyper["hard_weight"])
                     mse = _fit_clone(model, clone_optimizer, demo, clone_epochs, rng, device)
                     row = _clone_row(round_index, clone_steps, clone_epochs, demo, episodes_done, failures, mse)
@@ -673,7 +684,8 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
                 else:
                     print("Rebuilding the teacher dataset for the imitation loss", flush=True)
                     demo = demonstrations(model, config, hyper["scenarios"], clone_steps, rng, device,
-                                          hyper["teacher_margins"], hyper["hard_weight"])
+                                          hyper["teacher_margins"], hyper["hard_weight"],
+                                          hyper["sensor_randomization"])
             del data, labels
             if total_steps > 0:
                 if not state["start_validated"] or (continue_run and not progress):
@@ -688,7 +700,8 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
                     save_latest()
                 if stop.requested:
                     stop_now("validation")
-            workers = [Worker(config, hyper["scenarios"], rng, hyper["failure_reset"]) for _ in range(n_envs)] \
+            workers = [Worker(config, hyper["scenarios"], rng, hyper["failure_reset"], hyper["sensor_randomization"])
+                       for _ in range(n_envs)] \
                 if total_steps > 0 else []
             snapshot_every = hyper["snapshot_every"]
             next_snapshot = (prior_steps // snapshot_every + 1) * snapshot_every if snapshot_every > 0 else None

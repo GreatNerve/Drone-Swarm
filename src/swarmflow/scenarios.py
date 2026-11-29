@@ -4,7 +4,8 @@ import numpy as np
 from .config import GEOMETRIES
 
 SCENARIOS = ("hold", "follow", "crossing", "head_on", "double_crossing", "multi_crossing", "recover_crossing",
-             "popup", "manoeuvring", "slalom", "dense", "turn", "agile_leader", "gust", "pilot", "terrain_follow")
+             "popup", "manoeuvring", "drone_failure", "slalom", "dense", "turn", "agile_leader", "gust", "pilot",
+             "terrain_follow")
 
 
 @dataclass

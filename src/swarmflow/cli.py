@@ -4,7 +4,7 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
-from .config import Config
+from .config import REALISTIC_SENSING, Config
 from .scenarios import SCENARIOS
 
 TRAIN_OPTIONS = ("total_steps", "horizon", "epochs", "seed", "scenarios", "clone_steps", "clone_epochs",
@@ -12,7 +12,7 @@ TRAIN_OPTIONS = ("total_steps", "horizon", "epochs", "seed", "scenarios", "clone
                  "failure_reset", "envs", "lr", "minibatch", "entropy", "target_kl", "init_log_std",
                  "critic_warmup", "eval_every", "eval_seeds", "eval_scenarios", "snapshot_every", "threads",
                  "continue_run", "width", "min_log_std", "bc_coef", "bc_coef_end", "teacher_margins", "hard_weight",
-                 "gap_features", "threat_features")
+                 "gap_features", "threat_features", "sensor_randomization")
 
 
 def _safe_output():
@@ -51,6 +51,13 @@ def main():
     evaluation.add_argument("--obstacles", type=int)
     evaluation.add_argument("--rays", type=int)
     evaluation.add_argument("--ray-range", type=float, dest="ray_range")
+    evaluation.add_argument("--realistic-sensing", action="store_true",
+                            help=f"GPS, radio and sensor errors of config.REALISTIC_SENSING ({REALISTIC_SENSING}); "
+                                 "the flags below override single values")
+    evaluation.add_argument("--gps-noise", type=float, help="White GPS position noise in m")
+    evaluation.add_argument("--gps-bias", type=float, help="Spread in m of each drone's slowly drifting GPS bias")
+    evaluation.add_argument("--latency", type=float, help="Neighbour broadcast delay in s (whole steps)")
+    evaluation.add_argument("--packet-loss", type=float, help="Chance that one neighbour broadcast is lost")
     for command in (view, evaluation):
         command.add_argument("--filter-margin", type=float,
                              help="Safety filter: take over below this predicted surface gap in m (default 0.1)")
@@ -113,6 +120,9 @@ def main():
     training.add_argument("--threat-features", dest="threat_features", action="store_true", default=None,
                           help="Also give closest-approach time and gap, pooled by several attention queries "
                                "(needs --gap-features)")
+    training.add_argument("--sensor-randomization", type=float, metavar="LEVEL",
+                          help="Per episode, scale each REALISTIC_SENSING value by U(0, LEVEL); a quarter of the "
+                               "episodes stay clean (0: off; stages use 1.5)")
     training.add_argument("--critic-warmup", type=int, help="First PPO updates that train only the critic")
     training.add_argument("--eval-every", type=int, help="Validate (and maybe save best.pt) every N environment steps")
     training.add_argument("--eval-seeds", type=int, help="Selection episodes per scenario at each validation")
@@ -209,8 +219,10 @@ def main():
                                 args.seed_start, args.scenarios, args.safety_filter)
             return
         overrides = {key: getattr(args, key) for key in
-                     ("drones", "duration", "noise", "dropout", "obstacles", "rays", "ray_range")
-                     if getattr(args, key, None) is not None}
+                     ("drones", "duration", "noise", "dropout", "obstacles", "rays", "ray_range", "gps_noise",
+                      "gps_bias", "latency", "packet_loss") if getattr(args, key, None) is not None}
+        if getattr(args, "realistic_sensing", False):
+            overrides = {**REALISTIC_SENSING, **overrides}
         if args.command in ("pipeline", "train"):
             budget = args.hours * 3600 if args.hours is not None else (
                 args.minutes * 60 if args.minutes is not None else None)

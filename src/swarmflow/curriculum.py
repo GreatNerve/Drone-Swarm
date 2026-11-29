@@ -15,7 +15,7 @@ TEST_SEED_START = 100000
 # Slalom (static spheres sitting on the formation slots) is left out of the learned-policy benchmark;
 # the baseline tests still cover it, and `swarmflow eval --scenarios slalom` tests a model on it.
 SHOWCASE_SCENARIOS = ("hold", "follow", "crossing", "head_on", "double_crossing", "multi_crossing", "recover_crossing",
-                      "popup", "manoeuvring", "turn", "agile_leader", "gust")
+                      "popup", "manoeuvring", "drone_failure", "turn", "agile_leader", "gust")
 
 
 @dataclass(frozen=True)
@@ -45,14 +45,16 @@ class Stage:
 # Version 6: overlapping multi-object crossings (stages 2-3) and per-object gap, closing-speed and
 # closest-approach features pooled by four attention queries, so several threats are seen at once.
 # Version 7: harder scenarios: recover_crossing, popup, manoeuvring objects and an agile (braking, weaving) leader.
-PIPELINE_VERSION = 7
+# Version 8: GPS bias/noise, broadcast latency and packet loss randomised per training episode, and drone_failure.
+PIPELINE_VERSION = 8
 
 STAGES = {
     1: Stage(1, "Formation keeping: hold, follow, turn and an agile target",
              ("hold", "follow", "turn", "agile_leader"), 1_000_000, clone_steps=10_000, dagger_rounds=3),
-    2: Stage(2, "Moving obstacles: crossing, overlapping, pop-up and manoeuvring objects, keeping the stage 1 tasks",
+    2: Stage(2, "Moving obstacles: crossing, overlapping, pop-up and manoeuvring objects, a failed drone, keeping "
+                "the stage 1 tasks",
              ("hold", "follow", "turn", "agile_leader", "crossing", "head_on", "multi_crossing", "recover_crossing",
-              "popup", "manoeuvring"), 1_000_000, resume_from=1,
+              "popup", "manoeuvring", "drone_failure"), 1_000_000, resume_from=1,
              clone_steps=20_000, dagger_rounds=3, lr=1e-4, failure_reset=True),
     3: Stage(3, "Full benchmark: repeated crossings and wind gusts, keeping the earlier tasks",
              SHOWCASE_SCENARIOS, 1_000_000, resume_from=2,
@@ -63,7 +65,8 @@ STAGES = {
 COMMON = {"envs": 8, "horizon": 256, "epochs": 5, "minibatch": 2048, "eval_every": 100_000,
           "eval_seeds": 20, "snapshot_every": 500_000, "width": 128, "min_log_std": -3.0,
           "entropy": 0.0, "bc_coef": 1.0, "bc_coef_end": 0.5, "teacher_margins": (0.7, 0.3),
-          "gap_features": True, "threat_features": True, "pipeline_version": PIPELINE_VERSION}
+          "gap_features": True, "threat_features": True, "sensor_randomization": 1.5,
+          "pipeline_version": PIPELINE_VERSION}
 
 
 def stage_dir(number, seed, models_dir=MODELS_DIR):

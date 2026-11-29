@@ -1,7 +1,7 @@
 # train-stageN, continue-stageN and test-N are pattern rules; listing them in .PHONY would disable them.
 .PHONY: help install run view view-best view-baseline test tests test-list eval train training run-train \
 	train-full train-full-multi train-smoke eval-smoke eval-stage1 eval-stage2 eval-stage3 \
-	showcase view-learned eval-heldout eval-noisy eval-dense status quantize eval-filter view-filter \
+	showcase view-learned eval-heldout eval-noisy eval-dense status quantize eval-filter view-filter eval-robust \
 	v2-test v2-view v2-info train-session
 
 PYTHON := $(shell if [ -x .venv/bin/python ]; then echo .venv/bin/python; \
@@ -30,6 +30,7 @@ help:
 	@echo ""
 	@echo "  make quantize             Small actor-only models of models/showcase/best.pt (VARIANTS=\"$(VARIANTS)\")"
 	@echo "  make eval-filter          Showcase model behind the safety filter on 20 development seeds"
+	@echo "  make eval-robust          Showcase model with realistic GPS, radio and sensor errors on 20 development seeds"
 	@echo "  make view-filter          Viewer with the showcase model behind the safety filter"
 	@echo ""
 	@echo "  make install              Install/update the Python environment (PY_VERSION=$(PY_VERSION))"
@@ -121,13 +122,13 @@ eval-stage1:
 eval-stage2:
 	$(PYTHON) -m swarmflow eval --policy learned \
 		--checkpoint $(MODELS)/stage2-seed$(SEED)/best.pt \
-		--scenarios hold follow turn agile_leader crossing head_on multi_crossing recover_crossing popup manoeuvring --seeds $(SEEDS_N) \
+		--scenarios hold follow turn agile_leader crossing head_on multi_crossing recover_crossing popup manoeuvring drone_failure --seeds $(SEEDS_N) \
 		--output $(MODELS)/stage2-seed$(SEED)/dev-evaluation.json
 
 eval-stage3:
 	$(PYTHON) -m swarmflow eval --policy learned \
 		--checkpoint $(MODELS)/stage3-seed$(SEED)/best.pt \
-		--scenarios hold follow crossing head_on double_crossing multi_crossing recover_crossing popup manoeuvring turn agile_leader gust --seeds $(SEEDS_N) \
+		--scenarios hold follow crossing head_on double_crossing multi_crossing recover_crossing popup manoeuvring drone_failure turn agile_leader gust --seeds $(SEEDS_N) \
 		--output $(MODELS)/stage3-seed$(SEED)/dev-evaluation.json
 
 showcase:
@@ -142,8 +143,14 @@ quantize:
 eval-filter:
 	$(PYTHON) -m swarmflow eval --policy learned --safety-filter \
 		--checkpoint $(MODELS)/showcase/best.pt \
-		--scenarios hold follow crossing head_on double_crossing multi_crossing recover_crossing popup manoeuvring turn agile_leader gust --seeds $(SEEDS_N) \
+		--scenarios hold follow crossing head_on double_crossing multi_crossing recover_crossing popup manoeuvring drone_failure turn agile_leader gust --seeds $(SEEDS_N) \
 		--output $(MODELS)/showcase/dev-evaluation-filter.json
+
+eval-robust:
+	$(PYTHON) -m swarmflow eval --policy learned --realistic-sensing \
+		--checkpoint $(MODELS)/showcase/best.pt \
+		--scenarios hold follow crossing head_on double_crossing multi_crossing recover_crossing popup manoeuvring drone_failure turn agile_leader gust --seeds $(SEEDS_N) \
+		--output $(MODELS)/showcase/dev-evaluation-robust.json
 
 view-filter:
 	$(PYTHON) -m swarmflow view --safety-filter --checkpoint $(MODELS)/showcase/best.pt

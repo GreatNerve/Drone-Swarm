@@ -42,17 +42,19 @@ The training keeps the computer awake by itself while it runs (macOS, Windows an
 1. **Stage 1, formation keeping** (hold, follow, turn, and `agile_leader`: the target speeds up, brakes and weaves), saved to `models/stage1-seed0/`:
    - behavior cloning from the hand-coded controller, with 3 DAgger rounds;
    - 1,000,000 PPO steps.
-2. **Stage 2, moving obstacles** (adds crossing, head-on and overlapping objects: `multi_crossing` sends 2–4 objects from mixed sides 0.4–4 s apart; `recover_crossing` sends a second object while drones fly back to their slots; `popup` objects appear 2–3.5 m away; `manoeuvring` objects change heading mid-flight), saved to `models/stage2-seed0/`:
+2. **Stage 2, moving obstacles** (adds crossing, head-on and overlapping objects: `multi_crossing` sends 2–4 objects from mixed sides 0.4–4 s apart; `recover_crossing` sends a second object while drones fly back to their slots; `popup` objects appear 2–3.5 m away; `manoeuvring` objects change heading mid-flight; in `drone_failure` one drone stops responding at 4–8 s and drifts, and the others fly around it), saved to `models/stage2-seed0/`:
    - starts from stage 1's `best.pt`;
    - behavior cloning + 3 DAgger rounds on these obstacle scenarios, so the network learns avoidance from the teacher;
    - 1,000,000 PPO steps with an imitation loss (fine-tuning; the best of the cloned start and the PPO checkpoints is kept).
 3. **Stage 3, the full benchmark** (adds repeated crossings and wind), saved to `models/stage3-seed0/`: the same recipe, starting from stage 2's `best.pt`, 1,000,000 PPO steps. Slalom, with static spheres on the formation slots, is not part of the learned-policy benchmark; see [training.md](training.md) Part D.
 4. **Showcase**:
    - picks the best final model (across all trained seeds);
-   - tests it against the hand-coded baseline on 12 scenarios × 20 seeds it has never seen;
+   - tests it against the hand-coded baseline on 13 scenarios × 20 seeds it has never seen;
    - tests the same model again behind the optional safety filter (section 4), reported separately;
    - stores everything in `models/showcase/`.
 5. **Quantization**: small copies of the showcase model in `models/showcase/quantized/` (section 5).
+
+Every training episode (all stages) draws its own GPS bias and noise, radio latency, packet loss and sensor noise, from clean (a quarter of episodes) up to 1.5× the realistic level in `config.REALISTIC_SENSING`, so the policy does not rely on perfect information (`--sensor-randomization`, 0 turns it off). Validation and `best.pt` selection use clean sensing; `make eval-robust` tests the showcase model at the realistic level (`eval --realistic-sensing`, or `--gps-noise`, `--gps-bias`, `--latency`, `--packet-loss`).
 
 Every 100,000 steps the model is validated on 20 seeds per scenario. Whenever it beats its previous best it is saved as `best.pt`; the score asks for at least 0.15 m clearance from moving objects, not only for no crash (training.md Part F). Each stage continues from the previous stage's `best.pt`.
 
