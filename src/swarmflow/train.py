@@ -16,11 +16,13 @@ from torch.nn import functional as F
 from .baseline import PredictiveController
 from .config import Config, sample_sensing
 from .env import SwarmEnv
-from .evaluate import aggregate, checkpoint_score, min_obstacle_clearance, run_episode, selection_score
+from .evaluate import aggregate, checkpoint_score, min_obstacle_clearance, selection_score
 from .files import (append_jsonl, dumps, load_torch, portable_path, read_json, read_jsonl, save_torch_atomic,
                     sanitize, write_json_atomic, write_text_atomic)
+from .parallel import (Pool, TrainingEnvs, collect_lane, describe_device, device_rng_state, episode, model_spec,
+                       pick_device, resolve_workers, set_controller, set_device_rng_state)
 from .policy import (ACTOR_FORMAT, CHECKPOINT_FORMAT, CHECKPOINT_FORMATS, OBSERVATION_KEYS, ActorCritic,
-                     ModelController, stack_observations, stack_teams, tensors)
+                     stack_teams, tensors)
 
 # Episode seeds: training rollouts and cloning draw from 0..999, checkpoint selection uses 5000+,
 # development validation uses 1000+ and the final held-out test uses 100000+.
@@ -30,6 +32,9 @@ HARD_OBJECT_GAP_M = 2.0
 HARD_NEIGHBOR_GAP_M = 0.6
 TEACHER_DATA_DIR = "teacher-data"
 MAX_BAD_UPDATES = 3
+# Cloning flies several lanes (environments with their own random streams) at once; each lane flies at least
+# this many steps (about four episodes), so few labelled states come from episodes cut off at the lane's end.
+CLONE_LANE_STEPS = 2000
 
 
 def imitation_weight(fraction, start, end, fade):
@@ -222,35 +227,37 @@ def _fit_clone(model, optimizer, demo, epochs, rng, device, batch_size=1024):
     return float(np.mean(losses)) if losses else float("nan")
 
 
-def _collect(model, teacher, config, scenarios, steps, rng, device, data, labels, noise=None, sensing=0.0):
+def clone_lanes(steps, envs):
+    return max(1, min(envs, steps // CLONE_LANE_STEPS))
+
+
+def _collect(model, teacher, config, scenarios, steps, rng, device, data, labels, noise=None, sensing=0.0,
+             pool=None, lanes=1):
     """Fly `steps` team steps and record every state with the teacher's action as its label.
 
     With `noise` the teacher flies with that much action noise (DART); otherwise the student
-    flies (DAgger). `sensing` randomises sensing realism per episode (config.sample_sensing); the
-    teacher then labels from clean observations of the same state while the student's noisy ones are stored.
+    flies (DAgger, on a CPU copy of `model`; `device` is unused). `sensing` randomises sensing realism per
+    episode (config.sample_sensing); the teacher then labels from clean observations of the same state while
+    the student's noisy ones are stored. The steps are split over `lanes` environments whose random streams
+    come from one draw of `rng`, run on `pool`'s workers; the data does not depend on the worker count.
     Returns (episodes finished, failed episodes).
     """
-    student = ModelController(model, device)
-    env = None
+    pool = pool or Pool()
+    if noise is None:
+        pool.broadcast(set_controller, ("model", model_spec(model)))
+    base = int(rng.integers(2 ** 63))
+    lanes = max(1, min(lanes, steps))
+    jobs = [(config, list(scenarios), steps // lanes + int(lane < steps % lanes), [base, lane], teacher, noise,
+             sensing) for lane in range(lanes)]
     episodes = failures = 0
-    for _ in range(steps):
-        if env is None or not env.agents:
-            scenario = str(rng.choice(scenarios))
-            env = SwarmEnv(replace(config, **sample_sensing(rng, sensing)), scenario)
-            observations, _ = env.reset(seed=int(rng.integers(*TRAINING_SEEDS)))
-        targets = teacher(env.clean_observations())
-        packed = stack_observations(observations)
+    for part in pool.map(collect_lane, jobs):
+        if part is None:
+            continue
+        observed, targets, finished, failed = part
         for key in data:
-            data[key].append(packed[key])
-        labels.append(np.stack(list(targets.values())))
-        if noise is not None:
-            actions = {a: np.clip(v + rng.normal(0, noise, 3), -1, 1) for a, v in targets.items()}
-        else:
-            actions = student(observations)
-        observations, _, _, _, _ = env.step(actions)
-        if not env.agents:
-            episodes += 1
-            failures += int(env.failure is not None)
+            data[key].append(observed[key])
+        labels.append(targets)
+        episodes, failures = episodes + finished, failures + failed
     return episodes, failures
 
 
@@ -290,12 +297,12 @@ def _clone_row(round_index, steps, epochs, demo, episodes, failures, mse):
 
 
 def demonstrations(model, config, scenarios, steps, rng, device, teacher_margins=(0.35, 0.08), hard_weight=1.0,
-                   sensing=0.0):
+                   sensing=0.0, pool=None, lanes=1):
     """Teacher-labelled states visited by the current student, without refitting (fallback for old runs)."""
     data = {key: [] for key in OBSERVATION_KEYS}
     labels = []
     _collect(model, PredictiveController(config, *teacher_margins), config, scenarios, steps, rng, device,
-             data, labels, sensing=sensing)
+             data, labels, sensing=sensing, pool=pool, lanes=lanes)
     return _demo_tensors(data, labels, device, config.radius, hard_weight)
 
 
@@ -364,7 +371,7 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
           width=64, min_log_std=-3.0, bc_coef=1.0, bc_coef_end=0.0, bc_fade=0.6, bc_batch=1024,
           pipeline_version=None,
           teacher_margins=(0.7, 0.3), hard_weight=1.0, gap_features=False, threat_features=False,
-          sensor_randomization=0.0, stop_at=None):
+          sensor_randomization=0.0, stop_at=None, workers=0):
     """Train the shared drone policy and return the path of latest.pt.
 
     The output folder receives latest.pt (after every update and every cloning round, for resuming),
@@ -380,15 +387,22 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
 
     stop_at (a time.monotonic() value) ends this session at the next safe point, as Ctrl+C does.
 
+    device: "cpu", "cuda", "mps" or "auto" (parallel.pick_device). workers: spawned worker processes that step
+    the environments, label cloning states and fly validation episodes (None: auto; 0 or 1: in this process).
+    Every environment and cloning lane has its own random stream drawn from the run's random state, so a run
+    is the same for any worker count; only GPU-versus-CPU arithmetic can differ in the last bits.
+
     continue_run picks up exactly where latest.pt stopped: weights, both optimizers, reward scale,
-    counters, random-number state, validation schedule and teacher data; only the episodes that were
-    in flight restart.
+    counters, random-number state (also the GPU's, when continued on the same kind of device), validation
+    schedule and teacher data; only the episodes that were in flight restart (their environments are re-seeded
+    from the restored random state).
     """
     if (total_steps < 1 or horizon < 2 or epochs < 1 or clone_steps < 0 or clone_epochs < 1 or envs < 1
             or minibatch < 1 or dagger_rounds < 0 or eval_seeds < 1 or not 0 <= bc_fade <= 1):
         raise ValueError("Invalid training budget")
     if critic not in ("local", "central"):
         raise ValueError("critic must be 'local' or 'central'")
+    device = pick_device(device)
     target = Path(output)
     if continue_run:
         resume = target / "latest.pt"
@@ -449,14 +463,23 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
         if critic_warmup is None:
             critic_warmup = int(previous.get("critic_warmup_updates") or 0) if progress else 0
     total_steps = target_steps - prior_steps
+    n_workers = resolve_workers(workers, limit=hyper["envs"])
+    n_workers = n_workers if n_workers > 1 else 0
+    # Workers run one thread each, and only while this process waits for them (stepping, validation); PyTorch
+    # here computes while they wait (actions, PPO updates), so its threads do not compete with them.
     threads_used = threads or min(4, os.cpu_count() or 1)
     torch.set_num_threads(threads_used)
+    print(f"Device: {describe_device(device)}; "
+          + (f"{n_workers} worker processes" if n_workers else "environments in this process")
+          + f"; {threads_used} PyTorch thread(s)", flush=True)
     torch.manual_seed(seed + prior_steps)
     rng = np.random.default_rng([seed, prior_steps])
     if progress.get("numpy_rng"):
         rng.bit_generator.state = json.loads(progress["numpy_rng"])
     if progress.get("torch_rng") is not None:
         torch.set_rng_state(progress["torch_rng"].cpu())
+    if progress.get("device_rng") is not None and progress.get("device") == str(device):
+        set_device_rng_state(device, progress["device_rng"])
     target.mkdir(parents=True, exist_ok=True)
     if init_log_std is None:
         init_log_std = -1.6 if clone_steps or resume else -1.0
@@ -563,7 +586,7 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
                 "last_validated": state["last_validated"],
                 "best_score": best_score if math.isfinite(best_score) else None,
                 "lr_scale": state["lr_scale"], "numpy_rng": json.dumps(rng.bit_generator.state),
-                "torch_rng": torch.get_rng_state(),
+                "torch_rng": torch.get_rng_state(), "device": str(device), "device_rng": device_rng_state(device),
                 "scaler_returns": (torch.from_numpy(np.array(scaler.returns, dtype=np.float32))
                                    if scaler is not None and scaler.returns is not None else None),
                 "clone_optimizer": clone_optimizer.state_dict() if state["phase"] == "cloning" and clone_optimizer
@@ -600,13 +623,12 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
     def write(path, row):
         append_jsonl(path, row)
 
-    controller = ModelController(model, device)
-
     def validate(reason):
         nonlocal best_score
         began = time.monotonic()
-        episodes = [run_episode(config, scenario, s, controller)[0] for scenario in eval_scenarios
-                    for s in selection_seeds]
+        pool.broadcast(set_controller, ("model", model_spec(model)))
+        episodes = [summary for summary, _ in pool.map(episode, [(config, scenario, s) for scenario in eval_scenarios
+                                                                  for s in selection_seeds])]
         summary = aggregate(episodes)
         score = checkpoint_score(summary)
         rows = list(summary.values())
@@ -644,10 +666,11 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
               "model; run the same command to continue from here.", flush=True)
         raise TrainingStopped
 
-    workers = []
+    pool = Pool()
     demo = None
     with StopRequest(stop_at) as stop:
         try:
+            pool = Pool(n_workers)
             data = {key: [] for key in OBSERVATION_KEYS}
             labels = []
             if state["phase"] == "cloning":
@@ -671,7 +694,8 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
                     start = len(labels)
                     episodes_done, failures = _collect(model, teacher, config, hyper["scenarios"], clone_steps, rng,
                                                        device, data, labels, clone_noise if round_index == 0 else None,
-                                                       hyper["sensor_randomization"])
+                                                       hyper["sensor_randomization"], pool,
+                                                       clone_lanes(clone_steps, n_envs))
                     demo = _demo_tensors(data, labels, device, config.radius, hyper["hard_weight"])
                     mse = _fit_clone(model, clone_optimizer, demo, clone_epochs, rng, device)
                     row = _clone_row(round_index, clone_steps, clone_epochs, demo, episodes_done, failures, mse)
@@ -707,7 +731,7 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
                     print("Rebuilding the teacher dataset for the imitation loss", flush=True)
                     demo = demonstrations(model, config, hyper["scenarios"], clone_steps, rng, device,
                                           hyper["teacher_margins"], hyper["hard_weight"],
-                                          hyper["sensor_randomization"])
+                                          hyper["sensor_randomization"], pool, clone_lanes(clone_steps, n_envs))
             del data, labels
             if resume and not same_folder and not clone_steps:
                 with torch.no_grad():  # a new stage without cloning still starts with fresh exploration
@@ -725,9 +749,11 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
                     save_latest()
                 if stop.requested:
                     stop_now("validation")
-            workers = [Worker(config, hyper["scenarios"], rng, hyper["failure_reset"], hyper["sensor_randomization"])
-                       for _ in range(n_envs)] \
-                if total_steps > 0 else []
+            envs = None
+            if total_steps > 0:
+                base = int(rng.integers(2 ** 63))  # environment e draws from its own stream [base, e]
+                envs = TrainingEnvs(pool, [(config, list(hyper["scenarios"]), [base, e], hyper["failure_reset"],
+                                            hyper["sensor_randomization"]) for e in range(n_envs)])
             snapshot_every = hyper["snapshot_every"]
             next_snapshot = (prior_steps // snapshot_every + 1) * snapshot_every if snapshot_every > 0 else None
             started = time.monotonic()
@@ -744,11 +770,11 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
                     [] for _ in range(7))
                 bootstrap = []
                 for t in range(steps_now):
-                    packed = stack_teams([w.observations for w in workers])
+                    packed = stack_teams(envs.observations)
                     with torch.no_grad():
                         action, raw, logp, value = model.sample(tensors(packed, device), n_agents)
                     actions = action.cpu().numpy().reshape(n_envs, n_agents, 3)
-                    results = [worker.step(actions[e]) for e, worker in enumerate(workers)]
+                    results = envs.step(actions)
                     rewards = np.concatenate([r["reward"] for r in results])
                     ended = np.concatenate([r["ended"] for r in results])
                     for key in OBSERVATION_KEYS:
@@ -776,7 +802,7 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
                             state["recent"].append((r["failed"], r["summary"]["slot_rmse_m"]))
                     done_steps += n_envs
                 with torch.no_grad():
-                    last_value = model.value(tensors(stack_teams([w.observations for w in workers]), device),
+                    last_value = model.value(tensors(stack_teams(envs.observations), device),
                                              n_agents).cpu().numpy()
                 values = np.asarray(value_store, dtype=np.float32)
                 next_values = np.empty_like(values)
@@ -947,6 +973,5 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
                       "best.pt the best validated one; run the same command to continue.", flush=True)
             raise
         finally:
-            for worker in workers:
-                worker.env.close()
+            pool.close()
     return target / "latest.pt"

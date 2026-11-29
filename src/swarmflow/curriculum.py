@@ -53,7 +53,9 @@ class Stage:
 # Version 9: stage 3 adds static obstacles and worlds (slalom, dense, pillars, canyon, hills) with a budget scaled to
 # 18 scenarios, and the teacher labels from clean observations of the noisy states the student sees.
 # Version 10: imitation fades to 0 by 60% of each stage's PPO (then pure PPO), and closing-speed-aware risk rewards.
-PIPELINE_VERSION = 10
+# Version 11: 16 environments x 128 steps per update (was 8 x 256: the same 16,384 samples, but twice the parallel
+# work for worker processes); every environment and cloning lane has its own random stream (train.py).
+PIPELINE_VERSION = 11
 
 STAGES = {
     1: Stage(1, "Formation keeping: hold, follow, turn and an agile target",
@@ -69,8 +71,10 @@ STAGES = {
              clone_steps=30_000, dagger_rounds=3, lr=1e-4, failure_reset=True),
 }
 
-# Shared PPO settings for every stage; 8 environments x 256 steps x 8 drones = 16,384 samples per update.
-COMMON = {"envs": 8, "horizon": 256, "epochs": 5, "minibatch": 2048, "eval_every": 100_000,
+# Shared PPO settings for every stage; 16 environments x 128 steps x 8 drones = 16,384 samples per update.
+# GAE (gamma 0.99, lambda 0.95) looks about 20 steps ahead, so bootstrapping at 128 instead of 256 steps barely
+# changes the advantages, while 16 episodes per batch are more varied and keep up to 16 worker processes busy.
+COMMON = {"envs": 16, "horizon": 128, "epochs": 5, "minibatch": 2048, "eval_every": 100_000,
           "eval_seeds": 20, "snapshot_every": 500_000, "width": 128, "min_log_std": -3.0,
           "entropy": 0.0, "bc_coef": 1.0, "bc_coef_end": 0.0, "bc_fade": 0.6, "teacher_margins": (0.7, 0.3),
           "gap_features": True, "threat_features": True, "sensor_randomization": 1.5,
@@ -167,6 +171,7 @@ def run_pipeline(seeds=(0,), stages=(1, 2, 3), models_dir=MODELS_DIR, config=Non
     print("  Ctrl+C stops after the current update and saves; run the same command again to continue exactly "
           "where it stopped.", flush=True)
     _archive_outdated(models_dir)
+    workers = overrides.get("workers", 0)
     for seed in seeds:
         for number in stages:
             train_stage(number, seed, models_dir, config, teacher=teacher, **overrides)
@@ -177,10 +182,10 @@ def run_pipeline(seeds=(0,), stages=(1, 2, 3), models_dir=MODELS_DIR, config=Non
                 raise TrainingStopped
     if showcase:
         output = Path(models_dir) / "showcase"
-        build_showcase(trained_runs(models_dir, max(stages)), output, test_seeds)
+        build_showcase(trained_runs(models_dir, max(stages)), output, test_seeds, workers=workers)
         if quantize:
             from .quantize import DEFAULT_VARIANTS, quantize_checkpoint
-            quantize_checkpoint(output / "best.pt", DEFAULT_VARIANTS)
+            quantize_checkpoint(output / "best.pt", DEFAULT_VARIANTS, workers=workers)
 
 
 def trained_runs(models_dir=MODELS_DIR, stage=None):
@@ -222,7 +227,7 @@ def _scenario_metrics(row):
 
 
 def build_showcase(runs=None, output=SHOWCASE_DIR, test_seeds=20, seed_start=TEST_SEED_START,
-                   scenarios=SHOWCASE_SCENARIOS, safety_filter=True):
+                   scenarios=SHOWCASE_SCENARIOS, safety_filter=True, workers=0):
     """Select the best trained run, test it on held-out seeds against the baseline and store it.
 
     The candidate is chosen by its validation (selection-seed) score only; the held-out test seeds
@@ -272,13 +277,15 @@ def build_showcase(runs=None, output=SHOWCASE_DIR, test_seeds=20, seed_start=TES
     seeds = range(seed_start, seed_start + test_seeds)
     print(f"Held-out test: {len(scenarios)} scenarios x {test_seeds} seeds ({seeds.start}..{seeds.stop - 1})",
           flush=True)
-    learned = evaluate(config, list(scenarios), seeds, "learned", checkpoint, str(output / "test_learned.json"))
-    baseline = evaluate(config, list(scenarios), seeds, "baseline", None, str(output / "test_baseline.json"))
+    learned = evaluate(config, list(scenarios), seeds, "learned", checkpoint, str(output / "test_learned.json"),
+                       workers=workers)
+    baseline = evaluate(config, list(scenarios), seeds, "baseline", None, str(output / "test_baseline.json"),
+                        workers=workers)
     filtered = None
     if safety_filter:
         print("Held-out test of the same policy behind the safety filter", flush=True)
         filtered = evaluate(config, list(scenarios), seeds, "learned", checkpoint,
-                            str(output / "test_learned_filter.json"), safety_filter=True)
+                            str(output / "test_learned_filter.json"), safety_filter=True, workers=workers)
     comparison = compare_reports((output / "test_baseline.json", output / "test_learned.json"),
                                  str(output / "test_compare.json"))
     checks = learning_checks(learned)

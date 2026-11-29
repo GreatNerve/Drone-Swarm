@@ -184,22 +184,28 @@ def make_controller(config, policy="baseline", checkpoint=None, safety_filter=Fa
 
 
 def evaluate(config=None, scenarios=SCENARIOS, seeds=range(1000, 1003), policy="baseline", checkpoint=None,
-             output="runs/evaluation.json", trace=False, safety_filter=False, filter_options=None, quiet=False):
+             output="runs/evaluation.json", trace=False, safety_filter=False, filter_options=None, quiet=False,
+             workers=0):
+    """Fly every scenario x seed; workers > 1 spreads the episodes over spawned processes (None: auto) with the
+    same results as in-process."""
+    from .parallel import Pool, episode, resolve_workers, set_controller
     config = config or Config()
     controller = make_controller(config, policy, checkpoint, safety_filter, filter_options)
+    jobs = [(config, scenario, seed, trace) for scenario in scenarios for seed in seeds]
+    with Pool(resolve_workers(workers, limit=len(jobs))) as pool:
+        pool.broadcast(set_controller, ("make", config, policy, checkpoint, safety_filter, filter_options))
+        runs = pool.map(episode, jobs)
     episodes = []
-    for scenario in scenarios:
-        for seed in seeds:
-            summary, frames = run_episode(config, scenario, seed, controller, trace)
-            episodes.append(summary)
-            if frames is not None:
-                target = Path(output).with_name(f"{Path(output).stem}-{scenario}-{seed}-trace.json")
-                write_text_atomic(target, json.dumps(frames))
-            if not quiet:
-                extra = (f" filter={summary['filter_interventions']}/{summary['filter_decisions']}"
-                         if "filter_decisions" in summary else "")
-                print(f"{scenario:16s} seed={seed} failure={summary['failure']} "
-                      f"slot_rmse={summary['slot_rmse_m']:.3f} m{extra}", flush=True)
+    for (_, scenario, seed, _), (summary, frames) in zip(jobs, runs):
+        episodes.append(summary)
+        if frames is not None:
+            target = Path(output).with_name(f"{Path(output).stem}-{scenario}-{seed}-trace.json")
+            write_text_atomic(target, json.dumps(frames))
+        if not quiet:
+            extra = (f" filter={summary['filter_interventions']}/{summary['filter_decisions']}"
+                     if "filter_decisions" in summary else "")
+            print(f"{scenario:16s} seed={seed} failure={summary['failure']} "
+                  f"slot_rmse={summary['slot_rmse_m']:.3f} m{extra}", flush=True)
     report = {"model": "3D stabilized flight; bounded acceleration and finite velocity response",
               "policy": policy, "checkpoint": str(checkpoint) if checkpoint else None,
               "safety_filter": controller.describe() if safety_filter else None,

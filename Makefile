@@ -15,6 +15,8 @@ SEEDS_N ?= 20
 HOURS ?= 1
 PY_VERSION ?= 3.12
 VARIANTS ?= fp32 fp16 int8 int8-dynamic
+# Optional: WORKERS=N (worker processes; default CPU count - 1) and DEVICE=auto|cpu|mps|cuda (default auto).
+PARALLEL = $(if $(WORKERS),--workers $(WORKERS)) $(if $(DEVICE),--device $(DEVICE))
 
 help:
 	@echo "SwarmFlow commands (see guide.md):"
@@ -25,6 +27,8 @@ help:
 	@echo "                            (same as make run-train)"
 	@echo "  make train-session HOURS=2 Train for HOURS (any length), then save and stop; make status shows how to"
 	@echo "                            test the saved model; run it again to continue exactly where it stopped"
+	@echo "                            Training uses a GPU when present and CPU-1 worker processes; override with"
+	@echo "                            WORKERS=N DEVICE=cpu|mps|cuda, e.g. make training WORKERS=8"
 	@echo "  make status               Where every training run stands, and how to continue or test it"
 	@echo "  make train-noteacher      Comparison run: the same curriculum with pure PPO (no teacher) in"
 	@echo "                            models/noteacher; its status: python -m swarmflow status --models models/noteacher"
@@ -70,17 +74,17 @@ run: view
 train: training
 
 training:
-	$(PYTHON) -m swarmflow pipeline --seeds $(SEED)
+	$(PYTHON) -m swarmflow pipeline --seeds $(SEED) $(PARALLEL)
 endif
 
 train-session:
-	$(PYTHON) -m swarmflow pipeline --seeds $(SEED) --hours $(HOURS)
+	$(PYTHON) -m swarmflow pipeline --seeds $(SEED) --hours $(HOURS) $(PARALLEL)
 
 train-noteacher:
-	$(PYTHON) -m swarmflow pipeline --seeds $(SEED) --no-teacher --no-quantize
+	$(PYTHON) -m swarmflow pipeline --seeds $(SEED) --no-teacher --no-quantize $(PARALLEL)
 
 run-train:
-	$(PYTHON) -m swarmflow pipeline --seeds $(SEED) --view
+	$(PYTHON) -m swarmflow pipeline --seeds $(SEED) --view $(PARALLEL)
 
 view:
 	$(PYTHON) -m swarmflow view
@@ -110,13 +114,13 @@ eval:
 train-full: training
 
 train-full-multi:
-	$(PYTHON) -m swarmflow pipeline --seeds $(SEEDS)
+	$(PYTHON) -m swarmflow pipeline --seeds $(SEEDS) $(PARALLEL)
 
 train-stage%:
-	$(PYTHON) -m swarmflow train --stage $* --seed $(SEED)
+	$(PYTHON) -m swarmflow train --stage $* --seed $(SEED) $(PARALLEL)
 
 continue-stage%:
-	$(PYTHON) -m swarmflow train --stage $* --seed $(SEED) --continue
+	$(PYTHON) -m swarmflow train --stage $* --seed $(SEED) --continue $(PARALLEL)
 
 eval-stage1:
 	$(PYTHON) -m swarmflow eval --policy learned \

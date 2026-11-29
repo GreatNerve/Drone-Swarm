@@ -207,7 +207,7 @@ def _metrics(report):
 
 
 def quantize_checkpoint(checkpoint, variants=DEFAULT_VARIANTS, output=None, seeds=20, seed_start=1000,
-                        scenarios=None, safety_filter=False):
+                        scenarios=None, safety_filter=False, workers=0):
     """Build each preset from `checkpoint`, check it against the original and write report.json + QUANTIZATION.md."""
     from .curriculum import SHOWCASE_SCENARIOS
     from .evaluate import evaluate
@@ -243,11 +243,12 @@ def quantize_checkpoint(checkpoint, variants=DEFAULT_VARIANTS, output=None, seed
                "compute": getattr(controller.model, "compute", "float32")}
         if seeds:
             report = evaluate(config, scenarios, seed_range, "learned", str(path), str(folder / "evaluation.json"),
-                              quiet=True)
+                              quiet=True, workers=workers)
             row.update(_metrics(report))
             if safety_filter:
                 filtered = evaluate(config, scenarios, seed_range, "learned", str(path),
-                                    str(folder / "evaluation_filter.json"), safety_filter=True, quiet=True)
+                                    str(folder / "evaluation_filter.json"), safety_filter=True, quiet=True,
+                                    workers=workers)
                 row["with_filter"] = _metrics(filtered)
         rows.append(row)
         result = (f"  failures {row['failures']}/{row['episodes']}, recovered {row['recovered_within_limit']}/"

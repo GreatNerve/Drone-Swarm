@@ -85,6 +85,18 @@ Every 100,000 steps the model is validated on 20 seeds per scenario. Whenever it
 
 You do not have to train it in one go: see "Stop, test, continue" below.
 
+### Which machine: Mac or NVIDIA workstation
+
+The same command works on both; nothing needs to be set by hand.
+
+- **Device (`--device auto`, the default for `train` and `pipeline`):** an NVIDIA GPU (`cuda`) if PyTorch sees one, else the Apple GPU (`mps`) if it passes a quick self-check, else the CPU. The first line of each stage prints the choice, e.g. `Device: cuda (NVIDIA RTX 4090); 15 worker processes; 4 PyTorch thread(s)`. The GPU runs the PPO updates; checkpoints load on any machine, so you can train on one and test or continue on the other.
+- **Workers (`--workers N`):** the environments, the teacher's labels during cloning and every validation and test episode run in N separate processes (default: one less than the CPU count, at most the 16 training environments; `--workers 0` or `1` keeps everything in one process). Results are the same for every N, so you can change it between sessions. `eval`, `showcase` and `quantize` accept `--workers` too.
+- **NVIDIA workstation (Windows or Linux):** install a CUDA build of PyTorch (see pytorch.org; the default Windows wheel is CPU-only), check with `.venv\Scripts\python -c "import torch; print(torch.cuda.is_available())"`, then `make training` or `.venv\Scripts\python -m swarmflow pipeline`.
+- **Mac (Apple Silicon):** `make training`. If MPS fails its self-check the run says so and uses the CPU, which is still fast with the worker processes.
+- Continuing on another kind of device works, but from then on the random numbers drawn on the GPU differ, so the continuation is not bit-identical.
+
+On a 16-thread laptop CPU, 15 workers stepped the environments about 2× faster than one process (the network, computed between steps, then takes about 40% of the time), and evaluation ran about 3.6× faster with 4 workers.
+
 This is version 5 of the training. The earlier versions are explained in [training.md](training.md):
 
 - **Part C:** the fixes after the first run.

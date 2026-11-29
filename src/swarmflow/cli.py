@@ -95,7 +95,8 @@ def main():
     training.add_argument("--dagger-rounds", type=int, help="Extra cloning rounds flown by the student itself")
     training.add_argument("--clone-noise", type=float, help="Action noise injected while the teacher flies")
     training.add_argument("--resume", help="Start from this checkpoint (weights, optimizer, reward scale)")
-    training.add_argument("--device", choices=("cpu", "mps", "cuda"))
+    training.add_argument("--device", default="auto", choices=("auto", "cpu", "mps", "cuda"),
+                          help="auto (default): an NVIDIA GPU (cuda), else an Apple GPU (mps), else the CPU")
     training.add_argument("--output")
     training.add_argument("--critic", choices=("local", "central"))
     training.add_argument("--shared-critic", dest="separate_critic", action="store_false", default=None,
@@ -144,7 +145,8 @@ def main():
     pipeline.add_argument("--test-seeds", type=int, default=20, help="Held-out test episodes per scenario")
     pipeline.add_argument("--no-showcase", action="store_true")
     pipeline.add_argument("--no-quantize", action="store_true", help="Do not build the quantized models at the end")
-    pipeline.add_argument("--device", default="cpu", choices=("cpu", "mps", "cuda"))
+    pipeline.add_argument("--device", default="auto", choices=("auto", "cpu", "mps", "cuda"),
+                          help="auto (default): an NVIDIA GPU (cuda), else an Apple GPU (mps), else the CPU")
     pipeline.add_argument("--threads", type=int)
     pipeline.add_argument("--view", action="store_true",
                           help="Also open the viewer: live training progress, then the best model")
@@ -183,6 +185,11 @@ def main():
     quantize.add_argument("--scenarios", nargs="+", choices=SCENARIOS, help="Default: the showcase scenarios")
     quantize.add_argument("--safety-filter", action="store_true", help="Also evaluate each variant behind the filter")
 
+    for command in (evaluation, training, pipeline, showcase, quantize):
+        command.add_argument("--workers", type=int,
+                             help="Worker processes for environments, teacher labels and evaluation episodes "
+                                  "(default: CPU count - 1, for training at most --envs; 0 or 1: in this process). "
+                                  "Results do not depend on it")
     for command in (view, evaluation, training, pipeline):
         command.add_argument("--drones", type=int)
         command.add_argument("--duration", type=float)
@@ -208,7 +215,7 @@ def main():
             if args.seeds < 1:
                 parser.error("--seeds must be positive")
             build_showcase(args.runs or None, args.output, args.seeds, args.seed_start,
-                           safety_filter=not args.no_filter)
+                           safety_filter=not args.no_filter, workers=args.workers)
             return
         if args.command == "status":
             from .curriculum import print_status
@@ -222,7 +229,7 @@ def main():
             if args.seeds < 0:
                 parser.error("--seeds must be zero or positive")
             quantize_checkpoint(args.checkpoint, args.variants or DEFAULT_VARIANTS, args.output, args.seeds,
-                                args.seed_start, args.scenarios, args.safety_filter)
+                                args.seed_start, args.scenarios, args.safety_filter, args.workers)
             return
         overrides = {key: getattr(args, key) for key in
                      ("drones", "duration", "noise", "dropout", "obstacles", "rays", "ray_range", "gps_noise",
@@ -239,7 +246,8 @@ def main():
             from .awake import keep_awake
             from .curriculum import MODELS_DIR, NO_TEACHER_DIR, run_pipeline, start_viewer
             args.models = args.models or str(NO_TEACHER_DIR if args.no_teacher else MODELS_DIR)
-            extra = {"device": args.device} | ({"threads": args.threads} if args.threads else {})
+            extra = {"device": args.device, "workers": args.workers}
+            extra |= {"threads": args.threads} if args.threads else {}
             if stop_at is not None:
                 extra["stop_at"] = stop_at
             viewer = start_viewer(args.port, not args.no_browser) if args.view else None
@@ -289,7 +297,7 @@ def main():
             from .evaluate import evaluate
             report = evaluate(config, args.scenarios, range(args.seed_start, args.seed_start + args.seeds),
                               args.policy, args.checkpoint, args.output, args.trace,
-                              args.safety_filter, _filter_options(args))
+                              args.safety_filter, _filter_options(args), workers=args.workers)
             print(f"Saved {len(report['episodes'])} episodes to {args.output}")
     except (ValueError, FileNotFoundError) as error:
         parser.error(str(error))
@@ -319,6 +327,7 @@ def train_command(args, overrides, stop_at=None):
         from .curriculum import stage_arguments
         options = stage_arguments(args.stage, args.seed if args.seed is not None else 0)
     options.update({key: getattr(args, key) for key in TRAIN_OPTIONS if getattr(args, key, None) is not None})
+    options["workers"] = args.workers  # None: auto
     options.setdefault("scenarios", ["hold", "follow"])
     options.setdefault("output", "runs/train")
     folder = Path(options["output"])
