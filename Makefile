@@ -2,7 +2,7 @@
 .PHONY: help install run view view-best view-baseline test tests test-list eval train training run-train \
 	train-full train-full-multi train-smoke eval-smoke eval-stage1 eval-stage2 eval-stage3 \
 	showcase view-learned eval-heldout eval-noisy eval-dense status quantize eval-filter view-filter \
-	v2-test v2-view v2-info
+	v2-test v2-view v2-info train-session
 
 PYTHON := $(shell if [ -x .venv/bin/python ]; then echo .venv/bin/python; \
 	elif [ -x .venv/Scripts/python.exe ]; then echo .venv/Scripts/python.exe; \
@@ -12,6 +12,7 @@ MODELS := models
 SEED ?= 0
 SEEDS ?= 0 1 2
 SEEDS_N ?= 20
+HOURS ?= 1
 PY_VERSION ?= 3.12
 VARIANTS ?= fp32 fp16 int8 int8-dynamic
 
@@ -22,6 +23,8 @@ help:
 	@echo "                            current update; run the same command again to continue exactly there"
 	@echo "  make run train            Same training, plus the viewer: live progress, then the best model"
 	@echo "                            (same as make run-train)"
+	@echo "  make train-session HOURS=2 Train for HOURS (any length), then save and stop; make status shows how to"
+	@echo "                            test the saved model; run it again to continue exactly where it stopped"
 	@echo "  make status               Where every training run stands, and how to continue or test it"
 	@echo "  make run                  Start the viewer (uses the best model under models/ automatically)"
 	@echo ""
@@ -66,6 +69,9 @@ train: training
 training:
 	$(PYTHON) -m swarmflow pipeline --seeds $(SEED)
 endif
+
+train-session:
+	$(PYTHON) -m swarmflow pipeline --seeds $(SEED) --hours $(HOURS)
 
 run-train:
 	$(PYTHON) -m swarmflow pipeline --seeds $(SEED) --view
@@ -115,13 +121,13 @@ eval-stage1:
 eval-stage2:
 	$(PYTHON) -m swarmflow eval --policy learned \
 		--checkpoint $(MODELS)/stage2-seed$(SEED)/best.pt \
-		--scenarios hold follow turn crossing head_on --seeds $(SEEDS_N) \
+		--scenarios hold follow turn crossing head_on multi_crossing --seeds $(SEEDS_N) \
 		--output $(MODELS)/stage2-seed$(SEED)/dev-evaluation.json
 
 eval-stage3:
 	$(PYTHON) -m swarmflow eval --policy learned \
 		--checkpoint $(MODELS)/stage3-seed$(SEED)/best.pt \
-		--scenarios hold follow crossing head_on double_crossing turn gust --seeds $(SEEDS_N) \
+		--scenarios hold follow crossing head_on double_crossing multi_crossing turn gust --seeds $(SEEDS_N) \
 		--output $(MODELS)/stage3-seed$(SEED)/dev-evaluation.json
 
 showcase:
@@ -136,7 +142,7 @@ quantize:
 eval-filter:
 	$(PYTHON) -m swarmflow eval --policy learned --safety-filter \
 		--checkpoint $(MODELS)/showcase/best.pt \
-		--scenarios hold follow crossing head_on double_crossing turn gust --seeds $(SEEDS_N) \
+		--scenarios hold follow crossing head_on double_crossing multi_crossing turn gust --seeds $(SEEDS_N) \
 		--output $(MODELS)/showcase/dev-evaluation-filter.json
 
 view-filter:

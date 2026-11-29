@@ -3,7 +3,7 @@ import numpy as np
 
 from .config import GEOMETRIES
 
-SCENARIOS = ("hold", "follow", "crossing", "head_on", "double_crossing", "slalom", "dense",
+SCENARIOS = ("hold", "follow", "crossing", "head_on", "double_crossing", "multi_crossing", "slalom", "dense",
              "turn", "gust", "pilot", "terrain_follow")
 
 
@@ -180,6 +180,15 @@ def make_obstacles(scenario, config, rng):
             second_angle = float(rng.uniform(-np.pi / 2 - 0.35, -np.pi / 2 + 0.35))
             result.append(crossing(config, second_time, "crossing-2", float(rng.uniform(1.4, 1.8)),
                                    float(rng.uniform(0.6, 0.8)), second_angle))
+        return result
+    if scenario == "multi_crossing":
+        # 2-4 objects from mixed sides arrive 0.4-1.5 s apart, while drones still dodge the earlier ones.
+        time, result = float(rng.uniform(3.0, 5.0)), []
+        for k in range(int(rng.integers(2, 5))):
+            angle = float(rng.choice([np.pi / 2, -np.pi / 2, np.pi]) + rng.uniform(-0.35, 0.35))
+            result.append(crossing(config, time, f"multi-{k + 1}", float(rng.uniform(1.4, 2.0)),
+                                   float(rng.uniform(0.55, 0.85)), angle))
+            time += float(rng.uniform(0.4, 1.5))
         return result
     if scenario == "head_on":
         return [crossing(config, float(rng.uniform(3.0, 5.5)), "head-on-1",

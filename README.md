@@ -78,7 +78,7 @@ Accordingly, the project first learns velocity-level swarm movement above a stab
 ```sh
 .venv/bin/python -m pytest -q
 .venv/bin/python -m swarmflow eval --seeds 3 --output runs/baseline.json
-.venv/bin/python -m swarmflow eval --policy slot --scenarios crossing head_on double_crossing --seeds 3 --output runs/no-avoidance.json
+.venv/bin/python -m swarmflow eval --policy slot --scenarios crossing head_on double_crossing multi_crossing --seeds 3 --output runs/no-avoidance.json
 .venv/bin/python -m swarmflow eval --drones 16 --scenarios crossing head_on --seeds 2 --seed-start 2000 --output runs/scaling-16.json
 ```
 

@@ -14,7 +14,7 @@ SHOWCASE_DIR = MODELS_DIR / "showcase"
 TEST_SEED_START = 100000
 # Slalom (static spheres sitting on the formation slots) is left out of the learned-policy benchmark;
 # the baseline tests still cover it, and `swarmflow eval --scenarios slalom` tests a model on it.
-SHOWCASE_SCENARIOS = ("hold", "follow", "crossing", "head_on", "double_crossing", "turn", "gust")
+SHOWCASE_SCENARIOS = ("hold", "follow", "crossing", "head_on", "double_crossing", "multi_crossing", "turn", "gust")
 
 
 @dataclass(frozen=True)
@@ -41,13 +41,15 @@ class Stage:
 # chosen model kept 5 cm in head-on and grazed on the test), and every run can be stopped and continued
 # exactly (training.md Part F). Cloning stays at v4's 3 DAgger rounds until more rounds with near-object
 # emphasis (--dagger-rounds 5 --hard-weight 3) are shown to help.
-PIPELINE_VERSION = 5
+# Version 6: overlapping multi-object crossings (stages 2-3) and per-object gap, closing-speed and
+# closest-approach features pooled by four attention queries, so several threats are seen at once.
+PIPELINE_VERSION = 6
 
 STAGES = {
     1: Stage(1, "Formation keeping: hold, follow and turn with the target",
              ("hold", "follow", "turn"), 1_000_000, clone_steps=10_000, dagger_rounds=3),
-    2: Stage(2, "Moving obstacles: crossing and head-on objects, keeping the stage 1 tasks",
-             ("hold", "follow", "turn", "crossing", "head_on"), 1_000_000, resume_from=1,
+    2: Stage(2, "Moving obstacles: crossing, head-on and overlapping objects, keeping the stage 1 tasks",
+             ("hold", "follow", "turn", "crossing", "head_on", "multi_crossing"), 1_000_000, resume_from=1,
              clone_steps=20_000, dagger_rounds=3, lr=1e-4, failure_reset=True),
     3: Stage(3, "Full benchmark: repeated crossings and wind gusts, keeping the earlier tasks",
              SHOWCASE_SCENARIOS, 1_000_000, resume_from=2,
@@ -58,7 +60,7 @@ STAGES = {
 COMMON = {"envs": 8, "horizon": 256, "epochs": 5, "minibatch": 2048, "eval_every": 100_000,
           "eval_seeds": 20, "snapshot_every": 500_000, "width": 128, "min_log_std": -3.0,
           "entropy": 0.0, "bc_coef": 1.0, "bc_coef_end": 0.5, "teacher_margins": (0.7, 0.3),
-          "pipeline_version": PIPELINE_VERSION}
+          "gap_features": True, "threat_features": True, "pipeline_version": PIPELINE_VERSION}
 
 
 def stage_dir(number, seed, models_dir=MODELS_DIR):
@@ -152,6 +154,11 @@ def run_pipeline(seeds=(0,), stages=(1, 2, 3), models_dir=MODELS_DIR, config=Non
     for seed in seeds:
         for number in stages:
             train_stage(number, seed, models_dir, config, **overrides)
+            stop_at = overrides.get("stop_at")
+            if stop_at is not None and time.monotonic() >= stop_at:
+                from .train import TrainingStopped
+                print("\nSession time is up; the next stage starts when you run the same command again.", flush=True)
+                raise TrainingStopped
     if showcase:
         output = Path(models_dir) / "showcase"
         build_showcase(trained_runs(models_dir, max(stages)), output, test_seeds)

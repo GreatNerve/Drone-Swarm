@@ -15,6 +15,8 @@ CHECKPOINT_FORMAT = "swarmflow-v4"
 ACTOR_FORMAT = "swarmflow-v4-actor"
 OBSERVATION_KEYS = ("self", "neighbors", "obstacles")
 DRONE_RADIUS_M = Config().radius
+THREAT_HORIZON_S = 3.0
+THREAT_QUERIES = 4
 
 
 def stack_observations(observations):
@@ -36,14 +38,27 @@ class SetEncoder(nn.Module):
     With gap_features each row also gets its surface gap, a proximity term and its closing speed,
     so decisions that switch at a few tens of centimetres of clearance do not have to be derived
     from centre positions scaled by the 7 m sensor range.
+
+    With threat_features each row also gets its time to closest approach and the surface gap at that
+    moment (constant relative velocity), and THREAT_QUERIES learned queries pool the set, so a second
+    object closing in is not averaged away behind the one being dodged.
     """
 
-    def __init__(self, width=64, gap_features=False):
+    def __init__(self, width=64, gap_features=False, threat_features=False):
         super().__init__()
+        if threat_features and not gap_features:
+            raise ValueError("threat_features needs gap_features")
         self.gap_features = gap_features
-        self.net = nn.Sequential(nn.Linear(10 if gap_features else 7, width // 2), nn.Tanh(),
+        self.threat_features = threat_features
+        inputs = 7 + (3 if gap_features else 0) + (3 if threat_features else 0)
+        self.net = nn.Sequential(nn.Linear(inputs, width // 2), nn.Tanh(),
                                  nn.Linear(width // 2, width), nn.Tanh())
-        self.query = nn.Parameter(torch.zeros(1, 1, width))
+        queries = THREAT_QUERIES if threat_features else 1
+        self.query = nn.Parameter(torch.zeros(1, queries, width))
+        if threat_features:
+            # Distinct starting queries, or all of them would attend identically.
+            nn.init.normal_(self.query, std=0.5)
+            self.merge = nn.Sequential(nn.Linear(queries * width, width), nn.Tanh())
         self.attn = nn.MultiheadAttention(width, max(2, width // 32), batch_first=True)
 
     def forward(self, rows):
@@ -56,6 +71,12 @@ class SetEncoder(nn.Module):
             closing = -(relative * velocity).sum(-1) / distance
             features = torch.cat((features, torch.stack(
                 (gap / 2.0, torch.exp(-gap.clamp(min=0.0) / 0.3), closing / 3.0), dim=-1)), dim=-1)
+        if self.threat_features:
+            ttc = (-(relative * velocity).sum(-1) / (velocity * velocity).sum(-1).clamp(min=1e-6))
+            ttc = ttc.clamp(0.0, THREAT_HORIZON_S)
+            approach = (relative + velocity * ttc.unsqueeze(-1)).norm(dim=-1) - rows[..., 6] - DRONE_RADIUS_M
+            features = torch.cat((features, torch.stack(
+                (ttc / THREAT_HORIZON_S, approach / 2.0, torch.exp(-approach.clamp(min=0.0) / 0.3)), dim=-1)), dim=-1)
         encoded = self.net(features)
         padding = mask == 0
         empty = padding.all(-1)
@@ -64,18 +85,18 @@ class SetEncoder(nn.Module):
             padding[empty] = False
         pooled, _ = self.attn(self.query.expand(encoded.size(0), -1, -1), encoded, encoded,
                               key_padding_mask=padding, need_weights=False)
-        out = pooled.squeeze(1)
+        out = self.merge(pooled.flatten(1)) if self.threat_features else pooled.squeeze(1)
         return torch.where(empty.unsqueeze(-1), out.new_zeros(out.shape), out)
 
 
 class Encoder(nn.Module):
     """Self MLP plus masked attention pooling over neighbors and obstacles, reduced to `width` features."""
 
-    def __init__(self, width=64, gap_features=False):
+    def __init__(self, width=64, gap_features=False, threat_features=False):
         super().__init__()
         self.own = nn.Sequential(nn.Linear(17, width), nn.Tanh())
-        self.neighbors = SetEncoder(width, gap_features)
-        self.obstacles = SetEncoder(width, gap_features)
+        self.neighbors = SetEncoder(width, gap_features, threat_features)
+        self.obstacles = SetEncoder(width, gap_features, threat_features)
         self.trunk = nn.Sequential(nn.Linear(3 * width, 2 * width), nn.Tanh(), nn.Linear(2 * width, width), nn.Tanh())
 
     def encode(self, observation):
@@ -91,24 +112,26 @@ class ActorCritic(Encoder):
     so value-loss gradients cannot overwrite the features the actor relies on."""
 
     def __init__(self, central_critic=False, separate_critic=False, init_log_std=-1.0, width=64,
-                 min_log_std=-5.0, gap_features=False):
-        super().__init__(width, gap_features)
+                 min_log_std=-5.0, gap_features=False, threat_features=False):
+        super().__init__(width, gap_features, threat_features)
         self.central_critic = central_critic
         self.separate_critic = separate_critic
         self.width = width
         self.min_log_std = min_log_std
         self.gap_features = gap_features
+        self.threat_features = threat_features
         self.actor = nn.Linear(width, 3)
         self.critic = nn.Linear(width, 1)
         if central_critic:
             self.central = nn.Sequential(nn.Linear(width, width), nn.Tanh(), nn.Linear(width, 1))
         self.log_std = nn.Parameter(torch.full((3,), float(init_log_std)))
-        self.critic_encoder = Encoder(width, gap_features) if separate_critic else None
+        self.critic_encoder = Encoder(width, gap_features, threat_features) if separate_critic else None
         nn.init.orthogonal_(self.actor.weight, 0.01)
         nn.init.zeros_(self.actor.bias)
 
     def network_spec(self):
-        return {"width": self.width, "min_log_std": float(self.min_log_std), "gap_features": self.gap_features}
+        return {"width": self.width, "min_log_std": float(self.min_log_std), "gap_features": self.gap_features,
+                "threat_features": self.threat_features}
 
     def act_from_hidden(self, hidden):
         return self.actor(hidden)
@@ -175,10 +198,11 @@ class ActorCritic(Encoder):
 class ActorOnly(Encoder):
     """The deployed part of ActorCritic: encoder and action head, without critic or exploration noise."""
 
-    def __init__(self, width=64, gap_features=False, **_):
-        super().__init__(width, gap_features)
+    def __init__(self, width=64, gap_features=False, threat_features=False, **_):
+        super().__init__(width, gap_features, threat_features)
         self.width = width
         self.gap_features = gap_features
+        self.threat_features = threat_features
         self.actor = nn.Linear(width, 3)
 
     def act(self, observation):

@@ -82,7 +82,8 @@ def build_variant(data, name, source=None):
     network = data.get("network") or {"width": 64}
     return {"format": ACTOR_FORMAT, "variant": name, "precision": settings["precision"],
             "settings": {k: v for k, v in settings.items() if k != "description"},
-            "network": {"width": int(network.get("width", 64)), "gap_features": bool(network.get("gap_features"))},
+            "network": {"width": int(network.get("width", 64)), "gap_features": bool(network.get("gap_features")),
+                        "threat_features": bool(network.get("threat_features"))},
             "config": data["config"], "weights": weights, "scales": scales,
             "source_checkpoint": portable_path(source) if source else None,
             "environment_steps": data.get("environment_steps"), "training": data.get("training"),

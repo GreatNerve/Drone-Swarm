@@ -42,14 +42,14 @@ The training keeps the computer awake by itself while it runs (macOS, Windows an
 1. **Stage 1, formation keeping** (hold, follow, turn), saved to `models/stage1-seed0/`:
    - behavior cloning from the hand-coded controller, with 3 DAgger rounds;
    - 1,000,000 PPO steps.
-2. **Stage 2, moving obstacles** (adds crossing and head-on objects), saved to `models/stage2-seed0/`:
+2. **Stage 2, moving obstacles** (adds crossing, head-on and overlapping objects: `multi_crossing` sends 2–4 objects from mixed sides 0.4–1.5 s apart), saved to `models/stage2-seed0/`:
    - starts from stage 1's `best.pt`;
    - behavior cloning + 3 DAgger rounds on these obstacle scenarios, so the network learns avoidance from the teacher;
    - 1,000,000 PPO steps with an imitation loss (fine-tuning; the best of the cloned start and the PPO checkpoints is kept).
 3. **Stage 3, the full benchmark** (adds repeated crossings and wind), saved to `models/stage3-seed0/`: the same recipe, starting from stage 2's `best.pt`, 1,000,000 PPO steps. Slalom, with static spheres on the formation slots, is not part of the learned-policy benchmark; see [training.md](training.md) Part D.
 4. **Showcase**:
    - picks the best final model (across all trained seeds);
-   - tests it against the hand-coded baseline on 7 scenarios × 20 seeds it has never seen;
+   - tests it against the hand-coded baseline on 8 scenarios × 20 seeds it has never seen;
    - tests the same model again behind the optional safety filter (section 4), reported separately;
    - stores everything in `models/showcase/`.
 5. **Quantization**: small copies of the showcase model in `models/showcase/quantized/` (section 5).
@@ -95,6 +95,8 @@ When you start it, the older runs' folders are moved to `models/<name>-old-<date
 ### Stop, test, continue
 
 You can train for an hour, look at the model, and train another hour, as often as you like.
+
+**Timed sessions:** `make train-session HOURS=2` (or `python -m swarmflow pipeline --hours 2`, or `--minutes 30`) trains for that long, then stops and saves exactly as Ctrl+C does and prints the commands to test the saved models. Run it again, with any length, to continue. `train` accepts the same `--hours`/`--minutes`.
 
 1. **Stop:** press **Ctrl+C** once. The training finishes the update it is on (a few seconds; during behavior cloning, the current round, up to a few minutes), saves, and exits with "Stopped after the last update ... run the same command to continue". Pressing Ctrl+C a second time exits at once; the last saved update is kept.
 2. **Look:** `make status` shows every stage, how far it got and its best validation score, and prints the exact commands to test and watch its `best.pt`:

@@ -1,5 +1,6 @@
 import argparse
 import sys
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -11,7 +12,7 @@ TRAIN_OPTIONS = ("total_steps", "horizon", "epochs", "seed", "scenarios", "clone
                  "failure_reset", "envs", "lr", "minibatch", "entropy", "target_kl", "init_log_std",
                  "critic_warmup", "eval_every", "eval_seeds", "eval_scenarios", "snapshot_every", "threads",
                  "continue_run", "width", "min_log_std", "bc_coef", "bc_coef_end", "teacher_margins", "hard_weight",
-                 "gap_features")
+                 "gap_features", "threat_features")
 
 
 def _safe_output():
@@ -109,6 +110,9 @@ def main():
                           help="How much more often near-object states are sampled for imitation (default 1: off)")
     training.add_argument("--gap-features", dest="gap_features", action="store_true", default=None,
                           help="Give the network each neighbour's and object's surface gap and closing speed")
+    training.add_argument("--threat-features", dest="threat_features", action="store_true", default=None,
+                          help="Also give closest-approach time and gap, pooled by several attention queries "
+                               "(needs --gap-features)")
     training.add_argument("--critic-warmup", type=int, help="First PPO updates that train only the critic")
     training.add_argument("--eval-every", type=int, help="Validate (and maybe save best.pt) every N environment steps")
     training.add_argument("--eval-seeds", type=int, help="Selection episodes per scenario at each validation")
@@ -133,6 +137,10 @@ def main():
     for command in (training, pipeline):
         command.add_argument("--allow-sleep", action="store_true",
                              help="Let the computer sleep during training (by default sleep is blocked)")
+        session = command.add_mutually_exclusive_group()
+        session.add_argument("--hours", type=float, help="Train for this long, then save and stop as Ctrl+C does; "
+                                                          "run the same command again to continue")
+        session.add_argument("--minutes", type=float, help="Same as --hours, in minutes")
 
     showcase = commands.add_parser("showcase", help="Pick the best trained run, test it on held-out seeds against "
                                                     "the baseline and store it in models/showcase")
@@ -156,7 +164,7 @@ def main():
     quantize.add_argument("--seeds", type=int, default=20, help="Evaluation episodes per scenario (0: skip)")
     quantize.add_argument("--seed-start", type=int, default=1000,
                           help="First evaluation seed (development seeds 1000+; use 100000 for final reporting)")
-    quantize.add_argument("--scenarios", nargs="+", choices=SCENARIOS, help="Default: the 7 showcase scenarios")
+    quantize.add_argument("--scenarios", nargs="+", choices=SCENARIOS, help="Default: the showcase scenarios")
     quantize.add_argument("--safety-filter", action="store_true", help="Also evaluate each variant behind the filter")
 
     for command in (view, evaluation, training, pipeline):
@@ -203,10 +211,18 @@ def main():
         overrides = {key: getattr(args, key) for key in
                      ("drones", "duration", "noise", "dropout", "obstacles", "rays", "ray_range")
                      if getattr(args, key, None) is not None}
+        if args.command in ("pipeline", "train"):
+            budget = args.hours * 3600 if args.hours is not None else (
+                args.minutes * 60 if args.minutes is not None else None)
+            if budget is not None and budget <= 0:
+                parser.error("--hours/--minutes must be positive")
+            stop_at = None if budget is None else time.monotonic() + budget
         if args.command == "pipeline":
             from .awake import keep_awake
             from .curriculum import run_pipeline, start_viewer
             extra = {"device": args.device} | ({"threads": args.threads} if args.threads else {})
+            if stop_at is not None:
+                extra["stop_at"] = stop_at
             viewer = start_viewer(args.port, not args.no_browser) if args.view else None
             try:
                 with keep_awake(not args.allow_sleep):
@@ -224,7 +240,7 @@ def main():
         if args.command == "train":
             from .awake import keep_awake
             with keep_awake(not args.allow_sleep):
-                train_command(args, overrides)
+                train_command(args, overrides, stop_at)
             return
         from .policy import LearnedController
         path = args.checkpoint
@@ -258,10 +274,24 @@ def main():
     except (ValueError, FileNotFoundError) as error:
         parser.error(str(error))
     except KeyboardInterrupt:
+        if args.command in ("pipeline", "train") and stop_at is not None and time.monotonic() >= stop_at:
+            _session_ended(args)
+            return
         raise SystemExit(130)
 
 
-def train_command(args, overrides):
+def _session_ended(args):
+    """A timed session ended cleanly: show how to test the saved models and how to continue."""
+    print("\nTraining session finished; nothing is lost.", flush=True)
+    if args.command == "pipeline":
+        from .curriculum import print_status
+        print_status(args.models)
+    again = ("the same command again" if args.command == "pipeline" or args.stage
+             else "the same command with --continue")
+    print(f"Continue from exactly this point with {again} (with or without --hours/--minutes).", flush=True)
+
+
+def train_command(args, overrides, stop_at=None):
     from .policy import LearnedController
     from .train import train
     options = {}
@@ -291,7 +321,7 @@ def train_command(args, overrides):
     config = LearnedController(source).config if source else Config()
     config = replace(config, **overrides)
     scenarios = options.pop("scenarios")
-    latest = train(config, scenarios, **options)
+    latest = train(config, scenarios, stop_at=stop_at, **options)
     best = latest.with_name("best.pt")
     print(f"Latest checkpoint: {latest}\nBest validated checkpoint: {best}\n"
           f"Test it on held-out seeds with `python -m swarmflow showcase {latest.parent.as_posix()}`.")

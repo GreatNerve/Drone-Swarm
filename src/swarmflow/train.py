@@ -74,11 +74,21 @@ class TrainingStopped(KeyboardInterrupt):
 
 
 class StopRequest:
-    """The first Ctrl+C (Ctrl+Break on Windows) asks for a stop at the next safe point; a second one stops now."""
+    """The first Ctrl+C (Ctrl+Break on Windows) asks for a stop at the next safe point; a second one stops now.
+    A `deadline` (time.monotonic() value) also asks for a stop at the next safe point once it has passed."""
 
-    def __init__(self):
-        self.requested = False
+    def __init__(self, deadline=None):
+        self._requested = False
+        self.deadline = deadline
         self._previous = {}
+
+    @property
+    def requested(self):
+        return self._requested or self.time_is_up
+
+    @property
+    def time_is_up(self):
+        return self.deadline is not None and time.monotonic() >= self.deadline
 
     def __enter__(self):
         if threading.current_thread() is threading.main_thread():
@@ -93,9 +103,9 @@ class StopRequest:
         return self
 
     def _handle(self, signum, frame):
-        if self.requested:
+        if self._requested:
             raise KeyboardInterrupt
-        self.requested = True
+        self._requested = True
         print("\nStopping after the current update or cloning round, then saving. "
               "Press Ctrl+C again to stop at once (the last saved update is kept).", flush=True)
 
@@ -337,7 +347,7 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
           init_log_std=None, critic_warmup=None, normalize_rewards=True, eval_every=25000, eval_seeds=5,
           eval_scenarios=None, snapshot_every=0, threads=None, continue_run=False, stage=None,
           width=64, min_log_std=-3.0, bc_coef=1.0, bc_coef_end=0.5, bc_batch=1024, pipeline_version=None,
-          teacher_margins=(0.7, 0.3), hard_weight=1.0, gap_features=False):
+          teacher_margins=(0.7, 0.3), hard_weight=1.0, gap_features=False, threat_features=False, stop_at=None):
     """Train the shared drone policy and return the path of latest.pt.
 
     The output folder receives latest.pt (after every update and every cloning round, for resuming),
@@ -346,6 +356,8 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
     With clone_steps the run first clones the predictive controller (DART + DAgger) on its own
     scenarios, also when resuming from an earlier stage, and keeps that teacher data as an
     imitation loss inside PPO whose weight decays from bc_coef to bc_coef_end over the run.
+
+    stop_at (a time.monotonic() value) ends this session at the next safe point, as Ctrl+C does.
 
     continue_run picks up exactly where latest.pt stopped: weights, both optimizers, reward scale,
     counters, random-number state, validation schedule and teacher data; only the episodes that were
@@ -426,7 +438,8 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
         init_log_std = -1.6 if clone_steps else -1.0
     if critic_warmup is None:
         critic_warmup = 10 if clone_steps else 5 if resume and not same_folder else 0
-    network = {"width": width, "min_log_std": min_log_std, "gap_features": gap_features}
+    network = {"width": width, "min_log_std": min_log_std, "gap_features": gap_features,
+               "threat_features": threat_features}
     if checkpoint:
         network = checkpoint.get("network") or {"width": 64, "min_log_std": -5.0}
     model = ActorCritic(central_critic=central_critic, separate_critic=separate_critic,
@@ -595,13 +608,14 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
         return time.monotonic() - began
 
     def stop_now(what):
-        print(f"\nStopped after the last {what}. {target / 'latest.pt'} holds it and best.pt the best validated "
+        reason = "Session time is up. " if stop.time_is_up else ""
+        print(f"\n{reason}Stopped after the last {what}. {target / 'latest.pt'} holds it and best.pt the best validated "
               "model; run the same command to continue from here.", flush=True)
         raise TrainingStopped
 
     workers = []
     demo = None
-    with StopRequest() as stop:
+    with StopRequest(stop_at) as stop:
         try:
             data = {key: [] for key in OBSERVATION_KEYS}
             labels = []
