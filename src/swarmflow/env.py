@@ -14,11 +14,28 @@ REWARD_ERROR_CAP_M = 5.0
 FAILURE_PENALTY = 100.0
 OBSTACLE_MARGIN_M = 1.0
 OBSTACLE_WEIGHT = 3.0
+# Risk zones grow with closing speed: margin = base + headway x closing speed (capped), so fast objects warn earlier.
+OBSTACLE_HEADWAY_S = 0.5
+NEIGHBOR_MARGIN_M = 0.45
+NEIGHBOR_HEADWAY_S = 0.25
+CLOSING_SPEED_CAP_M_S = 4.0
 RECOVERY_WINDOW_S = 5.0
 FAILED_DRIFT_M_S = 0.15
 ARRAY_STATE = ("positions", "velocities", "commands", "accelerations", "returns", "guide_position", "guide_velocity",
                "culprits", "disabled", "drift", "gps_bias", "gps_offset", "heard_positions", "heard_velocities",
                "heard_step")
+
+
+def closing_speed(offset, relative_velocity):
+    """Rate (m/s) at which the centre distance shrinks; negative when moving apart."""
+    distance = np.linalg.norm(offset, axis=-1)
+    return -np.sum(offset * relative_velocity, axis=-1) / np.maximum(distance, 1e-9)
+
+
+def closing_risk(gap, closing, base, headway):
+    """(1 - gap / margin)² in [0, 1], with margin = base + headway · closing speed (capped; receding counts as 0)."""
+    margin = base + headway * np.clip(closing, 0.0, CLOSING_SPEED_CAP_M_S)
+    return np.clip(1.0 - gap / margin, 0.0, 1.0) ** 2
 
 
 class SwarmEnv(ParallelEnv):
@@ -455,17 +472,24 @@ class SwarmEnv(ParallelEnv):
         self.centroid_integral += float(np.linalg.norm(self.positions[healthy].mean(axis=0)
                                                        - self.slots()[healthy].mean(axis=0)) ** 2) * c.dt
         self.smoothness_integral += float(np.mean(differences[healthy] ** 2)) * c.dt
-        pair = np.linalg.norm(self.positions[:, None] - self.positions[None, :], axis=-1)
+        offset = self.positions[:, None] - self.positions[None, :]
+        pair = np.linalg.norm(offset, axis=-1)
         np.fill_diagonal(pair, np.inf)
-        proximity = np.maximum(0, 0.45 - (pair.min(axis=1) - 2 * c.radius)) ** 2
+        closing = closing_speed(offset, self.velocities[:, None] - self.velocities[None, :])
+        proximity = NEIGHBOR_MARGIN_M ** 2 * closing_risk(pair - 2 * c.radius, closing, NEIGHBOR_MARGIN_M,
+                                                          NEIGHBOR_HEADWAY_S).max(axis=1)
         danger = np.zeros(c.drones)
         for obj in self.active_obstacles():
-            gap = np.linalg.norm(self.positions - obj.position(self.time), axis=1) - obj.radius - c.radius
-            danger += np.maximum(0, 1 - gap / OBSTACLE_MARGIN_M) ** 2
+            offset = self.positions - obj.position(self.time)
+            gap = np.linalg.norm(offset, axis=1) - obj.radius - c.radius
+            closing = closing_speed(offset, self.velocities - obj.velocity_at(self.time))
+            danger += closing_risk(gap, closing, OBSTACLE_MARGIN_M, OBSTACLE_HEADWAY_S)
         for f in np.flatnonzero(self.disabled):
-            gap = np.linalg.norm(self.positions - self.positions[f], axis=1) - 2 * c.radius
+            offset = self.positions - self.positions[f]
+            gap = np.linalg.norm(offset, axis=1) - 2 * c.radius
             gap[f] = np.inf
-            danger += np.maximum(0, 1 - gap / OBSTACLE_MARGIN_M) ** 2
+            closing = closing_speed(offset, self.velocities - self.velocities[f])
+            danger += closing_risk(gap, closing, OBSTACLE_MARGIN_M, OBSTACLE_HEADWAY_S)
         reward = self._reward(errors, velocity_error, proximity, danger, differences)
         self.returns += reward
         self._update_recovery()
@@ -489,6 +513,8 @@ class SwarmEnv(ParallelEnv):
 
         Every cost is capped, so even a badly drifted drone earns more (discounted) by staying
         alive than by ending the episode: ending early can never be the easiest way out.
+        proximity (nearest-neighbour risk, at most 0.45²) and danger (summed object risk, capped at 2) use
+        closing_risk, whose zone widens with closing speed but whose value stays in [0, 1], so the bound holds.
         The failure penalty goes to the drones that collided, grounded or left the world; the
         episode still ends for the whole team.
         drone_failure: the failed drone stays in the physics (it can be hit) but earns 0, is never penalised and

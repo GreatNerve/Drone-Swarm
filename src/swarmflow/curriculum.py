@@ -11,6 +11,9 @@ from .files import (local_path, portable_path, read_json, read_jsonl, rename_wit
 
 MODELS_DIR = Path("models")
 SHOWCASE_DIR = MODELS_DIR / "showcase"
+# The no-teacher comparison (same curriculum, pure PPO) lives in its own folder so status/showcase never mix it in.
+NO_TEACHER_DIR = MODELS_DIR / "noteacher"
+NO_TEACHER = {"clone_steps": 0, "dagger_rounds": 0, "bc_coef": 0.0}
 TEST_SEED_START = 100000
 # The last five fly static obstacles or their own world (scenarios.SCENARIO_WORLDS). Static obstacles may sit on
 # formation slots, so these are judged on zero crashes; the slot-RMSE check covers evaluate.FORMATION_SCENARIOS only.
@@ -49,7 +52,8 @@ class Stage:
 # Version 8: GPS bias/noise, broadcast latency and packet loss randomised per training episode, and drone_failure.
 # Version 9: stage 3 adds static obstacles and worlds (slalom, dense, pillars, canyon, hills) with a budget scaled to
 # 18 scenarios, and the teacher labels from clean observations of the noisy states the student sees.
-PIPELINE_VERSION = 9
+# Version 10: imitation fades to 0 by 60% of each stage's PPO (then pure PPO), and closing-speed-aware risk rewards.
+PIPELINE_VERSION = 10
 
 STAGES = {
     1: Stage(1, "Formation keeping: hold, follow, turn and an agile target",
@@ -68,7 +72,7 @@ STAGES = {
 # Shared PPO settings for every stage; 8 environments x 256 steps x 8 drones = 16,384 samples per update.
 COMMON = {"envs": 8, "horizon": 256, "epochs": 5, "minibatch": 2048, "eval_every": 100_000,
           "eval_seeds": 20, "snapshot_every": 500_000, "width": 128, "min_log_std": -3.0,
-          "entropy": 0.0, "bc_coef": 1.0, "bc_coef_end": 0.5, "teacher_margins": (0.7, 0.3),
+          "entropy": 0.0, "bc_coef": 1.0, "bc_coef_end": 0.0, "bc_fade": 0.6, "teacher_margins": (0.7, 0.3),
           "gap_features": True, "threat_features": True, "sensor_randomization": 1.5,
           "pipeline_version": PIPELINE_VERSION}
 
@@ -77,20 +81,20 @@ def stage_dir(number, seed, models_dir=MODELS_DIR):
     return Path(models_dir) / f"stage{number}-seed{seed}"
 
 
-def stage_arguments(number, seed=0, models_dir=MODELS_DIR):
-    """Keyword arguments for train() that reproduce one curriculum stage."""
+def stage_arguments(number, seed=0, models_dir=MODELS_DIR, teacher=True):
+    """Keyword arguments for train() that reproduce one curriculum stage (teacher=False: pure PPO, no cloning)."""
     stage = STAGES[number]
     args = {**COMMON, "stage": number, "seed": seed, "scenarios": list(stage.scenarios),
             "eval_scenarios": list(stage.scenarios), "total_steps": stage.steps,
             "clone_steps": stage.clone_steps, "dagger_rounds": stage.dagger_rounds,
             "lr": stage.lr, "failure_reset": stage.failure_reset, "hard_weight": stage.hard_weight,
-            "output": str(stage_dir(number, seed, models_dir))}
+            "output": str(stage_dir(number, seed, models_dir)), **({} if teacher else NO_TEACHER)}
     if stage.resume_from:
         args["resume"] = str(stage_dir(stage.resume_from, seed, models_dir) / "best.pt")
     return args
 
 
-def train_stage(number, seed=0, models_dir=MODELS_DIR, config=None, retrain=False, **overrides):
+def train_stage(number, seed=0, models_dir=MODELS_DIR, config=None, retrain=False, teacher=True, **overrides):
     """Train one stage, or finish it if it was interrupted; skip it if it already finished."""
     from .policy import LearnedController
     from .train import train
@@ -102,7 +106,7 @@ def train_stage(number, seed=0, models_dir=MODELS_DIR, config=None, retrain=Fals
     if (folder / "finished.json").exists():
         print(f"Stage {number} (seed {seed}) already finished in {folder}; skipping.", flush=True)
         return folder / "best.pt"
-    args = {**stage_arguments(number, seed, models_dir), **overrides}
+    args = {**stage_arguments(number, seed, models_dir, teacher), **overrides}
     print(f"\n=== Stage {number}, seed {seed}: {STAGES[number].title} ===", flush=True)
     if (folder / "latest.pt").exists():
         print(f"Continuing the interrupted run in {folder}", flush=True)
@@ -148,13 +152,15 @@ def _archive_outdated(models_dir):
 
 
 def run_pipeline(seeds=(0,), stages=(1, 2, 3), models_dir=MODELS_DIR, config=None, showcase=True,
-                 test_seeds=20, quantize=True, **overrides):
+                 test_seeds=20, quantize=True, teacher=True, **overrides):
     total = sum(STAGES[n].steps for n in stages) * len(seeds)
-    print("SwarmFlow training pipeline", flush=True)
+    print("SwarmFlow training pipeline" + ("" if teacher else " without a teacher (pure PPO, no cloning)"),
+          flush=True)
     for number in stages:
         stage = STAGES[number]
         print(f"  stage {number}: {stage.steps:,} PPO steps on {', '.join(stage.scenarios)}"
-              + (f" (after {stage.dagger_rounds + 1} behavior-cloning rounds)" if stage.clone_steps else ""),
+              + (f" (after {stage.dagger_rounds + 1} behavior-cloning rounds)" if stage.clone_steps and teacher
+                 else ""),
               flush=True)
     print(f"  seeds {list(seeds)}: {total:,} PPO steps in total, results in {Path(models_dir)}/stageN-seedS/; "
           f"the best model goes to {Path(models_dir) / 'showcase'}/", flush=True)
@@ -163,7 +169,7 @@ def run_pipeline(seeds=(0,), stages=(1, 2, 3), models_dir=MODELS_DIR, config=Non
     _archive_outdated(models_dir)
     for seed in seeds:
         for number in stages:
-            train_stage(number, seed, models_dir, config, **overrides)
+            train_stage(number, seed, models_dir, config, teacher=teacher, **overrides)
             stop_at = overrides.get("stop_at")
             if stop_at is not None and time.monotonic() >= stop_at:
                 from .train import TrainingStopped

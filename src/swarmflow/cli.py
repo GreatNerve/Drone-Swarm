@@ -11,8 +11,8 @@ TRAIN_OPTIONS = ("total_steps", "horizon", "epochs", "seed", "scenarios", "clone
                  "dagger_rounds", "clone_noise", "resume", "device", "output", "critic", "separate_critic",
                  "failure_reset", "envs", "lr", "minibatch", "entropy", "target_kl", "init_log_std",
                  "critic_warmup", "eval_every", "eval_seeds", "eval_scenarios", "snapshot_every", "threads",
-                 "continue_run", "width", "min_log_std", "bc_coef", "bc_coef_end", "teacher_margins", "hard_weight",
-                 "gap_features", "threat_features", "sensor_randomization")
+                 "continue_run", "width", "min_log_std", "bc_coef", "bc_coef_end", "bc_fade", "teacher_margins",
+                 "hard_weight", "gap_features", "threat_features", "sensor_randomization")
 
 
 def _safe_output():
@@ -110,7 +110,10 @@ def main():
     training.add_argument("--min-log-std", type=float, help="Floor on the exploration noise (log standard deviation)")
     training.add_argument("--width", type=int, help="Network width (64 = the original network; stages use 128)")
     training.add_argument("--bc-coef", type=float, help="Imitation-loss weight at the start of the run")
-    training.add_argument("--bc-coef-end", type=float, help="Imitation-loss weight at the end of the run")
+    training.add_argument("--bc-coef-end", type=float, help="Imitation-loss weight once faded (stages use 0)")
+    training.add_argument("--bc-fade", type=float, metavar="FRACTION",
+                          help="Share of the PPO steps over which the imitation weight falls to --bc-coef-end "
+                               "(stages use 0.6: the rest is pure PPO)")
     training.add_argument("--teacher-margins", type=float, nargs=2, metavar=("SOFT", "HARD"),
                           help="Teacher clearance margins in m while cloning (stages use 0.7 0.3; baseline uses 0.35 0.08)")
     training.add_argument("--hard-weight", type=float,
@@ -134,7 +137,10 @@ def main():
                                                     "quantize it; re-run the same command to continue after a stop")
     pipeline.add_argument("--seeds", type=int, nargs="+", default=[0], help="Independent training seeds")
     pipeline.add_argument("--stages", type=int, nargs="+", choices=(1, 2, 3), default=[1, 2, 3])
-    pipeline.add_argument("--models", default="models", help="Folder that receives stageN-seedS and showcase")
+    pipeline.add_argument("--models", help="Folder that receives stageN-seedS and showcase (default: models, "
+                                           "or models/noteacher with --no-teacher)")
+    pipeline.add_argument("--no-teacher", action="store_true",
+                          help="Comparison run: the same curriculum with pure PPO (no cloning, no imitation loss)")
     pipeline.add_argument("--test-seeds", type=int, default=20, help="Held-out test episodes per scenario")
     pipeline.add_argument("--no-showcase", action="store_true")
     pipeline.add_argument("--no-quantize", action="store_true", help="Do not build the quantized models at the end")
@@ -231,7 +237,8 @@ def main():
             stop_at = None if budget is None else time.monotonic() + budget
         if args.command == "pipeline":
             from .awake import keep_awake
-            from .curriculum import run_pipeline, start_viewer
+            from .curriculum import MODELS_DIR, NO_TEACHER_DIR, run_pipeline, start_viewer
+            args.models = args.models or str(NO_TEACHER_DIR if args.no_teacher else MODELS_DIR)
             extra = {"device": args.device} | ({"threads": args.threads} if args.threads else {})
             if stop_at is not None:
                 extra["stop_at"] = stop_at
@@ -240,7 +247,8 @@ def main():
                 with keep_awake(not args.allow_sleep):
                     run_pipeline(args.seeds, sorted(set(args.stages)), args.models,
                                  replace(Config(), **overrides) if overrides else None,
-                                 not args.no_showcase, args.test_seeds, not args.no_quantize, **extra)
+                                 not args.no_showcase, args.test_seeds, not args.no_quantize,
+                                 teacher=not args.no_teacher, **extra)
                 if viewer is not None and viewer.poll() is None:
                     print(f"\nTraining finished. The viewer at http://127.0.0.1:{args.port} now flies the best model "
                           "(models/showcase/best.pt). Press Ctrl+C to stop it.", flush=True)

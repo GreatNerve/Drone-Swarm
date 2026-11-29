@@ -104,7 +104,7 @@ def test_resumed_stage_clones_its_scenarios_and_keeps_an_imitation_loss(tmp_path
                   clone_steps=4, clone_epochs=1, eval_seeds=1, width=32, init_log_std=-3.0)
     train(config, ["hold", "crossing"], total_steps=16, horizon=8, epochs=1, output=tmp_path / "b", envs=1,
           resume=first.with_name("best.pt"), clone_steps=4, clone_epochs=1, dagger_rounds=1, eval_seeds=1,
-          critic_warmup=0, init_log_std=-1.6)
+          critic_warmup=0, init_log_std=-1.6, bc_coef_end=0.5, bc_fade=1.0)
     rows = [json.loads(row) for row in (tmp_path / "b" / "training.jsonl").read_text().splitlines()]
     assert [row["driver"] for row in rows if row["type"] == "behavior_cloning"] == [
         "teacher with action noise", "student (DAgger)"]
@@ -120,7 +120,7 @@ def test_resumed_stage_clones_its_scenarios_and_keeps_an_imitation_loss(tmp_path
 def test_continue_rebuilds_teacher_data_for_the_imitation_loss(tmp_path):
     config = Config(drones=4, duration=.2)
     latest = train(config, ["hold"], total_steps=8, horizon=8, epochs=1, output=tmp_path, envs=1,
-                   clone_steps=4, clone_epochs=1, eval_seeds=1, critic_warmup=0)
+                   clone_steps=4, clone_epochs=1, eval_seeds=1, critic_warmup=0, bc_coef_end=0.5, bc_fade=1.0)
     data = torch.load(latest, weights_only=True)
     data["training"]["target_environment_steps"] = 16
     torch.save(data, latest)

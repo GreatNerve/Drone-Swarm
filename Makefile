@@ -2,7 +2,7 @@
 .PHONY: help install run view view-best view-baseline test tests test-list eval train training run-train \
 	train-full train-full-multi train-smoke eval-smoke eval-stage1 eval-stage2 eval-stage3 \
 	showcase view-learned eval-heldout eval-noisy eval-dense status quantize eval-filter view-filter eval-robust \
-	v2-test v2-view v2-info train-session
+	v2-test v2-view v2-info train-session train-noteacher
 
 PYTHON := $(shell if [ -x .venv/bin/python ]; then echo .venv/bin/python; \
 	elif [ -x .venv/Scripts/python.exe ]; then echo .venv/Scripts/python.exe; \
@@ -26,6 +26,8 @@ help:
 	@echo "  make train-session HOURS=2 Train for HOURS (any length), then save and stop; make status shows how to"
 	@echo "                            test the saved model; run it again to continue exactly where it stopped"
 	@echo "  make status               Where every training run stands, and how to continue or test it"
+	@echo "  make train-noteacher      Comparison run: the same curriculum with pure PPO (no teacher) in"
+	@echo "                            models/noteacher; its status: python -m swarmflow status --models models/noteacher"
 	@echo "  make run                  Start the viewer (uses the best model under models/ automatically)"
 	@echo ""
 	@echo "  make quantize             Small actor-only models of models/showcase/best.pt (VARIANTS=\"$(VARIANTS)\")"
@@ -73,6 +75,9 @@ endif
 
 train-session:
 	$(PYTHON) -m swarmflow pipeline --seeds $(SEED) --hours $(HOURS)
+
+train-noteacher:
+	$(PYTHON) -m swarmflow pipeline --seeds $(SEED) --no-teacher --no-quantize
 
 run-train:
 	$(PYTHON) -m swarmflow pipeline --seeds $(SEED) --view

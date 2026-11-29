@@ -32,6 +32,14 @@ TEACHER_DATA_DIR = "teacher-data"
 MAX_BAD_UPDATES = 3
 
 
+def imitation_weight(fraction, start, end, fade):
+    """Imitation-loss weight at `fraction` of the stage's PPO steps: linear from `start` to `end`, reached at
+    `fade` and held after it. With end 0 imitation only warm-starts PPO; the rest of the stage is pure RL."""
+    if fade <= 0:
+        return end
+    return start + (end - start) * min(1.0, fraction / fade)
+
+
 def advantages(rewards, values, next_values, terminated, ended, gamma=0.99, lam=0.95):
     """Bootstrap time limits, but never propagate advantage across an episode reset."""
     result = np.zeros_like(rewards)
@@ -353,7 +361,8 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
           gamma=0.99, lam=0.95, clip=0.2, entropy=0.0, target_kl=0.03, dagger_rounds=0, clone_noise=0.3,
           init_log_std=None, critic_warmup=None, normalize_rewards=True, eval_every=25000, eval_seeds=5,
           eval_scenarios=None, snapshot_every=0, threads=None, continue_run=False, stage=None,
-          width=64, min_log_std=-3.0, bc_coef=1.0, bc_coef_end=0.5, bc_batch=1024, pipeline_version=None,
+          width=64, min_log_std=-3.0, bc_coef=1.0, bc_coef_end=0.0, bc_fade=0.6, bc_batch=1024,
+          pipeline_version=None,
           teacher_margins=(0.7, 0.3), hard_weight=1.0, gap_features=False, threat_features=False,
           sensor_randomization=0.0, stop_at=None):
     """Train the shared drone policy and return the path of latest.pt.
@@ -363,7 +372,8 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
     config.json and finished.json; teacher-data/ holds the cloning data until the run finishes.
     With clone_steps the run first clones the predictive controller (DART + DAgger) on its own
     scenarios, also when resuming from an earlier stage, and keeps that teacher data as an
-    imitation loss inside PPO whose weight decays from bc_coef to bc_coef_end over the run.
+    imitation loss inside PPO whose weight falls linearly from bc_coef to bc_coef_end (default 0) by the
+    bc_fade fraction of the stage's PPO steps; after that the stage is pure PPO.
 
     sensor_randomization > 0 samples GPS, radio and sensor errors for every training and cloning episode
     (config.sample_sensing); validation and best.pt selection stay on the clean sensing of `config`.
@@ -375,7 +385,7 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
     in flight restart.
     """
     if (total_steps < 1 or horizon < 2 or epochs < 1 or clone_steps < 0 or clone_epochs < 1 or envs < 1
-            or minibatch < 1 or dagger_rounds < 0 or eval_seeds < 1):
+            or minibatch < 1 or dagger_rounds < 0 or eval_seeds < 1 or not 0 <= bc_fade <= 1):
         raise ValueError("Invalid training budget")
     if critic not in ("local", "central"):
         raise ValueError("critic must be 'local' or 'central'")
@@ -393,7 +403,8 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
              "target_kl": target_kl, "normalize_rewards": normalize_rewards, "failure_reset": failure_reset,
              "eval_every": eval_every, "eval_seeds": eval_seeds,
              "eval_scenarios": list(eval_scenarios or scenarios), "snapshot_every": snapshot_every,
-             "seed": seed, "stage": stage, "bc_coef": bc_coef, "bc_coef_end": bc_coef_end, "bc_batch": bc_batch,
+             "seed": seed, "stage": stage, "bc_coef": bc_coef, "bc_coef_end": bc_coef_end, "bc_fade": bc_fade,
+             "bc_batch": bc_batch,
              "pipeline_version": pipeline_version, "teacher_margins": [float(m) for m in teacher_margins],
              "hard_weight": float(hard_weight), "sensor_randomization": float(sensor_randomization)}
     central_critic = critic == "central"
@@ -423,6 +434,8 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
     initialized_from = portable_path(resume) if resume else None
     if continue_run:
         hyper.update({key: previous[key] for key in hyper if key in previous})
+        if "bc_fade" not in previous:
+            hyper["bc_fade"] = 1.0  # runs from before bc_fade decayed over the whole stage
         run_start = int(previous.get("stage_start_environment_steps", prior_steps))
         target_steps = int(previous.get("target_environment_steps", prior_steps + total_steps))
         initialized_from = previous.get("initialized_from")
@@ -446,7 +459,7 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
         torch.set_rng_state(progress["torch_rng"].cpu())
     target.mkdir(parents=True, exist_ok=True)
     if init_log_std is None:
-        init_log_std = -1.6 if clone_steps else -1.0
+        init_log_std = -1.6 if clone_steps or resume else -1.0
     if critic_warmup is None:
         critic_warmup = 10 if clone_steps else 5 if resume and not same_folder else 0
     network = {"width": width, "min_log_std": min_log_std, "gap_features": gap_features,
@@ -472,7 +485,8 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
                  + ("centralized critic (MAPPO-style value)" if central_critic else "local critic (IPPO)")
                  + ("; separate critic network" if separate_critic else "; critic shares the actor encoder")
                  + "; tanh Gaussian velocity actions"
-                 + ("; decaying imitation loss on teacher data" if hyper["bc_coef"] > 0 else ""))
+                 + (f"; imitation loss on teacher data fading to {hyper['bc_coef_end']:g} by "
+                    f"{hyper['bc_fade']:.0%} of PPO" if hyper["bc_coef"] > 0 and clone_steps else ""))
     settings = {**hyper, "config": config.to_dict(), "network": model.network_spec(), "total_steps_this_run": total_steps,
                 "stage_start_environment_steps": run_start, "target_environment_steps": target_steps,
                 "clone_steps": clone_steps, "clone_epochs": clone_epochs, "dagger_rounds": dagger_rounds,
@@ -534,6 +548,12 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
     def current_steps():
         return prior_steps + done_steps
 
+    def imitation_now():
+        if demo is None:
+            return 0.0
+        fraction = min(1.0, (current_steps() - run_start) / max(1, target_steps - run_start))
+        return imitation_weight(fraction, hyper["bc_coef"], hyper["bc_coef_end"], hyper["bc_fade"])
+
     def progress_state():
         return {"phase": state["phase"], "clone_rounds_done": state["clone_rounds_done"],
                 "updates": state["updates"], "episodes": state["episodes"], "collisions": state["collisions"],
@@ -591,7 +611,7 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
         score = checkpoint_score(summary)
         rows = list(summary.values())
         row = {"type": "evaluation", "reason": reason, "environment_steps": current_steps(),
-               "score": score, "best": score > best_score,
+               "score": score, "best": score > best_score, "bc_coef": imitation_now(),
                "plain_score": selection_score(summary),
                "min_obstacle_clearance_m": min_obstacle_clearance(summary),
                "success_rate": float(np.mean([r["success_rate"] for r in rows])),
@@ -676,7 +696,8 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
                         model.log_std.clamp_(min=init_log_std)
                 state["phase"] = "ppo"
                 clone_optimizer = None
-            elif clone_steps and hyper["bc_coef"] > 0 and total_steps > 0:
+            elif (clone_steps and hyper["bc_coef"] > 0 and total_steps > 0
+                  and prior_steps - run_start < hyper["bc_fade"] * (target_steps - run_start)):
                 rounds_saved = int(progress.get("clone_rounds_done") or dagger_rounds + 1)
                 if progress and _load_teacher_rounds(teacher_dir, rounds_saved, data, labels):
                     demo = _demo_tensors(data, labels, device, config.radius, hyper["hard_weight"])
@@ -688,6 +709,9 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
                                           hyper["teacher_margins"], hyper["hard_weight"],
                                           hyper["sensor_randomization"])
             del data, labels
+            if resume and not same_folder and not clone_steps:
+                with torch.no_grad():  # a new stage without cloning still starts with fresh exploration
+                    model.log_std.clamp_(min=init_log_std)
             if total_steps > 0:
                 if not state["start_validated"] or (continue_run and not progress):
                     validate("start")
@@ -772,7 +796,7 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
                 warmup = state["updates"] < critic_warmup
                 fraction = min(1.0, (current_steps() - run_start) / max(1, target_steps - run_start))
                 lr_now = hyper["lr"] * (1.0 - 0.9 * fraction) * state["lr_scale"]
-                bc_now = hyper["bc_coef"] + (hyper["bc_coef_end"] - hyper["bc_coef"]) * fraction
+                bc_now = imitation_now()
                 for group in optimizer.param_groups:
                     group["lr"] = lr_now
                 loss_rows = []
@@ -863,7 +887,7 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
                        "recent_slot_rmse_m": float(np.mean([s for _, s in recent])) if recent else None,
                        "mean_step_reward": float(np.mean(reward_store)), "policy_loss": float(losses[0]),
                        "value_loss": float(losses[1]), "approx_kl": float(losses[2]), "entropy": float(losses[3]),
-                       "bc_loss": float(losses[4]), "bc_coef": bc_now if demo is not None else 0.0,
+                       "bc_loss": float(losses[4]), "bc_coef": bc_now,
                        "explained_variance": explained, "epochs_done": epochs_done, "lr": lr_now,
                        "skipped_minibatches": skipped,
                        "action_std": float(model.log_std.detach().clamp(model.min_log_std, 1).exp().mean()),
@@ -871,7 +895,8 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
                 write(log, row)
                 failure = "-" if row["recent_failure_rate"] is None else f"{row['recent_failure_rate']:.0%}"
                 rmse = "-" if row["recent_slot_rmse_m"] is None else f"{row['recent_slot_rmse_m']:.2f} m"
-                imitation = f"  imitation {row['bc_loss']:.4f}" if demo is not None and not warmup else ""
+                imitation = (f"  imitation {row['bc_loss']:.4f} x{bc_now:.2f}"
+                             if demo is not None and not warmup else "")
                 stage_total = max(1, target_steps - run_start)
                 stage_done = current_steps() - run_start
                 print(f"[{row['phase']}] {stage_done:,}/{stage_total:,} ({stage_done / stage_total:.1%})  "
