@@ -192,6 +192,27 @@ make view-filter      # python -m swarmflow view --safety-filter --checkpoint mo
 
 `--filter-margin` and `--filter-horizon` change the 0.1 m and 1 s.
 
+### Benchmark for the report (one command)
+
+After training (and `make train-noteacher` for the RL-only comparison), one command produces every number and figure:
+
+```sh
+make benchmark                 # python -m swarmflow benchmark --seeds 20   (WORKERS=N to set worker processes)
+uv sync --extra dev --extra report   # optional: matplotlib, for the figures
+```
+
+It writes `results/benchmark/`: `BENCHMARK.md` (all tables), `benchmark.json`, one CSV per part and, with matplotlib, `figures/` (learning curves, robustness, swarm size). Without matplotlib everything except the figures is still written.
+
+1. **Held-out test** (seeds 100000+, all 18 showcase scenarios): learned vs baseline, and learned behind the safety filter as a separate line; failures, collisions, recoveries within 5 s, slot RMSE, minimum clearance, the three checks.
+2. **Training seeds**: each `stage3-seedS/best.pt` (and each no-teacher seed) on the same seeds; mean and **95% CI across training seeds** (Student t). Intervals marked "episodes" only describe episode spread, not training variability.
+3. **Robustness**: obstacle scenarios clean, with `REALISTIC_SENSING` and with twice its values (`--levels 0 1 2`).
+4. **Swarm sizes**: the 8-drone model zero-shot at 2, 4, 8, 16 and 32 drones (same spacing and 6-neighbour view), learned vs baseline.
+5. **RL vs imitation**: learning curves of every run, the step where `bc_coef` reaches 0 in each stage, whether `best.pt` was chosen in the pure-RL phase, and teacher vs no-teacher on the held-out seeds.
+6. **Deployment**: per quantize preset, parameters, bytes, RAM (weights + activations, upper bound), MACs and CPU time per drone decision, action error vs fp32 (plus the flight check from `make quantize` if it ran) and an ESP32 feasibility *estimate* with its assumptions stated.
+7. **Encoder ablation** (off by default): `--ablation A.pt B.pt` evaluates the given checkpoints side by side; compare only runs that differ in the encoder alone.
+
+Every evaluation is cached in `results/benchmark/cache/` by its settings and the model's content, so an interrupted or repeated run only flies what is missing; a retrained model is evaluated afresh. `--parts`, `--scenarios`, `--sizes`, `--seeds` and `--checkpoint` narrow it, e.g. `python -m swarmflow benchmark --parts heldout sizes --seeds 5`.
+
 ## 5. Quantized models
 
 After the showcase, the pipeline builds small copies of `models/showcase/best.pt` in `models/showcase/quantized/` and checks each one against the original. They keep only the network part that flies the drones (no critic, no optimizer state), so even `fp32` is about 6 times smaller than the checkpoint.

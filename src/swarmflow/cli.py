@@ -185,7 +185,30 @@ def main():
     quantize.add_argument("--scenarios", nargs="+", choices=SCENARIOS, help="Default: the showcase scenarios")
     quantize.add_argument("--safety-filter", action="store_true", help="Also evaluate each variant behind the filter")
 
-    for command in (evaluation, training, pipeline, showcase, quantize):
+    from .benchmark import OBSTACLE_SCENARIOS, PARTS, SENSING_LEVELS, SIZE_SCENARIOS, SWARM_SIZES
+    from .curriculum import SHOWCASE_SCENARIOS
+    bench = commands.add_parser("benchmark", help="Every number and figure for the report: held-out test, training "
+                                                  "seeds, robustness, swarm sizes, learning curves, deployment size")
+    bench.add_argument("--models", default="models", help="Folder with stageN-seedS runs and showcase")
+    bench.add_argument("--noteacher", help="No-teacher runs to compare (default: <models>/noteacher)")
+    bench.add_argument("--checkpoint", help="Model to test (default: <models>/showcase/best.pt, else the best run)")
+    bench.add_argument("--output", default="results/benchmark")
+    bench.add_argument("--seeds", type=int, default=20, help="Held-out episodes per scenario")
+    bench.add_argument("--seed-start", type=int, default=100000)
+    bench.add_argument("--scenarios", nargs="+", choices=SCENARIOS, default=list(SHOWCASE_SCENARIOS),
+                       help="Held-out test, training-seed and ablation scenarios")
+    bench.add_argument("--robust-scenarios", nargs="+", choices=SCENARIOS, default=list(OBSTACLE_SCENARIOS))
+    bench.add_argument("--levels", type=float, nargs="+", default=list(SENSING_LEVELS),
+                       help="Sensing levels as multiples of REALISTIC_SENSING (0 = clean)")
+    bench.add_argument("--sizes", type=int, nargs="+", default=list(SWARM_SIZES), help="Swarm sizes (2-32)")
+    bench.add_argument("--size-scenarios", nargs="+", choices=SCENARIOS, default=list(SIZE_SCENARIOS))
+    bench.add_argument("--parts", nargs="+", choices=PARTS, default=list(PARTS), help="Parts to run (default: all)")
+    bench.add_argument("--ablation", nargs="+", metavar="CHECKPOINT", default=[],
+                       help="Also evaluate these checkpoints side by side (encoder ablation; off by default)")
+    bench.add_argument("--no-filter", action="store_true", help="Skip the held-out test behind the safety filter")
+    bench.add_argument("--no-figures", action="store_true")
+
+    for command in (evaluation, training, pipeline, showcase, quantize, bench):
         command.add_argument("--workers", type=int,
                              help="Worker processes for environments, teacher labels and evaluation episodes "
                                   "(default: CPU count - 1, for training at most --envs; 0 or 1: in this process). "
@@ -216,6 +239,14 @@ def main():
                 parser.error("--seeds must be positive")
             build_showcase(args.runs or None, args.output, args.seeds, args.seed_start,
                            safety_filter=not args.no_filter, workers=args.workers)
+            return
+        if args.command == "benchmark":
+            from .benchmark import run_benchmark
+            if args.seeds < 1:
+                parser.error("--seeds must be positive")
+            run_benchmark(args.models, args.output, args.checkpoint, args.noteacher, args.seeds, args.seed_start,
+                          args.scenarios, args.robust_scenarios, args.levels, args.sizes, args.size_scenarios,
+                          args.parts, args.ablation, not args.no_filter, not args.no_figures, args.workers)
             return
         if args.command == "status":
             from .curriculum import print_status

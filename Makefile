@@ -2,7 +2,7 @@
 .PHONY: help install run view view-best view-baseline test tests test-list eval train training run-train \
 	train-full train-full-multi train-smoke eval-smoke eval-stage1 eval-stage2 eval-stage3 \
 	showcase view-learned eval-heldout eval-noisy eval-dense status quantize eval-filter view-filter eval-robust \
-	v2-test v2-view v2-info train-session train-noteacher
+	v2-test v2-view v2-info train-session train-noteacher benchmark
 
 PYTHON := $(shell if [ -x .venv/bin/python ]; then echo .venv/bin/python; \
 	elif [ -x .venv/Scripts/python.exe ]; then echo .venv/Scripts/python.exe; \
@@ -38,6 +38,8 @@ help:
 	@echo "  make eval-filter          Showcase model behind the safety filter on 20 development seeds"
 	@echo "  make eval-robust          Showcase model with realistic GPS, radio and sensor errors on 20 development seeds"
 	@echo "  make view-filter          Viewer with the showcase model behind the safety filter"
+	@echo "  make benchmark            Every report number and figure in results/benchmark (held-out test, training"
+	@echo "                            seeds, robustness, swarm sizes, curves, deployment); cached, re-run to resume"
 	@echo ""
 	@echo "  make install              Install/update the Python environment (PY_VERSION=$(PY_VERSION))"
 	@echo "  make view-baseline        Start the viewer without any trained model"
@@ -160,6 +162,9 @@ eval-robust:
 		--checkpoint $(MODELS)/showcase/best.pt \
 		--scenarios hold follow crossing head_on double_crossing multi_crossing recover_crossing popup manoeuvring drone_failure turn agile_leader gust slalom dense pillar_field canyon_run terrain_follow --seeds $(SEEDS_N) \
 		--output $(MODELS)/showcase/dev-evaluation-robust.json
+
+benchmark:
+	$(PYTHON) -m swarmflow benchmark --seeds $(SEEDS_N) $(if $(WORKERS),--workers $(WORKERS))
 
 view-filter:
 	$(PYTHON) -m swarmflow view --safety-filter --checkpoint $(MODELS)/showcase/best.pt
