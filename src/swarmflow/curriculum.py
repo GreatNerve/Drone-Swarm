@@ -12,10 +12,11 @@ from .files import (local_path, portable_path, read_json, read_jsonl, rename_wit
 MODELS_DIR = Path("models")
 SHOWCASE_DIR = MODELS_DIR / "showcase"
 TEST_SEED_START = 100000
-# Slalom (static spheres sitting on the formation slots) is left out of the learned-policy benchmark;
-# the baseline tests still cover it, and `swarmflow eval --scenarios slalom` tests a model on it.
+# The last five fly static obstacles or their own world (scenarios.SCENARIO_WORLDS). Static obstacles may sit on
+# formation slots, so these are judged on zero crashes; the slot-RMSE check covers evaluate.FORMATION_SCENARIOS only.
 SHOWCASE_SCENARIOS = ("hold", "follow", "crossing", "head_on", "double_crossing", "multi_crossing", "recover_crossing",
-                      "popup", "manoeuvring", "drone_failure", "turn", "agile_leader", "gust")
+                      "popup", "manoeuvring", "drone_failure", "turn", "agile_leader", "gust",
+                      "slalom", "dense", "pillar_field", "canyon_run", "terrain_follow")
 
 
 @dataclass(frozen=True)
@@ -46,7 +47,9 @@ class Stage:
 # closest-approach features pooled by four attention queries, so several threats are seen at once.
 # Version 7: harder scenarios: recover_crossing, popup, manoeuvring objects and an agile (braking, weaving) leader.
 # Version 8: GPS bias/noise, broadcast latency and packet loss randomised per training episode, and drone_failure.
-PIPELINE_VERSION = 8
+# Version 9: stage 3 adds static obstacles and worlds (slalom, dense, pillars, canyon, hills) with a budget scaled to
+# 18 scenarios, and the teacher labels from clean observations of the noisy states the student sees.
+PIPELINE_VERSION = 9
 
 STAGES = {
     1: Stage(1, "Formation keeping: hold, follow, turn and an agile target",
@@ -56,9 +59,10 @@ STAGES = {
              ("hold", "follow", "turn", "agile_leader", "crossing", "head_on", "multi_crossing", "recover_crossing",
               "popup", "manoeuvring", "drone_failure"), 1_000_000, resume_from=1,
              clone_steps=20_000, dagger_rounds=3, lr=1e-4, failure_reset=True),
-    3: Stage(3, "Full benchmark: repeated crossings and wind gusts, keeping the earlier tasks",
-             SHOWCASE_SCENARIOS, 1_000_000, resume_from=2,
-             clone_steps=20_000, dagger_rounds=3, lr=1e-4, failure_reset=True),
+    3: Stage(3, "Full benchmark: repeated crossings, wind gusts, static obstacles, pillars, canyon and hills, keeping "
+                "the earlier tasks",
+             SHOWCASE_SCENARIOS, 1_400_000, resume_from=2,
+             clone_steps=30_000, dagger_rounds=3, lr=1e-4, failure_reset=True),
 }
 
 # Shared PPO settings for every stage; 8 environments x 256 steps x 8 drones = 16,384 samples per update.

@@ -128,7 +128,7 @@ eval-stage2:
 eval-stage3:
 	$(PYTHON) -m swarmflow eval --policy learned \
 		--checkpoint $(MODELS)/stage3-seed$(SEED)/best.pt \
-		--scenarios hold follow crossing head_on double_crossing multi_crossing recover_crossing popup manoeuvring drone_failure turn agile_leader gust --seeds $(SEEDS_N) \
+		--scenarios hold follow crossing head_on double_crossing multi_crossing recover_crossing popup manoeuvring drone_failure turn agile_leader gust slalom dense pillar_field canyon_run terrain_follow --seeds $(SEEDS_N) \
 		--output $(MODELS)/stage3-seed$(SEED)/dev-evaluation.json
 
 showcase:
@@ -143,13 +143,13 @@ quantize:
 eval-filter:
 	$(PYTHON) -m swarmflow eval --policy learned --safety-filter \
 		--checkpoint $(MODELS)/showcase/best.pt \
-		--scenarios hold follow crossing head_on double_crossing multi_crossing recover_crossing popup manoeuvring drone_failure turn agile_leader gust --seeds $(SEEDS_N) \
+		--scenarios hold follow crossing head_on double_crossing multi_crossing recover_crossing popup manoeuvring drone_failure turn agile_leader gust slalom dense pillar_field canyon_run terrain_follow --seeds $(SEEDS_N) \
 		--output $(MODELS)/showcase/dev-evaluation-filter.json
 
 eval-robust:
 	$(PYTHON) -m swarmflow eval --policy learned --realistic-sensing \
 		--checkpoint $(MODELS)/showcase/best.pt \
-		--scenarios hold follow crossing head_on double_crossing multi_crossing recover_crossing popup manoeuvring drone_failure turn agile_leader gust --seeds $(SEEDS_N) \
+		--scenarios hold follow crossing head_on double_crossing multi_crossing recover_crossing popup manoeuvring drone_failure turn agile_leader gust slalom dense pillar_field canyon_run terrain_follow --seeds $(SEEDS_N) \
 		--output $(MODELS)/showcase/dev-evaluation-robust.json
 
 view-filter:

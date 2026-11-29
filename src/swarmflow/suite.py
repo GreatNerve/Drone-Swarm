@@ -266,13 +266,15 @@ TESTS = (
          ("hold", "follow", "turn", "agile_leader", "crossing", "head_on", "multi_crossing", "recover_crossing",
           "popup", "manoeuvring", "drone_failure"), watch=LEARNED_VIEW.format("models/stage2-seed0/best.pt")),
     Test(11, "stage3", "Stage 3 training: full benchmark",
-         "Evaluates models/stage3-seed0/best.pt (training it first if needed: 2M PPO steps from the stage 2 best "
-         "with repeated crossings and wind) against the baseline on the thirteen learned-policy scenarios.",
+         "Evaluates models/stage3-seed0/best.pt (training it first if needed: 1.4M PPO steps from the stage 2 best "
+         "with repeated crossings, wind, static obstacles, pillars, canyon and hills) against the baseline on the "
+         "eighteen learned-policy scenarios.",
          f"learned policy: no failures, >={RECOVERY_RATE:.0%} of events recovered within {RECOVERY_LIMIT_S:g} s, "
          f"slot error < {FORMATION_RMSE_M:g} m on hold/follow/turn/agile_leader",
          "training.md · Stage 3; make train-stage3", "reuses model, else ~2 h", _run_stage(3),
          ("hold", "follow", "crossing", "head_on", "double_crossing", "multi_crossing", "recover_crossing", "popup",
-          "manoeuvring", "drone_failure", "turn", "agile_leader", "gust"),
+          "manoeuvring", "drone_failure", "turn", "agile_leader", "gust", "slalom", "dense", "pillar_field",
+          "canyon_run", "terrain_follow"),
          watch=LEARNED_VIEW.format("models/stage3-seed0/best.pt")),
 )
 

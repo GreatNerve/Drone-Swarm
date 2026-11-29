@@ -46,15 +46,15 @@ The training keeps the computer awake by itself while it runs (macOS, Windows an
    - starts from stage 1's `best.pt`;
    - behavior cloning + 3 DAgger rounds on these obstacle scenarios, so the network learns avoidance from the teacher;
    - 1,000,000 PPO steps with an imitation loss (fine-tuning; the best of the cloned start and the PPO checkpoints is kept).
-3. **Stage 3, the full benchmark** (adds repeated crossings and wind), saved to `models/stage3-seed0/`: the same recipe, starting from stage 2's `best.pt`, 1,000,000 PPO steps. Slalom, with static spheres on the formation slots, is not part of the learned-policy benchmark; see [training.md](training.md) Part D.
+3. **Stage 3, the full benchmark** (adds repeated crossings, wind, and every environment: `slalom` and `dense` static spheres, `pillar_field` in the pillar world, `canyon_run` along the canyon centreline, `terrain_follow` over hills), saved to `models/stage3-seed0/`: the same recipe, starting from stage 2's `best.pt`, 30,000 cloning steps per round and 1,400,000 PPO steps (scaled to its 18 scenarios). Static obstacles can sit on formation slots, so these five scenarios are judged on zero crashes, not on slot error.
 4. **Showcase**:
    - picks the best final model (across all trained seeds);
-   - tests it against the hand-coded baseline on 13 scenarios × 20 seeds it has never seen;
+   - tests it against the hand-coded baseline on 18 scenarios × 20 seeds it has never seen;
    - tests the same model again behind the optional safety filter (section 4), reported separately;
    - stores everything in `models/showcase/`.
 5. **Quantization**: small copies of the showcase model in `models/showcase/quantized/` (section 5).
 
-Every training episode (all stages) draws its own GPS bias and noise, radio latency, packet loss and sensor noise, from clean (a quarter of episodes) up to 1.5× the realistic level in `config.REALISTIC_SENSING`, so the policy does not rely on perfect information (`--sensor-randomization`, 0 turns it off). Validation and `best.pt` selection use clean sensing; `make eval-robust` tests the showcase model at the realistic level (`eval --realistic-sensing`, or `--gps-noise`, `--gps-bias`, `--latency`, `--packet-loss`).
+Every training episode (all stages) draws its own GPS bias and noise, radio latency, packet loss and sensor noise, from clean (a quarter of episodes) up to 1.5× the realistic level in `config.REALISTIC_SENSING`, so the policy does not rely on perfect information (`--sensor-randomization`, 0 turns it off). The teacher labels each of these noisy states from clean observations of the same state. Validation and `best.pt` selection use clean sensing; `make eval-robust` tests the showcase model at the realistic level (`eval --realistic-sensing`, or `--gps-noise`, `--gps-bias`, `--latency`, `--packet-loss`).
 
 Every 100,000 steps the model is validated on 20 seeds per scenario. Whenever it beats its previous best it is saved as `best.pt`; the score asks for at least 0.15 m clearance from moving objects, not only for no crash (training.md Part F). Each stage continues from the previous stage's `best.pt`.
 
@@ -79,9 +79,9 @@ Every 100,000 steps the model is validated on 20 seeds per scenario. Whenever it
 | --- | --- |
 | Stage 1 (cloning ~8 min + 1M PPO steps) | about 40 min |
 | Stage 2 (cloning + DAgger on obstacle scenarios ~30 min + 1M PPO steps) | about 1 h 10 min |
-| Stage 3 (the same on all 7 scenarios) | about 1 h 15 min |
+| Stage 3 (the same on all 18 scenarios, 1.4M PPO steps) | about 2 h |
 | Showcase test (policy alone and with the safety filter) + quantization | about 20 min |
-| **Total** | **about 3.5–4 h** (a slower laptop can take twice as long) |
+| **Total** | **about 4.5–5 h** (a slower laptop can take twice as long) |
 
 You do not have to train it in one go: see "Stop, test, continue" below.
 

@@ -8,7 +8,7 @@ from pettingzoo import ParallelEnv
 from .config import Config
 from .geometry import limit_norm, swept_distance
 from .scenarios import (SCENARIOS, Obstacle, crossing, formation, ground_height, make_canyon_segment,
-                        make_obstacles, make_peaks, make_terrain, target_state)
+                        make_obstacles, make_peaks, make_terrain, scenario_world, target_state)
 
 REWARD_ERROR_CAP_M = 5.0
 FAILURE_PENALTY = 100.0
@@ -54,7 +54,7 @@ class SwarmEnv(ParallelEnv):
         return spaces.Box(-1., 1., (3,), np.float32)
 
     def _terrain_world(self):
-        return "hills" if self.scenario == "terrain_follow" else self.config.world
+        return scenario_world(self.scenario, self.config.world)
 
     def _min_fly_z(self, x, y):
         floor = ground_height(np.asarray(x), np.asarray(y), self._terrain_world(), getattr(self, "peaks", ()))
@@ -93,7 +93,7 @@ class SwarmEnv(ParallelEnv):
         self.steps = 0
         self.guide_position = np.array([2., 0., self.config.altitude])
         self.guide_velocity = np.zeros(3)
-        world = "hills" if self.scenario == "terrain_follow" else self.config.world
+        world = self._terrain_world()
         self.peaks = make_peaks(world, self.config, self.rng, 2.0, 22.0)
         self._peaks_built_to = 22.0
         self.positions = self.slots() + self.rng.uniform(-0.07, 0.07, (self.config.drones, 3))
@@ -231,7 +231,7 @@ class SwarmEnv(ParallelEnv):
         self.heard_velocities[heard] = np.broadcast_to(velocities, (n, n, 3))[heard]
         self.heard_step[heard] = sent
 
-    def _object_rows(self, positions, velocities, radii, own, count, origin=None):
+    def _object_rows(self, positions, velocities, radii, own, count, origin=None, clean=False):
         rows = np.zeros((count, 8), dtype=np.float32)
         if len(positions) == 0:
             return rows
@@ -240,9 +240,12 @@ class SwarmEnv(ParallelEnv):
         indices = np.argsort(distances, kind="stable")
         indices = indices[distances[indices] <= self.config.sensor_range][:count]
         for k, j in enumerate(indices):
-            if self.rng.random() < self.config.dropout:
+            if clean:  # no random draws, so computing clean rows never shifts the noise sequence
+                rows[k, :3] = rel[j]
+            elif self.rng.random() < self.config.dropout:
                 continue
-            rows[k, :3] = rel[j] + self.rng.normal(0, self.config.noise, 3)
+            else:
+                rows[k, :3] = rel[j] + self.rng.normal(0, self.config.noise, 3)
             rows[k, 3:6] = velocities[j] - self.velocities[own]
             rows[k, 6:] = [radii[j], 1.]
         return rows
@@ -282,7 +285,16 @@ class SwarmEnv(ParallelEnv):
             rows[slot, 7] = 1.0
         return rows
 
-    def _observe(self):
+    def sensing_realism(self):
+        c = self.config
+        return max(c.noise, c.dropout, c.gps_noise, c.gps_bias, c.latency, c.packet_loss) > 0
+
+    def clean_observations(self):
+        """Observations of the current state with perfect sensing (true positions, every neighbour heard now,
+        no row noise or dropout), e.g. for a privileged teacher; they draw no random numbers."""
+        return self._observe(clean=True) if self.sensing_realism() else self.last_observations
+
+    def _observe(self, clean=False):
         result = {}
         active = self.active_obstacles()
         positions = np.array([o.position(self.time) for o in active]).reshape(-1, 3)
@@ -290,8 +302,14 @@ class SwarmEnv(ParallelEnv):
         radii = np.array([o.radius for o in active])
         slots = self.slots()
         c = self.config
-        estimates = self.positions + self.gps_offset
+        estimates = self.positions if clean else self.positions + self.gps_offset
         fresh = (self.steps - self.heard_step) * c.dt <= self.delay * c.dt + c.stale_after + 1e-9
+        if clean:
+            fresh = np.ones_like(fresh)
+            heard_positions = np.broadcast_to(self.positions, (c.drones, c.drones, 3))
+            heard_velocities = np.broadcast_to(self.velocities, (c.drones, c.drones, 3))
+        else:
+            heard_positions, heard_velocities = self.heard_positions, self.heard_velocities
         for i, agent in enumerate(self.possible_agents):
             others = (np.arange(c.drones) != i) & ~self.disabled & fresh[i]
             own = np.concatenate((slots[i] - estimates[i], self.velocities[i], self.target()[1],
@@ -303,12 +321,12 @@ class SwarmEnv(ParallelEnv):
                 sensed = (np.vstack((positions, self.positions[failed])),
                           np.vstack((velocities, self.velocities[failed])),
                           np.concatenate((radii, np.full(failed.sum(), c.radius))))
-            obstacles = self._object_rows(*sensed, i, c.obstacles)
+            obstacles = self._object_rows(*sensed, i, c.obstacles, clean=clean)
             if c.rays > 0:
                 obstacles = self._fill_ray_rows(obstacles, i, sensed[0], sensed[2])
             result[agent] = {"self": own.astype(np.float32),
-                "neighbors": self._object_rows(self.heard_positions[i, others], self.heard_velocities[i, others],
-                    np.full(np.sum(others), c.radius), i, c.neighbors, origin=estimates[i]),
+                "neighbors": self._object_rows(heard_positions[i, others], heard_velocities[i, others],
+                    np.full(np.sum(others), c.radius), i, c.neighbors, origin=estimates[i], clean=clean),
                 "obstacles": obstacles}
         return result
 
@@ -415,8 +433,8 @@ class SwarmEnv(ParallelEnv):
                 self.collision = True
                 self.failure = "collision"
                 self.culprits |= clearance <= 0
-            world = "hills" if self.scenario == "terrain_follow" else c.world
-            floor = c.radius + ground_height(self.positions[:, 0], self.positions[:, 1], world, self.peaks)
+            floor = c.radius + ground_height(self.positions[:, 0], self.positions[:, 1], self._terrain_world(),
+                                             self.peaks)
             grounded = self.positions[:, 2] <= floor
             outside = (self.positions[:, 2] >= 10 - c.radius) | np.any(np.abs(self.positions[:, :2]) >= 60 - c.radius,
                                                                       axis=1)
@@ -506,7 +524,7 @@ class SwarmEnv(ParallelEnv):
                 "accelerations": self.accelerations.tolist(), "slots": self.slots().tolist(),
                 "target": self.target()[0].tolist(), "target_velocity": self.target()[1].tolist(),
                 "geometry": self.config.geometry,
-                "world": "hills" if self.scenario == "terrain_follow" else self.config.world,
+                "world": self._terrain_world(),
                 "radius": self.config.radius,
                 "peaks": [{"x": p[0], "y": p[1], "height": p[2], "width": p[3]} for p in self.peaks],
                 "obstacles": [{"position": o.position(self.time).tolist(), "radius": o.radius,

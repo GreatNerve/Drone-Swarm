@@ -218,7 +218,8 @@ def _collect(model, teacher, config, scenarios, steps, rng, device, data, labels
     """Fly `steps` team steps and record every state with the teacher's action as its label.
 
     With `noise` the teacher flies with that much action noise (DART); otherwise the student
-    flies (DAgger). `sensing` randomises sensing realism per episode (config.sample_sensing).
+    flies (DAgger). `sensing` randomises sensing realism per episode (config.sample_sensing); the
+    teacher then labels from clean observations of the same state while the student's noisy ones are stored.
     Returns (episodes finished, failed episodes).
     """
     student = ModelController(model, device)
@@ -229,7 +230,7 @@ def _collect(model, teacher, config, scenarios, steps, rng, device, data, labels
             scenario = str(rng.choice(scenarios))
             env = SwarmEnv(replace(config, **sample_sensing(rng, sensing)), scenario)
             observations, _ = env.reset(seed=int(rng.integers(*TRAINING_SEEDS)))
-        targets = teacher(observations)
+        targets = teacher(env.clean_observations())
         packed = stack_observations(observations)
         for key in data:
             data[key].append(packed[key])

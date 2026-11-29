@@ -11,7 +11,7 @@ import numpy as np
 from .baseline import PredictiveController, SlotController
 from .config import GEOMETRIES, WORLDS
 from .env import SwarmEnv
-from .scenarios import SCENARIOS
+from .scenarios import SCENARIOS, scenario_world
 
 
 CONTROLLER_LABELS = {"learned": "learned checkpoint", "filtered": "learned checkpoint + safety filter",
@@ -153,8 +153,7 @@ def make_server(config, port=8765, checkpoint=None, follow=False, models_dir="mo
                         geometry = data.get("geometry", env.config.geometry)
                         world = data.get("world", env.config.world)
                         spacing = data.get("spacing", env.config.spacing)
-                        if scenario == "terrain_follow":
-                            world = "hills"
+                        world = scenario_world(scenario, world)
                         continuous = bool(data.get("continuous", False))
                         duration = data.get("duration", 3600.0 if continuous else (180.0 if scenario == "pilot" else 24.0))
                         if scenario not in SCENARIOS:

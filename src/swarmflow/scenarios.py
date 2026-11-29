@@ -5,7 +5,9 @@ from .config import GEOMETRIES
 
 SCENARIOS = ("hold", "follow", "crossing", "head_on", "double_crossing", "multi_crossing", "recover_crossing",
              "popup", "manoeuvring", "drone_failure", "slalom", "dense", "turn", "agile_leader", "gust", "pilot",
-             "terrain_follow")
+             "terrain_follow", "pillar_field", "canyon_run")
+# Scenarios that fly in their own world whatever Config.world says, so one training run can mix worlds.
+SCENARIO_WORLDS = {"terrain_follow": "hills", "pillar_field": "pillars", "canyon_run": "canyon"}
 
 
 @dataclass
@@ -121,9 +123,18 @@ def make_peaks(world, config, rng, x0=2.0, x1=20.0):
     return peaks
 
 
+def scenario_world(scenario, world):
+    return SCENARIO_WORLDS.get(scenario, world)
+
+
 def canyon_center_y(x):
     x = np.asarray(x, dtype=float)
     return 1.6 * np.sin(0.22 * x) + 0.55 * np.sin(0.48 * x + 0.7)
+
+
+def canyon_center_slope(x):
+    x = np.asarray(x, dtype=float)
+    return 1.6 * 0.22 * np.cos(0.22 * x) + 0.55 * 0.48 * np.cos(0.48 * x + 0.7)
 
 
 def make_canyon_segment(x0, x1, config, count=10, tag="0"):
@@ -165,6 +176,11 @@ def target_state(time, scenario, config):
     if scenario == "terrain_follow":
         position[1] = 1.2 * np.sin(time * 0.18)
         velocity[1] = 1.2 * 0.18 * np.cos(time * 0.18)
+    if scenario == "canyon_run":
+        # The formation centre (stand_off behind the target) flies the canyon centreline.
+        centre = position[0] - config.stand_off
+        position[1] = float(canyon_center_y(centre))
+        velocity[1] = speed * float(canyon_center_slope(centre))
     if scenario == "agile_leader":
         # Speeds up and brakes (forward speed 0.2-1.3 m/s) while weaving with two lateral harmonics.
         position[0] = 2 + 0.75 * time + 1.1 * (1 - np.cos(0.5 * time))
