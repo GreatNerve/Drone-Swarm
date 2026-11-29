@@ -241,7 +241,7 @@ class SwarmEnv(ParallelEnv):
         result = {}
         active = self.active_obstacles()
         positions = np.array([o.position(self.time) for o in active]).reshape(-1, 3)
-        velocities = np.array([o.velocity for o in active]).reshape(-1, 3)
+        velocities = np.array([o.velocity_at(self.time) for o in active]).reshape(-1, 3)
         radii = np.array([o.radius for o in active])
         slots = self.slots()
         for i, agent in enumerate(self.possible_agents):
@@ -270,11 +270,13 @@ class SwarmEnv(ParallelEnv):
             lo, hi = max(start, obstacle.start), min(end, obstacle.end)
             if lo >= hi:
                 continue
-            alpha, beta = (lo - start) / (end - start), (hi - start) / (end - start)
-            p0 = before + alpha * (after - before)
-            p1 = before + beta * (after - before)
-            dist = swept_distance(p0 - obstacle.position(lo), p1 - obstacle.position(hi))
-            clearance = np.minimum(clearance, dist - c.radius - obstacle.radius)
+            # Split at velocity changes so each piece is linear for both bodies.
+            cuts = [lo, *(at for at, _ in obstacle.turns if lo < at < hi), hi]
+            for t0, t1 in zip(cuts, cuts[1:]):
+                p0 = before + (t0 - start) / (end - start) * (after - before)
+                p1 = before + (t1 - start) / (end - start) * (after - before)
+                dist = swept_distance(p0 - obstacle.position(t0), p1 - obstacle.position(t1))
+                clearance = np.minimum(clearance, dist - c.radius - obstacle.radius)
         return clearance
 
     def _update_recovery(self):
@@ -430,7 +432,7 @@ class SwarmEnv(ParallelEnv):
                 "radius": self.config.radius,
                 "peaks": [{"x": p[0], "y": p[1], "height": p[2], "width": p[3]} for p in self.peaks],
                 "obstacles": [{"position": o.position(self.time).tolist(), "radius": o.radius,
-                               "velocity": o.velocity.tolist(), "name": o.name} for o in self.active_obstacles()],
+                               "velocity": o.velocity_at(self.time).tolist(), "name": o.name} for o in self.active_obstacles()],
                 "metrics": self.summary()}
 
     def capture_state(self):

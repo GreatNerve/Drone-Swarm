@@ -3,8 +3,8 @@ import numpy as np
 
 from .config import GEOMETRIES
 
-SCENARIOS = ("hold", "follow", "crossing", "head_on", "double_crossing", "multi_crossing", "slalom", "dense",
-             "turn", "gust", "pilot", "terrain_follow")
+SCENARIOS = ("hold", "follow", "crossing", "head_on", "double_crossing", "multi_crossing", "recover_crossing",
+             "popup", "manoeuvring", "slalom", "dense", "turn", "agile_leader", "gust", "pilot", "terrain_follow")
 
 
 @dataclass
@@ -16,9 +16,23 @@ class Obstacle:
     start: float = 0.0
     end: float = 1e6
     recovery: bool = False
+    turns: tuple = ()  # ((time, velocity), ...): velocity changes at absolute, increasing times
 
     def position(self, time):
-        return self.origin + self.velocity * (time - self.start)
+        point, since, velocity = self.origin, self.start, self.velocity
+        for at, new in self.turns:
+            if time <= at:
+                break
+            point, since, velocity = point + velocity * (at - since), at, new
+        return point + velocity * (time - since)
+
+    def velocity_at(self, time):
+        velocity = self.velocity
+        for at, new in self.turns:
+            if time < at:
+                break
+            velocity = new
+        return velocity
 
 
 def _enforce_min_spacing(offsets, spacing):
@@ -150,11 +164,17 @@ def target_state(time, scenario, config):
     if scenario == "terrain_follow":
         position[1] = 1.2 * np.sin(time * 0.18)
         velocity[1] = 1.2 * 0.18 * np.cos(time * 0.18)
+    if scenario == "agile_leader":
+        # Speeds up and brakes (forward speed 0.2-1.3 m/s) while weaving with two lateral harmonics.
+        position[0] = 2 + 0.75 * time + 1.1 * (1 - np.cos(0.5 * time))
+        velocity[0] = 0.75 + 0.55 * np.sin(0.5 * time)
+        position[1] = 1.5 * np.sin(0.45 * time) + 0.4 * np.sin(1.1 * time)
+        velocity[1] = 0.675 * np.cos(0.45 * time) + 0.44 * np.cos(1.1 * time)
     return position, velocity
 
 
 def crossing(config, time, name, speed=1.6, radius=0.7, angle=np.pi / 2, scenario="crossing",
-             target=None):
+             target=None, distance=None):
     if target is None:
         target, target_velocity = target_state(time, scenario, config)
     else:
@@ -163,9 +183,14 @@ def crossing(config, time, name, speed=1.6, radius=0.7, angle=np.pi / 2, scenari
     direction = np.array([np.cos(angle), np.sin(angle), 0.])
     extent = float(np.max(np.linalg.norm(
         formation(config.drones, config.spacing, config.geometry), axis=1)))
-    distance = max(5.0, extent + radius + 2.0)
+    distance = max(5.0, extent + radius + 2.0) if distance is None else extent + distance
     return Obstacle(name, center - direction * distance, target_velocity + direction * speed,
                     radius, time, time + 2 * distance / speed, True)
+
+
+def _rotate(vector, angle):
+    c, s = np.cos(angle), np.sin(angle)
+    return np.array([c * vector[0] - s * vector[1], s * vector[0] + c * vector[1], vector[2]])
 
 
 def make_obstacles(scenario, config, rng):
@@ -182,13 +207,55 @@ def make_obstacles(scenario, config, rng):
                                    float(rng.uniform(0.6, 0.8)), second_angle))
         return result
     if scenario == "multi_crossing":
-        # 2-4 objects from mixed sides arrive 0.4-1.5 s apart, while drones still dodge the earlier ones.
+        # 2-4 objects from mixed sides arrive 0.4-4 s apart, while drones still dodge or recover from earlier ones.
         time, result = float(rng.uniform(3.0, 5.0)), []
         for k in range(int(rng.integers(2, 5))):
             angle = float(rng.choice([np.pi / 2, -np.pi / 2, np.pi]) + rng.uniform(-0.35, 0.35))
             result.append(crossing(config, time, f"multi-{k + 1}", float(rng.uniform(1.4, 2.0)),
                                    float(rng.uniform(0.55, 0.85)), angle))
-            time += float(rng.uniform(0.4, 1.5))
+            time += float(rng.uniform(0.4, 4.0))
+        return result
+    if scenario == "recover_crossing":
+        # The second object reaches the formation centre 1.5-3 s after the first, while drones fly back
+        # to their slots, from the side the first one left toward or head-on.
+        angle = float(rng.choice([np.pi / 2, -np.pi / 2]) + rng.uniform(-0.3, 0.3))
+        first = crossing(config, float(rng.uniform(3.0, 5.0)), "recover-1", float(rng.uniform(1.4, 1.8)),
+                         float(rng.uniform(0.6, 0.8)), angle)
+        arrival = (first.start + first.end) / 2 + float(rng.uniform(1.5, 3.0))
+        angle = float(rng.choice([angle + np.pi, np.pi]) + rng.uniform(-0.25, 0.25))
+        speed, radius = float(rng.uniform(1.4, 1.9)), float(rng.uniform(0.6, 0.8))
+        probe = crossing(config, 0.0, "recover-2", speed, radius, angle)
+        return [first, crossing(config, arrival - (probe.end - probe.start) / 2, "recover-2", speed, radius, angle)]
+    if scenario == "popup":
+        # 1-3 objects appear 2-3.5 m beyond the outermost slot, ahead or to the side, at least 2 s apart.
+        result, time = [], float(rng.uniform(2.5, 4.0))
+        for k in range(int(rng.integers(1, 4))):
+            angle = float(rng.choice([np.pi, np.pi / 2, -np.pi / 2]) + rng.uniform(-0.3, 0.3))
+            result.append(crossing(config, time, f"popup-{k + 1}", float(rng.uniform(1.2, 1.8)),
+                                   float(rng.uniform(0.5, 0.75)), angle, distance=float(rng.uniform(2.0, 3.5))))
+            time += float(rng.uniform(2.0, 6.0))
+        return result
+    if scenario == "manoeuvring":
+        # Objects fly a misleading heading, turn onto the formation, and may swerve again near it.
+        result, time = [], float(rng.uniform(3.0, 5.0))
+        for k in range(int(rng.integers(1, 3))):
+            angle = float(rng.choice([np.pi / 2, -np.pi / 2, np.pi]) + rng.uniform(-0.3, 0.3))
+            obj = crossing(config, time, f"manoeuvre-{k + 1}", float(rng.uniform(1.4, 1.8)),
+                           float(rng.uniform(0.55, 0.8)), angle)
+            frame = target_state(time, "crossing", config)[1]
+            relative = obj.velocity - frame
+            arrival = (obj.start + obj.end) / 2
+            turn = obj.start + float(rng.uniform(0.35, 0.6)) * (arrival - obj.start)
+            point = obj.position(turn)
+            obj.velocity = frame + _rotate(relative, float(rng.choice([-1, 1]) * rng.uniform(0.4, 0.8)))
+            obj.origin = point - obj.velocity * (turn - obj.start)
+            obj.turns = ((turn, frame + relative),)
+            if rng.random() < 0.5:
+                swerve = arrival + float(rng.uniform(-0.3, 0.5))
+                obj.turns += ((swerve, frame + float(rng.uniform(0.8, 1.2)) * _rotate(
+                    relative, float(rng.choice([-1, 1]) * rng.uniform(0.3, 0.6)))),)
+            result.append(obj)
+            time += float(rng.uniform(4.0, 7.0))
         return result
     if scenario == "head_on":
         return [crossing(config, float(rng.uniform(3.0, 5.5)), "head-on-1",

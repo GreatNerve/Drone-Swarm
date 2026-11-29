@@ -39,17 +39,17 @@ The training keeps the computer awake by itself while it runs (macOS, Windows an
 
 ### What happens, in order
 
-1. **Stage 1, formation keeping** (hold, follow, turn), saved to `models/stage1-seed0/`:
+1. **Stage 1, formation keeping** (hold, follow, turn, and `agile_leader`: the target speeds up, brakes and weaves), saved to `models/stage1-seed0/`:
    - behavior cloning from the hand-coded controller, with 3 DAgger rounds;
    - 1,000,000 PPO steps.
-2. **Stage 2, moving obstacles** (adds crossing, head-on and overlapping objects: `multi_crossing` sends 2–4 objects from mixed sides 0.4–1.5 s apart), saved to `models/stage2-seed0/`:
+2. **Stage 2, moving obstacles** (adds crossing, head-on and overlapping objects: `multi_crossing` sends 2–4 objects from mixed sides 0.4–4 s apart; `recover_crossing` sends a second object while drones fly back to their slots; `popup` objects appear 2–3.5 m away; `manoeuvring` objects change heading mid-flight), saved to `models/stage2-seed0/`:
    - starts from stage 1's `best.pt`;
    - behavior cloning + 3 DAgger rounds on these obstacle scenarios, so the network learns avoidance from the teacher;
    - 1,000,000 PPO steps with an imitation loss (fine-tuning; the best of the cloned start and the PPO checkpoints is kept).
 3. **Stage 3, the full benchmark** (adds repeated crossings and wind), saved to `models/stage3-seed0/`: the same recipe, starting from stage 2's `best.pt`, 1,000,000 PPO steps. Slalom, with static spheres on the formation slots, is not part of the learned-policy benchmark; see [training.md](training.md) Part D.
 4. **Showcase**:
    - picks the best final model (across all trained seeds);
-   - tests it against the hand-coded baseline on 8 scenarios × 20 seeds it has never seen;
+   - tests it against the hand-coded baseline on 12 scenarios × 20 seeds it has never seen;
    - tests the same model again behind the optional safety filter (section 4), reported separately;
    - stores everything in `models/showcase/`.
 5. **Quantization**: small copies of the showcase model in `models/showcase/quantized/` (section 5).

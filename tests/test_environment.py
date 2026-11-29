@@ -188,7 +188,7 @@ def test_multi_crossing_objects_overlap_in_time():
         assert 2 <= len(objects) <= 4
         starts = [o.start for o in objects]
         gaps = np.diff(starts)
-        assert np.all(gaps >= .4 - 1e-9) and np.all(gaps <= 1.5 + 1e-9) and np.all(gaps > 0)
+        assert np.all(gaps >= .4 - 1e-9) and np.all(gaps <= 4.0 + 1e-9) and np.all(gaps > 0)
         assert any(later.start < earlier.end for earlier, later in zip(objects, objects[1:]))
 
 

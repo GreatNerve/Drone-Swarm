@@ -9,7 +9,7 @@ from .files import read_json, write_json_atomic, write_text_atomic
 from .scenarios import SCENARIOS
 
 # Acceptance targets from docs/research-plan.md.
-FORMATION_SCENARIOS = ("hold", "follow", "turn")
+FORMATION_SCENARIOS = ("hold", "follow", "turn", "agile_leader")
 FORMATION_RMSE_M = 0.35
 RECOVERY_LIMIT_S = RECOVERY_WINDOW_S
 RECOVERY_RATE = 0.95

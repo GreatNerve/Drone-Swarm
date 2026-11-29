@@ -115,19 +115,19 @@ continue-stage%:
 eval-stage1:
 	$(PYTHON) -m swarmflow eval --policy learned \
 		--checkpoint $(MODELS)/stage1-seed$(SEED)/best.pt \
-		--scenarios hold follow turn --seeds $(SEEDS_N) \
+		--scenarios hold follow turn agile_leader --seeds $(SEEDS_N) \
 		--output $(MODELS)/stage1-seed$(SEED)/dev-evaluation.json
 
 eval-stage2:
 	$(PYTHON) -m swarmflow eval --policy learned \
 		--checkpoint $(MODELS)/stage2-seed$(SEED)/best.pt \
-		--scenarios hold follow turn crossing head_on multi_crossing --seeds $(SEEDS_N) \
+		--scenarios hold follow turn agile_leader crossing head_on multi_crossing recover_crossing popup manoeuvring --seeds $(SEEDS_N) \
 		--output $(MODELS)/stage2-seed$(SEED)/dev-evaluation.json
 
 eval-stage3:
 	$(PYTHON) -m swarmflow eval --policy learned \
 		--checkpoint $(MODELS)/stage3-seed$(SEED)/best.pt \
-		--scenarios hold follow crossing head_on double_crossing multi_crossing turn gust --seeds $(SEEDS_N) \
+		--scenarios hold follow crossing head_on double_crossing multi_crossing recover_crossing popup manoeuvring turn agile_leader gust --seeds $(SEEDS_N) \
 		--output $(MODELS)/stage3-seed$(SEED)/dev-evaluation.json
 
 showcase:
@@ -142,7 +142,7 @@ quantize:
 eval-filter:
 	$(PYTHON) -m swarmflow eval --policy learned --safety-filter \
 		--checkpoint $(MODELS)/showcase/best.pt \
-		--scenarios hold follow crossing head_on double_crossing multi_crossing turn gust --seeds $(SEEDS_N) \
+		--scenarios hold follow crossing head_on double_crossing multi_crossing recover_crossing popup manoeuvring turn agile_leader gust --seeds $(SEEDS_N) \
 		--output $(MODELS)/showcase/dev-evaluation-filter.json
 
 view-filter:

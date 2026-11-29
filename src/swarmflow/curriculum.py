@@ -14,7 +14,8 @@ SHOWCASE_DIR = MODELS_DIR / "showcase"
 TEST_SEED_START = 100000
 # Slalom (static spheres sitting on the formation slots) is left out of the learned-policy benchmark;
 # the baseline tests still cover it, and `swarmflow eval --scenarios slalom` tests a model on it.
-SHOWCASE_SCENARIOS = ("hold", "follow", "crossing", "head_on", "double_crossing", "multi_crossing", "turn", "gust")
+SHOWCASE_SCENARIOS = ("hold", "follow", "crossing", "head_on", "double_crossing", "multi_crossing", "recover_crossing",
+                      "popup", "manoeuvring", "turn", "agile_leader", "gust")
 
 
 @dataclass(frozen=True)
@@ -43,13 +44,15 @@ class Stage:
 # emphasis (--dagger-rounds 5 --hard-weight 3) are shown to help.
 # Version 6: overlapping multi-object crossings (stages 2-3) and per-object gap, closing-speed and
 # closest-approach features pooled by four attention queries, so several threats are seen at once.
-PIPELINE_VERSION = 6
+# Version 7: harder scenarios: recover_crossing, popup, manoeuvring objects and an agile (braking, weaving) leader.
+PIPELINE_VERSION = 7
 
 STAGES = {
-    1: Stage(1, "Formation keeping: hold, follow and turn with the target",
-             ("hold", "follow", "turn"), 1_000_000, clone_steps=10_000, dagger_rounds=3),
-    2: Stage(2, "Moving obstacles: crossing, head-on and overlapping objects, keeping the stage 1 tasks",
-             ("hold", "follow", "turn", "crossing", "head_on", "multi_crossing"), 1_000_000, resume_from=1,
+    1: Stage(1, "Formation keeping: hold, follow, turn and an agile target",
+             ("hold", "follow", "turn", "agile_leader"), 1_000_000, clone_steps=10_000, dagger_rounds=3),
+    2: Stage(2, "Moving obstacles: crossing, overlapping, pop-up and manoeuvring objects, keeping the stage 1 tasks",
+             ("hold", "follow", "turn", "agile_leader", "crossing", "head_on", "multi_crossing", "recover_crossing",
+              "popup", "manoeuvring"), 1_000_000, resume_from=1,
              clone_steps=20_000, dagger_rounds=3, lr=1e-4, failure_reset=True),
     3: Stage(3, "Full benchmark: repeated crossings and wind gusts, keeping the earlier tasks",
              SHOWCASE_SCENARIOS, 1_000_000, resume_from=2,
