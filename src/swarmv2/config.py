@@ -90,6 +90,20 @@ class WindConfig:
 
 
 @dataclass(frozen=True)
+class AeroConfig:
+    """Wind gusts, terrain turbulence and the analytical inter-drone downwash (Layer 1). All values are design choices."""
+    sigma_g_mps: float = 1.5     # OU gust intensity (stationary std per axis)
+    tau_g_s: float = 2.0         # OU gust correlation time
+    sigma_turb_mps: float = 1.0  # extra OU turbulence near the ground
+    tau_turb_s: float = 0.5
+    h_turb_m: float = 3.0        # turbulence fades linearly to zero at this height above ground
+    k_dw_n: float = 2.0          # peak downwash force on a drone directly below another (about 0.23 m g)
+    r_dw_m: float = 0.6          # horizontal cut-off radius
+    h_dw_m: float = 1.5          # vertical reach below the source drone
+    sigma_r_m: float = 0.25      # Gaussian horizontal spread
+
+
+@dataclass(frozen=True)
 class DemoConfig:
     drones: int = 8
     formation: str = "DIAMOND"
@@ -113,3 +127,18 @@ class DemoConfig:
 class ViewerConfig:
     host: str = "127.0.0.1"
     port: int = 8770
+
+
+@dataclass(frozen=True)
+class SensorConfig:
+    """Egocentric sensors. Noise hooks are off by default; ray noise and dropout act on normalised readings."""
+    patch_size: int = 9
+    patch_spacing_m: float = 1.0
+    rays_h: int = 16
+    rays_v: int = 5
+    vertical_fov_deg: tuple = (-30.0, 30.0)
+    max_range_m: float = 10.0
+    ground_march_step_m: float = 0.5
+    patch_noise_std_m: float = 0.0
+    ray_noise_std: float = 0.0
+    ray_dropout_prob: float = 0.0
