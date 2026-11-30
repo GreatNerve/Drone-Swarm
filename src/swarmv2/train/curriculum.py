@@ -1,0 +1,127 @@
+"""Stage B curriculum: 4 stages, each warm-started from the previous stage's best.pt, promoted on criteria.
+
+models/v2/curriculum/stageN/ holds each stage's PPO run; status.json records every stage's state.
+"""
+import argparse
+from dataclasses import dataclass
+from pathlib import Path
+
+from ..io.files import dumps, read_json, write_json_atomic
+
+ROOT = Path("models/v2/curriculum")
+
+
+@dataclass(frozen=True)
+class Stage:
+    title: str
+    env: dict
+    updates: int
+    promote_success: float  # rolling training success rate needed for promotion
+    promote_val: float      # validation success needed for promotion
+    min_updates: int = 50
+    lr: float = 3e-4
+    drones: tuple = (8,)
+
+
+STAGES = {
+    1: Stage("Open-space formation, moving target, wind gusts",
+             {"terrain": "flat", "moving_target": True, "wind_mps": (0.0, 6.0), "gusts": True},
+             1500, 0.95, 0.95),
+    2: Stage("Rolling terrain, static pillar fields, AGL following",
+             {"terrain": ("rolling", "pillars"), "moving_target": True, "wind_mps": (0.0, 6.0), "agl_follow": True},
+             2000, 0.92, 0.92, lr=1e-4),
+    3: Stage("Narrow canyons, dynamic obstacles, heavy crosswinds",
+             {"terrain": ("canyon", "dynamic", "gates"), "moving_target": True, "wind_mps": (4.0, 10.0),
+              "crosswind": True},
+             3000, 0.90, 0.92, lr=1e-4),
+    4: Stage("Formation morphing DIAMOND/COLUMN/LINE and STEADY/AGILE switches",
+             {"terrain": "mixed", "moving_target": True, "wind_mps": (0.0, 10.0),
+              "formation_switch": ("DIAMOND", "COLUMN", "LINE"), "mode_switch": True},
+             3000, 0.92, 0.95, lr=1e-4),
+}
+
+
+def stage_dir(number, root=ROOT):
+    return Path(root) / f"stage{number}"
+
+
+def read_status(root=ROOT):
+    path = Path(root) / "status.json"
+    try:
+        return read_json(path)
+    except (OSError, ValueError):
+        return {"stages": {str(n): {"title": s.title, "state": "pending"} for n, s in STAGES.items()}}
+
+
+def write_status(status, root=ROOT):
+    write_json_atomic(Path(root) / "status.json", status)
+
+
+def promotion_check(stage):
+    def check(row):
+        if row["update"] < stage.min_updates or row.get("val_success") is None:
+            return False
+        return (row.get("train_success") or 0.0) >= stage.promote_success and row["val_success"] >= stage.promote_val
+    return check
+
+
+def run(stages=(1, 2, 3, 4), root=ROOT, seed=0, device="auto", init_from=None, smoke=False):
+    from .train_ppo import SMOKE, PPOConfig, train
+    root = Path(root)
+    status = read_status(root)
+    previous = init_from
+    for number in stages:
+        stage = STAGES[number]
+        entry = status["stages"].setdefault(str(number), {"title": stage.title, "state": "pending"})
+        folder = stage_dir(number, root)
+        if entry.get("state") in ("promoted", "budget_exhausted") and (folder / "best.pt").exists():
+            print(f"Stage {number} already {entry['state']}; skipping.", flush=True)
+            previous = folder / "best.pt"
+            continue
+        print(f"\n=== Stage {number}: {stage.title} ===", flush=True)
+        cfg = PPOConfig(**{"updates": stage.updates, "lr": stage.lr, "drones": stage.drones[0],
+                           **(SMOKE if smoke else {})})
+        entry.update({"state": "running", "criteria": {"train_success": stage.promote_success,
+                                                       "val_success": stage.promote_val,
+                                                       "min_updates": stage.min_updates}})
+        write_status(status, root)
+        try:
+            summary = train(folder, cfg, stage.env, seed, device, previous if previous else None,
+                            promote=promotion_check(stage))
+        except KeyboardInterrupt:
+            entry["state"] = "interrupted"
+            write_status(status, root)
+            raise
+        entry.update({"state": "promoted" if summary["promoted"] else "budget_exhausted",
+                      "updates": summary["updates"], "best_score": summary["best_score"],
+                      "last": {k: v for k, v in summary["last"].items() if not isinstance(v, dict)}})
+        write_status(status, root)
+        best = folder / "best.pt"
+        previous = best if best.exists() else folder / "latest.pt"
+    return status
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description="Swarm-V2 4-stage Beta-PPO curriculum")
+    p.add_argument("--stages", default="1,2,3,4")
+    p.add_argument("--root", default=str(ROOT))
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--device", default="auto")
+    p.add_argument("--init-from", help="BPTT checkpoint for the stage-1 warm start")
+    p.add_argument("--status", action="store_true", help="print status.json and exit")
+    p.add_argument("--smoke", action="store_true")
+    a = p.parse_args(argv)
+    if a.status:
+        print(dumps(read_status(a.root), indent=2))
+        return 0
+    try:
+        status = run(tuple(int(s) for s in a.stages.split(",")), a.root, a.seed, a.device, a.init_from, a.smoke)
+    except KeyboardInterrupt:
+        print("Stopped; run the same command to resume.", flush=True)
+        return 130
+    print(dumps(status, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
