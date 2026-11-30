@@ -692,13 +692,17 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
                           f"{clone_steps:,} steps", flush=True)
                 for round_index in range(rounds_done, dagger_rounds + 1):
                     start = len(labels)
+                    began = time.monotonic()
                     episodes_done, failures = _collect(model, teacher, config, hyper["scenarios"], clone_steps, rng,
                                                        device, data, labels, clone_noise if round_index == 0 else None,
                                                        hyper["sensor_randomization"], pool,
                                                        clone_lanes(clone_steps, n_envs))
+                    collected = time.monotonic()
                     demo = _demo_tensors(data, labels, device, config.radius, hyper["hard_weight"])
                     mse = _fit_clone(model, clone_optimizer, demo, clone_epochs, rng, device)
                     row = _clone_row(round_index, clone_steps, clone_epochs, demo, episodes_done, failures, mse)
+                    row.update(lanes=clone_lanes(clone_steps, n_envs), collect_seconds=round(collected - began, 2),
+                               fit_seconds=round(time.monotonic() - collected, 2))
                     write(log, row)
                     print(f"[clone] round {row['round']} ({row['driver']}): {row['agent_samples']:,} samples "
                           f"({row['hard_state_share']:.0%} near objects), mse {row['final_epoch_mse']:.5f}, "

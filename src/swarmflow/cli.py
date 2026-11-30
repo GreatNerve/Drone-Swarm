@@ -145,6 +145,9 @@ def main():
     pipeline.add_argument("--test-seeds", type=int, default=20, help="Held-out test episodes per scenario")
     pipeline.add_argument("--no-showcase", action="store_true")
     pipeline.add_argument("--no-quantize", action="store_true", help="Do not build the quantized models at the end")
+    pipeline.add_argument("--smoke", action="store_true",
+                          help="Check the whole pipeline in minutes: the same code with tiny budgets (2 PPO updates "
+                               "per stage, 1 validation/test seed); needs --models outside models/")
     pipeline.add_argument("--device", default="auto", choices=("auto", "cpu", "mps", "cuda"),
                           help="auto (default): an NVIDIA GPU (cuda), else an Apple GPU (mps), else the CPU")
     pipeline.add_argument("--threads", type=int)
@@ -168,6 +171,12 @@ def main():
     showcase.add_argument("--seeds", type=int, default=20, help="Held-out test episodes per scenario")
     showcase.add_argument("--seed-start", type=int, default=100000)
     showcase.add_argument("--no-filter", action="store_true", help="Skip the test behind the safety filter")
+
+    preflight = commands.add_parser("preflight", help="Check this machine before the long run: unit tests, the whole "
+                                                      "pipeline and benchmark with tiny budgets, a time estimate")
+    preflight.add_argument("--skip-tests", action="store_true", help="Do not run the unit tests (pytest -q)")
+    preflight.add_argument("--device", default="auto", choices=("auto", "cpu", "mps", "cuda"))
+    preflight.add_argument("--keep", action="store_true", help="Keep the temporary outputs even when everything passes")
 
     status = commands.add_parser("status", help="Show every training run's progress and how to continue or test it")
     status.add_argument("--models", default="models")
@@ -208,7 +217,7 @@ def main():
     bench.add_argument("--no-filter", action="store_true", help="Skip the held-out test behind the safety filter")
     bench.add_argument("--no-figures", action="store_true")
 
-    for command in (evaluation, training, pipeline, showcase, quantize, bench):
+    for command in (evaluation, training, pipeline, showcase, quantize, bench, preflight):
         command.add_argument("--workers", type=int,
                              help="Worker processes for environments, teacher labels and evaluation episodes "
                                   "(default: CPU count - 1, for training at most --envs; 0 or 1: in this process). "
@@ -248,6 +257,9 @@ def main():
                           args.scenarios, args.robust_scenarios, args.levels, args.sizes, args.size_scenarios,
                           args.parts, args.ablation, not args.no_filter, not args.no_figures, args.workers)
             return
+        if args.command == "preflight":
+            from .preflight import run_preflight
+            raise SystemExit(run_preflight(args.skip_tests, args.device, args.workers, args.keep))
         if args.command == "status":
             from .curriculum import print_status
             print_status(args.models)
@@ -276,6 +288,9 @@ def main():
         if args.command == "pipeline":
             from .awake import keep_awake
             from .curriculum import MODELS_DIR, NO_TEACHER_DIR, run_pipeline, start_viewer
+            if args.smoke and (not args.models or Path(args.models).resolve() in
+                               (MODELS_DIR.resolve(), NO_TEACHER_DIR.resolve())):
+                parser.error("--smoke needs --models <scratch folder>, so its tiny runs never mix with models/")
             args.models = args.models or str(NO_TEACHER_DIR if args.no_teacher else MODELS_DIR)
             extra = {"device": args.device, "workers": args.workers}
             extra |= {"threads": args.threads} if args.threads else {}
@@ -287,7 +302,7 @@ def main():
                     run_pipeline(args.seeds, sorted(set(args.stages)), args.models,
                                  replace(Config(), **overrides) if overrides else None,
                                  not args.no_showcase, args.test_seeds, not args.no_quantize,
-                                 teacher=not args.no_teacher, **extra)
+                                 teacher=not args.no_teacher, smoke=args.smoke, **extra)
                 if viewer is not None and viewer.poll() is None:
                     print(f"\nTraining finished. The viewer at http://127.0.0.1:{args.port} now flies the best model "
                           "(models/showcase/best.pt). Press Ctrl+C to stop it.", flush=True)

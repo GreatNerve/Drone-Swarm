@@ -79,6 +79,12 @@ COMMON = {"envs": 16, "horizon": 128, "epochs": 5, "minibatch": 2048, "eval_ever
           "entropy": 0.0, "bc_coef": 1.0, "bc_coef_end": 0.0, "bc_fade": 0.6, "teacher_margins": (0.7, 0.3),
           "gap_features": True, "threat_features": True, "sensor_randomization": 1.5,
           "pipeline_version": PIPELINE_VERSION}
+# `pipeline --smoke`: the identical code path with tiny budgets (two PPO updates and two validations per stage, one
+# short cloning lane, one validation, test and quantization seed per scenario), to check a machine in minutes.
+SMOKE = {"total_steps": 2 * COMMON["envs"] * COMMON["horizon"], "clone_steps": 256,
+         "eval_every": COMMON["envs"] * COMMON["horizon"], "eval_seeds": 1,
+         "snapshot_every": 2 * COMMON["envs"] * COMMON["horizon"]}
+SMOKE_SEEDS = 1
 
 
 def stage_dir(number, seed, models_dir=MODELS_DIR):
@@ -156,13 +162,18 @@ def _archive_outdated(models_dir):
 
 
 def run_pipeline(seeds=(0,), stages=(1, 2, 3), models_dir=MODELS_DIR, config=None, showcase=True,
-                 test_seeds=20, quantize=True, teacher=True, **overrides):
-    total = sum(STAGES[n].steps for n in stages) * len(seeds)
-    print("SwarmFlow training pipeline" + ("" if teacher else " without a teacher (pure PPO, no cloning)"),
-          flush=True)
+                 test_seeds=20, quantize=True, teacher=True, smoke=False, **overrides):
+    quantize_seeds = 20
+    if smoke:
+        overrides = {**SMOKE, **({} if teacher else NO_TEACHER), **overrides}
+        test_seeds = quantize_seeds = SMOKE_SEEDS
+    steps = {n: overrides.get("total_steps", STAGES[n].steps) for n in stages}
+    total = sum(steps.values()) * len(seeds)
+    print("SwarmFlow training pipeline" + ("" if teacher else " without a teacher (pure PPO, no cloning)")
+          + (" (smoke test: tiny budgets, the models are not meant to fly)" if smoke else ""), flush=True)
     for number in stages:
         stage = STAGES[number]
-        print(f"  stage {number}: {stage.steps:,} PPO steps on {', '.join(stage.scenarios)}"
+        print(f"  stage {number}: {steps[number]:,} PPO steps on {', '.join(stage.scenarios)}"
               + (f" (after {stage.dagger_rounds + 1} behavior-cloning rounds)" if stage.clone_steps and teacher
                  else ""),
               flush=True)
@@ -185,7 +196,7 @@ def run_pipeline(seeds=(0,), stages=(1, 2, 3), models_dir=MODELS_DIR, config=Non
         build_showcase(trained_runs(models_dir, max(stages)), output, test_seeds, workers=workers)
         if quantize:
             from .quantize import DEFAULT_VARIANTS, quantize_checkpoint
-            quantize_checkpoint(output / "best.pt", DEFAULT_VARIANTS, workers=workers)
+            quantize_checkpoint(output / "best.pt", DEFAULT_VARIANTS, seeds=quantize_seeds, workers=workers)
 
 
 def trained_runs(models_dir=MODELS_DIR, stage=None):

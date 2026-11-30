@@ -2,7 +2,7 @@
 .PHONY: help install run view view-best view-baseline test tests test-list eval train training run-train \
 	train-full train-full-multi train-smoke eval-smoke eval-stage1 eval-stage2 eval-stage3 \
 	showcase view-learned eval-heldout eval-noisy eval-dense status quantize eval-filter view-filter eval-robust \
-	v2-test v2-view v2-info train-session train-noteacher benchmark
+	v2-test v2-view v2-info train-session train-noteacher benchmark preflight
 
 PYTHON := $(shell if [ -x .venv/bin/python ]; then echo .venv/bin/python; \
 	elif [ -x .venv/Scripts/python.exe ]; then echo .venv/Scripts/python.exe; \
@@ -19,7 +19,10 @@ VARIANTS ?= fp32 fp16 int8 int8-dynamic
 PARALLEL = $(if $(WORKERS),--workers $(WORKERS)) $(if $(DEVICE),--device $(DEVICE))
 
 help:
-	@echo "SwarmFlow commands (see guide.md):"
+	@echo "SwarmFlow commands (see the run book at the top of guide.md):"
+	@echo "  make preflight            Run FIRST on a new training machine (10-15 min): device and workers, unit"
+	@echo "                            tests, the whole pipeline + benchmark with tiny budgets, PASS/FAIL and an"
+	@echo "                            estimate of the full run's time"
 	@echo "  make training             Full training: stage 1 -> 2 -> 3 for SEED=$(SEED), the best model in"
 	@echo "                            models/showcase, then its quantized copies. Ctrl+C stops after the"
 	@echo "                            current update; run the same command again to continue exactly there"
@@ -62,7 +65,7 @@ help:
 	@echo "  make eval-dense           Baseline eval on the dense sphere scenario"
 
 install:
-	uv sync --python $(PY_VERSION) --extra dev --cache-dir .uv-cache
+	uv sync --python $(PY_VERSION) --extra dev --extra report --cache-dir .uv-cache
 
 # `make run train` must train with the viewer open instead of starting the viewer and then training.
 RUN_AND_TRAIN := $(and $(filter run,$(MAKECMDGOALS)),$(filter train training,$(MAKECMDGOALS)))
@@ -78,6 +81,9 @@ train: training
 training:
 	$(PYTHON) -m swarmflow pipeline --seeds $(SEED) $(PARALLEL)
 endif
+
+preflight:
+	$(PYTHON) -m swarmflow preflight $(PARALLEL)
 
 train-session:
 	$(PYTHON) -m swarmflow pipeline --seeds $(SEED) --hours $(HOURS) $(PARALLEL)
