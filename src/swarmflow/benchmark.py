@@ -564,7 +564,8 @@ def markdown(report):
                             [[m, _ci(teacher["across_training_seeds"][m]), _ci(pure["across_training_seeds"][m])]
                              for m in SEED_METRICS])
         elif not pure:
-            lines += ["", f"No no-teacher run found in `{NO_TEACHER_DIR.as_posix()}` (make train-noteacher)."]
+            lines += ["", f"No no-teacher run found in `{report.get('noteacher') or NO_TEACHER_DIR.as_posix()}` "
+                      "(make train-noteacher)."]
         lines.append("")
     deploy = report.get("deployment")
     if deploy and "variants" in deploy:
@@ -743,7 +744,7 @@ def run_benchmark(models_dir="models", output=OUTPUT_DIR, checkpoint=None, notea
     held_seeds = range(seed_start, seed_start + seeds)
     report = {"generated": datetime.now().isoformat(timespec="seconds"),
               "checkpoint": portable_path(checkpoint), "seeds": [held_seeds.start, held_seeds.stop - 1],
-              "parts": list(parts)}
+              "parts": list(parts), "noteacher": portable_path(noteacher_dir)}
     print(f"SwarmFlow benchmark -> {output}/ (cached units in {output / 'cache'} are reused)", flush=True)
     with Evaluator(output / "cache", workers) as evaluator:
         if "heldout" in parts:

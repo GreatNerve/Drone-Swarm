@@ -151,7 +151,7 @@ def make_server(config, port=8765, checkpoint=None, follow=False, models_dir="mo
                         count = data.get("drones", env.config.drones)
                         seed = data.get("seed", state["seed"])
                         geometry = data.get("geometry", env.config.geometry)
-                        world = data.get("world", env.config.world)
+                        world = data.get("world", base.world)
                         spacing = data.get("spacing", env.config.spacing)
                         world = scenario_world(scenario, world)
                         continuous = bool(data.get("continuous", False))
@@ -187,7 +187,9 @@ def make_server(config, port=8765, checkpoint=None, follow=False, models_dir="mo
                         requested = data.get("obstacles", base.obstacles)
                         if not isinstance(requested, int) or isinstance(requested, bool):
                             raise ValueError("obstacles must be an integer")
-                        capacity = 16 if continuous or world in ("canyon", "pillars", "hills") else requested
+                        # A learned policy flies with the object rows it was trained and evaluated with.
+                        capacity = 16 if (continuous or world in ("canyon", "pillars", "hills")) and controller not in (
+                            "learned", "filtered") else requested
                         new_config = replace(env.config, drones=count, geometry=geometry, world=world,
                                              spacing=spacing, duration=float(duration),
                                              obstacles=max(requested, capacity), **sensing)

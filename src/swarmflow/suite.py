@@ -257,7 +257,7 @@ TESTS = (
          "training.md · Stage 1; make train-stage1", "reuses model, else ~30-60 min", _run_stage(1),
          ("hold", "follow", "turn", "agile_leader"), watch=LEARNED_VIEW.format("models/stage1-seed0/best.pt")),
     Test(10, "stage2", "Stage 2 training: + crossing/head-on/pop-up/manoeuvring/drone failure",
-         "Evaluates models/stage2-seed0/best.pt (training it first if needed: 2M PPO steps from the stage 1 best, "
+         "Evaluates models/stage2-seed0/best.pt (training it first if needed: 1M PPO steps from the stage 1 best, "
          "adding crossing, head-on, overlapping, pop-up and manoeuvring objects and a failed drone) against the "
          "baseline.",
          f"learned policy: no failures, >={RECOVERY_RATE:.0%} of events recovered within {RECOVERY_LIMIT_S:g} s, "
