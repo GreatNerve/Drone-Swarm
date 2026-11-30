@@ -1,6 +1,6 @@
 # How SwarmFlow trains its drone policy
 
-> **Current version: 5.** After the first full training run, stages 2 and 3 were fixed (**Part C**). After the second run, the teacher was made more cautious and slalom was removed (**Part D**). After the third run, the teacher margin was widened, recovery is counted after overlapping objects, and PPO in stages 2–3 was shortened (**Part E**). Version 5 (**Part F**, at the end) makes long runs crash-proof on every OS, lets you stop and continue training exactly, chooses `best.pt` by a clearance-aware score on 20 seeds, and adds the optional safety filter and post-training quantization. Where a later part differs from an earlier one, the later part is current. Compared with the first sections, the main differences are:
+> **Current pipeline version: 11** (versions 6–11 in **Part G**, at the end). After the first full training run, stages 2 and 3 were fixed (**Part C**). After the second run, the teacher was made more cautious and slalom was removed (**Part D**). After the third run, the teacher margin was widened, recovery is counted after overlapping objects, and PPO in stages 2–3 was shortened (**Part E**). Version 5 (**Part F**, at the end) makes long runs crash-proof on every OS, lets you stop and continue training exactly, chooses `best.pt` by a clearance-aware score on 20 seeds, and adds the optional safety filter and post-training quantization. Where a later part differs from an earlier one, the later part is current. Compared with the first sections, the main differences are:
 > - cloning in every stage, with a teacher that keeps 0.3–0.7 m clearance;
 > - an imitation loss inside PPO whose weight goes from 1.0 to 0.5;
 > - an exploration floor, a per-drone crash penalty and a 1 m obstacle warning;
@@ -27,7 +27,7 @@ This document explains what the training does, why the old training finished in 
 ### How to run the training
 
 ```sh
-make test                          # once: all unit tests must pass
+make preflight                     # once per training machine: unit tests, tiny end-to-end run, time estimate
 make training                      # full training in the terminal (python -m swarmflow pipeline)
 make run train                     # the same training, plus the viewer with live progress (python -m swarmflow pipeline --view)
 make status                        # how far each stage got, and how to test it (python -m swarmflow status)
@@ -1142,3 +1142,18 @@ The same picture as Part E: the policy alone repeatedly ends one graze short of 
 | int8-per-tensor | 299 KB (4.4%) | 0.012 | 1/140 | 78/80 |
 
 fp16 is free (identical flights at half the size); 8-bit weights cost about one more graze on these seeds, because the policy already flies with centimetres to spare in head-on. For this small network the INT8 kernels are slower than float on a laptop CPU (2.4 vs 1.1 ms per team step) and less exact, since they also quantize each layer's input; they are kept as the `int8-dynamic` preset for hardware where INT8 kernels pay off. PyTorch has deprecated its quantized tensors, so INT8 weights are stored as plain tensors and the files load (and fall back to float compute) on any PyTorch release and device.
+
+---
+
+# Part G: pipeline versions 6–11 — current
+
+Each version moves older stage folders to `models/<name>-old-<date>` automatically (`curriculum.PIPELINE_VERSION`).
+
+- **6**: overlapping multi-object crossings in stages 2–3; per-object gap, closing-speed and closest-approach features pooled by four attention queries (`--threat-features`).
+- **7**: harder scenarios: `recover_crossing`, `popup`, `manoeuvring` objects and an `agile_leader`.
+- **8**: GPS bias/noise, broadcast latency and packet loss randomised per training episode (`--sensor-randomization 1.5`), and `drone_failure`.
+- **9**: stage 3 adds static obstacles and worlds (slalom, dense, pillars, canyon, hills; 18 scenarios, 1.4M PPO steps); the teacher labels from clean observations of the noisy states.
+- **10**: the imitation weight fades from 1 to 0 by 60% of each stage's PPO (pure PPO after that); closing-speed-aware risk reward; `--no-teacher` comparison run.
+- **11**: 16 environments × 128 steps per update (same 16,384 samples) for the worker processes; every environment and cloning lane has its own random stream; GPU picked automatically.
+
+Before a long run on a new machine: `make preflight` (guide.md, Run book).

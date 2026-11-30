@@ -2,6 +2,17 @@
 
 This guide lists the exact commands to train the drone policy yourself, store the results, and show the best model in the viewer. It also lists what **not** to do. [training.md](training.md) explains how the training works and why.
 
+## Run book (the long run, in order)
+
+1. `make install`: sets up `.venv`. The lockfile (`uv.lock`, revision 5) needs a recent uv; if `uv sync` complains, run `uv self update` first.
+2. `make preflight`: run this **first on the training machine** (10–15 min). It prints the device and worker count, runs the unit tests, runs the whole pipeline (stages 1–3, showcase, quantization) and `benchmark` with tiny budgets in a temporary folder, and ends with `PREFLIGHT PASS` or `FAIL` and an estimate of the full run's time on that machine. Do not start the long run on a FAIL.
+3. `make train-session HOURS=3`, repeated until `make status` shows the showcase (each session continues exactly where the last stopped), or `make training` in one go.
+4. `make train-noteacher`: the pure-PPO comparison into `models/noteacher`, after the main run.
+5. `make status` at any time; `make run` opens the viewer with the best model so far.
+6. `make benchmark`: every report number and figure in `results/benchmark/`.
+
+Options: `WORKERS=N` and `DEVICE=cpu|mps|cuda` work with every command above (default: a GPU if present, CPU count − 1 workers).
+
 Run every command from the project folder (`BTP/Drone-Swarm`). The training runs the same way on macOS, Windows and Linux.
 
 **Windows without `make`:** every `make` command below has a Python equivalent; run it with `.venv\Scripts\python` instead of `.venv/bin/python` (PowerShell or Command Prompt), for example:
@@ -20,8 +31,8 @@ Run every command from the project folder (`BTP/Drone-Swarm`). The training runs
 ## 1. One-time setup
 
 ```sh
-make install          # uv sync --python 3.12 --extra dev --cache-dir .uv-cache
-make test             # under a minute; every test must pass before you train
+make install          # uv sync --python 3.12 --extra dev --extra report --cache-dir .uv-cache
+make preflight        # 10-15 min: unit tests + the whole pipeline with tiny budgets + a time estimate
 ```
 
 If Python 3.12 is not installed, use the version you have (3.11 to 3.13 work): `make install PY_VERSION=3.11`, or `uv sync --python 3.11 --extra dev`.
@@ -73,15 +84,9 @@ Every 100,000 steps the model is validated on 20 seeds per scenario. Whenever it
 
   Press **Run** to watch them. After the pipeline finishes, the page shows the final verdict and the learned-vs-baseline table, and the viewer keeps running until you press Ctrl+C.
 
-### Time (run 3 measured about 550 PPO steps per second on a Mac; slower laptops take longer)
+### Time
 
-| Part | Time |
-| --- | --- |
-| Stage 1 (cloning ~8 min + 1M PPO steps) | about 40 min |
-| Stage 2 (cloning + DAgger on obstacle scenarios ~30 min + 1M PPO steps) | about 1 h 10 min |
-| Stage 3 (the same on all 18 scenarios, 1.4M PPO steps) | about 2 h |
-| Showcase test (policy alone and with the safety filter) + quantization | about 20 min |
-| **Total** | **about 4.5–5 h** (a slower laptop can take twice as long) |
+`make preflight` prints the estimate for your machine, per stage, from the speeds it measures. On a 16-thread laptop CPU (no GPU) it estimated about 5 h for `make training` (stage 1 ~1 h, stage 2 ~1 h 10 min, stage 3 ~2 h 45 min, showcase + quantization ~20 min), about 4 h for `make train-noteacher` and under 30 min for `make benchmark`. A laptop that throttles (battery, silent/eco power profile, heat) measured up to 4× slower, so keep it on the charger in a performance power mode.
 
 You do not have to train it in one go: see "Stop, test, continue" below.
 
@@ -97,7 +102,7 @@ The same command works on both; nothing needs to be set by hand.
 
 On a 16-thread laptop CPU, 15 workers stepped the environments about 2× faster than one process (the network, computed between steps, then takes about 40% of the time), and evaluation ran about 3.6× faster with 4 workers.
 
-This is version 5 of the training. The earlier versions are explained in [training.md](training.md):
+This is pipeline version 11 of the training (versions 6–11 are listed at the end of [training.md](training.md)). The earlier versions are explained there:
 
 - **Part C:** the fixes after the first run.
 - **Part D:** after the second run, a cautious teacher and slalom removed.
@@ -174,7 +179,7 @@ Open <http://127.0.0.1:8765>. The viewer uses the best model automatically: `mod
 2. Pick a scenario and press **Run**. Only the network flies the drones; no baseline or safety filter runs behind it.
 3. Switch **Controller** to *Predictive baseline* and run the same seed to compare. *Slot-only* shows what happens with no avoidance.
 4. **"Did the model learn correctly?"**:
-   - **Verdict**: `LEARNED CORRECTLY` only if every acceptance check passed on the held-out seeds (no failures; at least 95% of disturbances recovered within 5 s; slot error below 0.35 m on hold, follow and turn).
+   - **Verdict**: `LEARNED CORRECTLY` only if every acceptance check passed on the held-out seeds (no failures; at least 95% of disturbances recovered within 5 s; slot error below 0.35 m on hold, follow, turn and agile_leader).
    - **With safety filter**: the verdict of the same model behind the safety filter (below), and how often the filter took over.
    - **Curves**: a rising validation score and falling failures show learning; ◆ marks the saved `best.pt`.
    - **Table**: learned policy vs baseline on the held-out seeds.
@@ -234,7 +239,7 @@ python -m swarmflow quantize --seed-start 100000         # check on the held-out
 | `int8-per-tensor` | 8-bit weights with one scale per matrix | about 0.3 MB |
 | `int8-keep-head` | like `int8`, but the final action layer stays float32 | about 0.3 MB |
 
-`QUANTIZATION.md` lists, for the original and every preset: file size, the largest change in the commanded velocity, time per team step, and the flight check on 7 scenarios × 20 development seeds (failures, recovered disturbances, slot error, clearance and the three verdict checks). Every file loads on any computer (`torch.load(..., weights_only=True)`), and a preset is used like any checkpoint:
+`QUANTIZATION.md` lists, for the original and every preset: file size, the largest change in the commanded velocity, time per team step, and the flight check on the 18 showcase scenarios × 20 development seeds (failures, recovered disturbances, slot error, clearance and the three verdict checks). Every file loads on any computer (`torch.load(..., weights_only=True)`), and a preset is used like any checkpoint:
 
 ```sh
 python -m swarmflow view --checkpoint models/showcase/quantized/int8/model.pt --port 8766
@@ -261,7 +266,7 @@ The numbered tests `make test-9`, `test-10` and `test-11` compare each stage's `
 
 **Do**
 
-- Run `make test` once before a long training run.
+- Run `make preflight` once on the training machine before a long training run.
 - Keep a laptop on its charger (sleep is blocked automatically during training).
 - Stop with Ctrl+C whenever you like and re-run the same command; it continues exactly where it stopped.
 - Judge the model by the **viewer verdict**, the **validation curve** and `models/showcase/SUMMARY.md`.
