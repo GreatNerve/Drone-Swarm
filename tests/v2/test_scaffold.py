@@ -32,8 +32,12 @@ def test_seed_ranges_are_disjoint_and_cover_everything():
     assert drawn.min() < 1000 and drawn.max() > 50_000
 
 
-def test_vehicle_parameters_are_unset_until_phase_1():
-    assert not VehicleConfig().complete()
+def test_d3_vehicle_is_complete_with_thrust_to_weight_3():
+    vehicle = VehicleConfig()
+    assert vehicle.complete()
+    assert 0.8 <= vehicle.mass_kg <= 1.0
+    assert vehicle.thrust_to_weight == pytest.approx(3.0, abs=0.05)
+    assert 0.020 <= vehicle.motor_lag_s <= 0.035
     with pytest.raises(ValueError):
         DemoConfig(formation="CIRCLE")
 

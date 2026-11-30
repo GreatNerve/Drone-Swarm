@@ -1,28 +1,63 @@
-"""Configuration dataclasses. Vehicle parameters are deliberately unset until Phase 1 (decision D3)."""
+"""Configuration dataclasses. Vehicle parameters (decision D3) are fixed from cited sources."""
 from dataclasses import asdict, dataclass, field
 
 FORMATIONS = ("DIAMOND", "COLUMN", "V_SHAPE", "LINE")
 FLIGHT_MODES = ("STEADY", "AGILE")
+GRAVITY_MPS2 = 9.81
 
 
 @dataclass(frozen=True)
 class VehicleConfig:
-    """Rigid-body and actuator parameters of the D3 quadrotor, fixed from a cited source at Phase 1.
+    """D3: a generic 0.9 kg 450-class quad-X with thrust-to-weight 3 (body frame x forward, y left, z up).
 
-    Phase 0 only needs the size for drawing; physics must refuse to run until the rest is set.
+    Values without a measured public source are marked as assumptions in their comment.
     """
-    radius_m: float = 0.18
-    mass_kg: float | None = None
-    arm_m: float | None = None
-    inertia_kg_m2: tuple | None = None
-    max_motor_thrust_n: float | None = None
-    motor_lag_s: float | None = None
-    drag_linear: tuple | None = None
-    drag_quadratic: tuple | None = None
-    source: str | None = None
+    radius_m: float = 0.18  # drawing/collision size from Phase 0; not yet matched to the 450-class frame
+    # Inside the 800-1600 g take-off weight DJI lists for the Flame Wheel F450; also within the
+    # 0.768 kg +-30% randomisation of Kaufmann et al., ICRA 2022, Table II.
+    mass_kg: float = 0.9
+    # Centre to motor: half the 450 mm diagonal wheelbase of the DJI Flame Wheel F450 (DJI spec sheet).
+    arm_m: float = 0.225
+    # Flightmare's inertia scaling J = m l^2 / 12 * diag(4.5, 4.5, 7) (Song et al., CoRL 2020,
+    # flightlib/src/dynamics/quadrotor_dynamics.cpp) evaluated at m = 0.9 kg, l = 0.225 m.
+    inertia_kg_m2: tuple = (0.01709, 0.01709, 0.02658)
+    # Design value: 4 * f_max = 3 m g (thrust-to-weight 3 required by the plan, D3); not a motor datasheet.
+    max_motor_thrust_n: float = 6.62
+    # Yaw reaction torque per newton of rotor thrust (m): Flightmare's kappa = 0.016 (same source as J).
+    # Kaufmann et al. 2022, Table II gives cd/cl = 1.909e-8 / 1.563e-6 = 0.0122 for a 5-inch quad.
+    yaw_torque_ratio_m: float = 0.016
+    # Plan band 20-35 ms. Measured references: 39.1 ms (Agilicious 5.1-inch props, Foehn et al., Sci. Robot.
+    # 2022, Fig. 3); Flightmare default 50 ms. 30 ms is a choice inside the plan band, not a measurement.
+    motor_lag_s: float = 0.030
+    # Assumption, no public measurement found: small rotational damping (N m s/rad); J/D is about 17-27 s,
+    # so the rate loop, not this term, dominates.
+    angular_damping: tuple = (1e-3, 1e-3, 1e-3)
+    # Linear body drag (N s/m): Kaufmann et al., ICRA 2022, Table II, kv = (0.3, 0.3, 0.15).
+    drag_linear: tuple = (0.3, 0.3, 0.15)
+    # Assumption, no measured source: 0.5 * rho * Cd * A with rho = 1.225, Cd = 1, A = 0.04 m^2 side-on
+    # and 0.10 m^2 top-down (N s^2/m^2).
+    drag_quadratic: tuple = (0.0245, 0.0245, 0.0613)
+    source: str = ("Kaufmann et al. ICRA 2022 (mass, linear drag); Flightmare (Song et al. CoRL 2020; J, kappa); "
+                   "DJI F450 spec (arm); Foehn et al. Sci. Robot. 2022 (motor lag reference); rest stated assumptions")
 
     def complete(self):
         return all(value is not None for value in asdict(self).values())
+
+    @property
+    def thrust_to_weight(self):
+        return 4 * self.max_motor_thrust_n / (self.mass_kg * GRAVITY_MPS2)
+
+
+@dataclass(frozen=True)
+class SimConfig:
+    physics_hz: float = 400.0
+    control_hz: float = 50.0
+    # Inner P rate loop on (omega_cmd - omega), 1/s, scaled by J; about 0.7 damping with the 30 ms motor lag.
+    rate_gain: tuple = (17.0, 17.0, 8.0)
+
+    @property
+    def substeps(self):
+        return int(round(self.physics_hz / self.control_hz))
 
 
 @dataclass(frozen=True)
