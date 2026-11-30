@@ -1,0 +1,122 @@
+"""Phase 5 ablation benchmark: 5 variants on held-out seeds, cached per seed, JSON + Markdown with 95% CIs.
+
+A runner is a callable (seed) -> episode dict (see eval.metrics). Real adapters import their modules lazily
+and call `run_episode(seed, **flags)` in them; --smoke uses a deterministic fake runner.
+"""
+import argparse
+import importlib
+from pathlib import Path
+
+import numpy as np
+
+from .. import seeds as seed_rules
+from ..io.files import read_json, write_json_atomic, write_text_atomic
+from .metrics import learning_checks, mean_ci95
+from .report import build_report, markdown
+
+VARIANTS = ("classical", "rl_no_wind_estimator", "rl_no_shield", "rl_no_layer3", "full")
+FLAGS = {"rl_no_wind_estimator": {"wind_estimator": False}, "rl_no_shield": {"shield": False},
+         "rl_no_layer3": {"reasoning": False}, "full": {}}
+FIRST_SEED = seed_rules.TEST_START
+
+
+def _adapter(variant):
+    module, flags = ("swarmv2.controllers.geometric_baseline", {}) if variant == "classical" \
+        else ("swarmv2.policy.swarm_net", FLAGS[variant])
+
+    def run(seed):
+        try:
+            mod = importlib.import_module(module)
+            episode = mod.run_episode
+        except (ImportError, AttributeError) as error:
+            raise RuntimeError(f"variant '{variant}' needs {module}.run_episode(seed, **flags): {error}") from error
+        return {**episode(seed, **flags), "scenario": variant, "seed": seed}
+
+    return run
+
+
+def real_runners(variants=VARIANTS):
+    return {v: _adapter(v) for v in variants}
+
+
+def fake_runners(variants=VARIANTS):
+    quality = {"classical": 0.6, "rl_no_wind_estimator": 0.8, "rl_no_shield": 0.75, "rl_no_layer3": 0.85, "full": 1.0}
+
+    def make(variant, index):
+        def run(seed):
+            rng = np.random.default_rng([seed, index])
+            q = quality[variant]
+            collision = bool(rng.random() > q ** 0.25)
+            return {"scenario": variant, "seed": seed, "drones": 8, "duration_s": 20.0,
+                    "failure": "collision" if collision else None, "collision": collision,
+                    "min_clearance_m": float(rng.uniform(0.05, 0.4) * q),
+                    "slot_rmse_m": float(rng.uniform(0.1, 0.3) / q),
+                    "tilt_jitter_deg": float(rng.uniform(0.5, 1.5) / q),
+                    "reasoning_transitions": int(rng.integers(1, 6)) if variant != "rl_no_layer3" else 0,
+                    "events": [{"name": "obstacle", "recovery_s": float(rng.uniform(1.0, 4.0) / q)}]}
+        return run
+
+    return {v: make(v, VARIANTS.index(v)) for v in variants}
+
+
+def run_variant(name, runner, seeds, cache_dir):
+    cache_dir = Path(cache_dir) / name
+    episodes = []
+    for seed in seeds:
+        path = cache_dir / f"{seed}.json"
+        if path.exists():
+            episodes.append(read_json(path))
+            continue
+        episode = runner(seed)
+        write_json_atomic(path, episode)
+        episodes.append(episode)
+    return episodes
+
+
+def run_suite(runners, seeds, out_dir):
+    for seed in seeds:
+        seed_rules.check(seed, "test")
+    out_dir = Path(out_dir)
+    episodes = []
+    for name, runner in runners.items():
+        episodes += run_variant(name, runner, seeds, out_dir / "cache")
+    report = build_report(episodes, "Swarm-V2 ablation benchmark",
+                          metadata={"seeds": f"{seeds[0]}..{seeds[-1]} ({len(seeds)})", "variants": ", ".join(runners)})
+    if "full" in runners:
+        report["checks"] = learning_checks([e for e in episodes if e["scenario"] == "full"])
+    report["recovery_s"] = {name: mean_ci95(ev["recovery_s"] for e in episodes if e["scenario"] == name
+                                            and not e["failure"] for ev in e.get("events", []))
+                            for name in runners}
+    report["collision_rate"] = {name: 1.0 - row["success"]["rate"] for name, row in report["summary"].items()}
+    return report
+
+
+def markdown_with_recovery(report):
+    lines = ["", "| Variant | Collision rate | Recovery time s (95% CI) |", "| --- | --- | --- |"]
+    for name, stat in report["recovery_s"].items():
+        ci = "-" if stat["mean"] is None else f"{stat['mean']:.2f}" + (
+            f" [{stat['low']:.2f}, {stat['high']:.2f}]" if stat["low"] is not None else "")
+        lines.append(f"| {name} | {report['collision_rate'][name]:.1%} | {ci} |")
+    return markdown(report) + "\n".join(lines) + "\n"
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--out", default="runs/phase5")
+    parser.add_argument("--episodes", type=int, default=100)
+    parser.add_argument("--first-seed", type=int, default=FIRST_SEED)
+    parser.add_argument("--smoke", action="store_true", help="fake runner, 8 seeds")
+    args = parser.parse_args(argv)
+    n = 8 if args.smoke else args.episodes
+    seeds = list(range(args.first_seed, args.first_seed + n))
+    runners = fake_runners() if args.smoke else real_runners()
+    out = Path(args.out)
+    report = run_suite(runners, seeds, out)
+    write_json_atomic(out / "benchmark.json", report)
+    write_text_atomic(out / "benchmark.md", markdown_with_recovery(report))
+    print(f"wrote {out / 'benchmark.json'} and {out / 'benchmark.md'}")
+    return report
+
+
+if __name__ == "__main__":
+    main()
