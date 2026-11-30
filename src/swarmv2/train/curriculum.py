@@ -23,20 +23,19 @@ class Stage:
     drones: tuple = (8,)
 
 
-STAGES = {
+STAGES = {  # env: train.mission options
     1: Stage("Open-space formation, moving target, wind gusts",
-             {"terrain": "flat", "moving_target": True, "wind_mps": (0.0, 6.0), "gusts": True},
+             {"family": "rolling", "flat": True, "wind_mps": (0.0, 6.0)},
              1500, 0.95, 0.95),
     2: Stage("Rolling terrain, static pillar fields, AGL following",
-             {"terrain": ("rolling", "pillars"), "moving_target": True, "wind_mps": (0.0, 6.0), "agl_follow": True},
+             {"family": ("rolling", "pillars"), "wind_mps": (0.0, 6.0)},
              2000, 0.92, 0.92, lr=1e-4),
     3: Stage("Narrow canyons, dynamic obstacles, heavy crosswinds",
-             {"terrain": ("canyon", "dynamic", "gates"), "moving_target": True, "wind_mps": (4.0, 10.0),
-              "crosswind": True},
+             {"family": ("canyon", "dynamic", "gates"), "wind_mps": (4.0, 10.0), "crosswind": True},
              3000, 0.90, 0.92, lr=1e-4),
     4: Stage("Formation morphing DIAMOND/COLUMN/LINE and STEADY/AGILE switches",
-             {"terrain": "mixed", "moving_target": True, "wind_mps": (0.0, 10.0),
-              "formation_switch": ("DIAMOND", "COLUMN", "LINE"), "mode_switch": True},
+             {"family": "mixed", "wind_mps": (0.0, 10.0), "formations": ("DIAMOND", "COLUMN", "LINE"),
+              "formation_switch": True, "mode_switch": True},
              3000, 0.92, 0.95, lr=1e-4),
 }
 
@@ -65,7 +64,7 @@ def promotion_check(stage):
     return check
 
 
-def run(stages=(1, 2, 3, 4), root=ROOT, seed=0, device="auto", init_from=None, smoke=False):
+def run(stages=(1, 2, 3, 4), root=ROOT, seed=0, device="auto", init_from=None, smoke=False, updates=None):
     from .train_ppo import SMOKE, PPOConfig, train
     root = Path(root)
     status = read_status(root)
@@ -74,13 +73,15 @@ def run(stages=(1, 2, 3, 4), root=ROOT, seed=0, device="auto", init_from=None, s
         stage = STAGES[number]
         entry = status["stages"].setdefault(str(number), {"title": stage.title, "state": "pending"})
         folder = stage_dir(number, root)
-        if entry.get("state") in ("promoted", "budget_exhausted") and (folder / "best.pt").exists():
+        budget = updates or (SMOKE["updates"] if smoke else stage.updates)
+        finished = entry.get("state") == "promoted" or (entry.get("state") == "budget_exhausted"
+                                                         and entry.get("updates", 0) >= budget)
+        if finished and (folder / "best.pt").exists():
             print(f"Stage {number} already {entry['state']}; skipping.", flush=True)
             previous = folder / "best.pt"
             continue
         print(f"\n=== Stage {number}: {stage.title} ===", flush=True)
-        cfg = PPOConfig(**{"updates": stage.updates, "lr": stage.lr, "drones": stage.drones[0],
-                           **(SMOKE if smoke else {})})
+        cfg = PPOConfig(**{"lr": stage.lr, "drones": stage.drones[0], **(SMOKE if smoke else {}), "updates": budget})
         entry.update({"state": "running", "criteria": {"train_success": stage.promote_success,
                                                        "val_success": stage.promote_val,
                                                        "min_updates": stage.min_updates}})
@@ -109,13 +110,15 @@ def main(argv=None):
     p.add_argument("--device", default="auto")
     p.add_argument("--init-from", help="BPTT checkpoint for the stage-1 warm start")
     p.add_argument("--status", action="store_true", help="print status.json and exit")
+    p.add_argument("--updates", type=int, help="per-stage update budget (default: each stage's own)")
     p.add_argument("--smoke", action="store_true")
     a = p.parse_args(argv)
     if a.status:
         print(dumps(read_status(a.root), indent=2))
         return 0
     try:
-        status = run(tuple(int(s) for s in a.stages.split(",")), a.root, a.seed, a.device, a.init_from, a.smoke)
+        status = run(tuple(int(s) for s in a.stages.split(",")), a.root, a.seed, a.device, a.init_from, a.smoke,
+                     a.updates)
     except KeyboardInterrupt:
         print("Stopped; run the same command to resume.", flush=True)
         return 130

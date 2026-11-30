@@ -106,13 +106,19 @@ Each stage writes `models/stageN-seedS/` with `best.pt` (best validated checkpoi
 
 `src/swarmv2/` is the next-generation rebuild described in `no-push/plan.md`: a batched PyTorch 6-DoF simulator with terrain, wind and downwash, a mode-conditioned attention policy, a toggleable safety shield and an asynchronous reasoning layer, built phase by phase behind measured exit gates. `src/swarmflow/` (everything above) stays unchanged as the v1 baseline; v2 never imports it.
 
-Phase 0 (current) provides the package scaffold, the evaluation harness (95% intervals, tilt jitter, wind tracking error, reasoning transitions) and a zero-build 3D viewer (vendored three.js, no CDN) showing a scripted 8-drone swarm over procedural terrain with wind arrows and a mock reasoning trace. There is no physics yet.
+Run book (each step resumes where it stopped; Ctrl+C saves first):
 
 ```sh
-python -m swarmv2 view --demo      # http://127.0.0.1:8770   (make v2-view)
-python -m swarmv2 info             # Python, PyTorch and compute device (make v2-info)
-python -m pytest -q tests/v2       # make v2-test
+make v2-preflight      # all v2 tests, every gate --smoke, tiny train-bptt / train-ppo runs with resume (runs/v2/smoke)
+make v2-gate1          # Phase 1: geometric baseline hover in wind, terrain following, 1,024 worlds
+make v2-train-bptt     # Phase 2 Stage A: BPTT ego policy + wind estimator -> runs/v2/phase2/bptt.pt
+make v2-gate2          # STEADY hold and AGILE switch of that checkpoint
+make v2-train          # Phase 3 Stage B: 4-stage Beta-PPO curriculum, warm-started from bptt.pt -> models/v2/curriculum
+make v2-gate3 v2-gate4 # held-out swarm gate; shield / planner / mission gate flying stage4/best.pt
+make v2-benchmark      # Phase 5: 5-variant ablation on seeds 100000+ -> runs/phase5/benchmark.{json,md} (v2-gate5 checks)
 ```
+
+`python -m swarmv2 <command> --help` lists the options of train-bptt, train-ppo, gate1..gate5 and benchmark; `python -m swarmv2 view --live` streams the simulator flown by the baseline.
 
 ## Files
 

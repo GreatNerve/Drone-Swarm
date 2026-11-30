@@ -1,0 +1,258 @@
+"""Formation slot-tracking mission on SwarmEnv (Stage B training, Phase 3 gate, Phase 5 runners).
+
+Every world gets a formation target moving back and forth along a heading (canyon / gate axis where there is one),
+slots at target AGL above the ground under them, a mean wind, an agility alpha and a formation, all drawn from the
+world seed. SwarmEnv only resets all worlds at once, so finished worlds are reset here, in place, with new seeds;
+time limits are per world.
+"""
+import math
+
+import numpy as np
+import torch
+
+from swarmv2.config import AeroConfig, TerrainConfig
+from swarmv2.policy import observations as ob
+from swarmv2.policy.wind_estimator import WindEstimatorConfig, WindHistory, step_features
+from swarmv2.seeds import training_seeds
+from swarmv2.sim import physics
+from swarmv2.sim.env import SwarmEnv
+from swarmv2.sim.terrain import FAMILIES, Terrain, make_terrain, mixed_family
+from swarmv2.viewer.demo import formation_offsets
+
+# family: one of FAMILIES, "mixed", or a tuple of families (seeds are filtered to those families).
+DEFAULTS = {"family": "rolling", "flat": False, "wind_mps": (0.0, 0.0), "gusts": True, "crosswind": False,
+            "moving_target": True, "formations": ("DIAMOND",), "formation_switch": False, "mode_switch": False,
+            "formation_scale_m": 1.6, "target_agl_m": 3.0, "episode_s": 20.0}
+PATH_HALF_M = 25.0
+HOVER_U = (1 / 3, 0.5, 0.5, 0.5)
+_SALT = 0x5107
+
+
+def options(env=None):
+    unknown = set(env or {}) - set(DEFAULTS)
+    if unknown:
+        raise ValueError(f"unknown mission options {sorted(unknown)}; known: {sorted(DEFAULTS)}")
+    return {**DEFAULTS, **(env or {})}
+
+
+def _allowed(family):
+    return None if isinstance(family, str) else set(family)
+
+
+def pick_seeds(family, candidates, count):
+    """The first `count` candidate seeds whose terrain belongs to `family`."""
+    allowed, out = _allowed(family), []
+    for s in candidates:
+        if allowed is None or mixed_family(s) in allowed:
+            out.append(int(s))
+            if len(out) == count:
+                break
+    return out
+
+
+def draw_training_seeds(rng, family, count):
+    out = []
+    while len(out) < count:
+        out += pick_seeds(family, training_seeds(rng, 4 * count + 8), count - len(out))
+    return out
+
+
+def splice_terrain(old, new, idx):
+    """Copy of `old` with worlds idx replaced by the worlds of `new` (primitive padding grows as needed)."""
+    def rows(a, b):
+        n = max(a.shape[1], b.shape[1])
+        grow = lambda x: torch.cat((x, x.new_zeros(x.shape[0], n - x.shape[1], *x.shape[2:])), 1)
+        out = grow(a)
+        out[idx] = grow(b)
+        return out
+
+    heights = old.heights.clone()
+    heights[idx] = new.heights
+    seeds, families = old.seeds.clone(), list(old.families)
+    for k, w in enumerate(idx.tolist()):
+        seeds[w], families[w] = new.seeds[k], new.families[k]
+    return Terrain(heights, old.size_m, (rows(old.cyl, new.cyl), rows(old.cyl_mask, new.cyl_mask)),
+                   (rows(old.box, new.box), rows(old.box_mask, new.box_mask)),
+                   (rows(old.sph, new.sph), rows(old.sph_mask, new.sph_mask)), seeds, families)
+
+
+class SwarmMission:
+    def __init__(self, n_worlds, n_drones, env=None, device="cpu", window=WindEstimatorConfig().window):
+        o = self.opts = options(env)
+        if not isinstance(o["family"], str) and not set(o["family"]) <= set(FAMILIES):
+            raise ValueError(f"families must be among {FAMILIES}")
+        self.env = SwarmEnv(n_worlds, n_drones, o["family"] if isinstance(o["family"], str) else "mixed", device,
+                            aero=AeroConfig() if o["gusts"] else AeroConfig(sigma_g_mps=0.0),
+                            terrain_cfg=TerrainConfig(max_height_m=0.0) if o["flat"] else None, episode_s=math.inf)
+        self.n_worlds, self.n_drones, self.device, self.window = n_worlds, n_drones, self.env.device, window
+        self.episode_s = o["episode_s"]
+
+    # per-drone views of the per-world conditioning
+    alpha_d = property(lambda self: self.alpha[:, None].expand(self.n_worlds, self.n_drones))
+    agl_d = property(lambda self: self.agl[:, None].expand(self.n_worlds, self.n_drones))
+    fw_d = property(lambda self: self.fw[:, None].expand(self.n_worlds, self.n_drones))
+
+    def formation(self, preset, scale=None):
+        scale = self.opts["formation_scale_m"] if scale is None else scale
+        return torch.as_tensor(formation_offsets(preset, self.n_drones, scale), device=self.device,
+                               dtype=self.env.dtype)
+
+    def reset(self, seeds):
+        self.env.reset(seeds)
+        w, d, dev = self.n_worlds, self.n_drones, self.device
+        z = lambda *shape: torch.zeros(*shape, device=dev, dtype=self.env.dtype)
+        self.env.wind.mean = z(w, 3)
+        self.t, self.travel, self.speed, self.alpha, self.agl, self.fw = (z(w) for _ in range(6))
+        self.heading, self.center, self.offsets, self.integral = z(w, 2), z(w, 2), z(w, d, 3), z(w, d, 3)
+        self.directive_formation = {}
+        self.switch_t, self.switch_alpha, self.switch_offsets = z(w), z(w), z(w, d, 3)
+        self.u_prev, self.prev_v = z(w, d, 4), z(w, d, 3)
+        self.history = WindHistory((w, d), self.window, dev, self.env.dtype)
+        self.timed_out = torch.zeros(w, dtype=torch.bool, device=dev)
+        self._init_rows(torch.arange(w, device=dev))
+        return self.env.observe()
+
+    def reset_worlds(self, mask, seeds):
+        """Reset worlds where mask (W,) is true with new seeds (one per reset world); returns fresh observations."""
+        env, idx = self.env, mask.nonzero().flatten()
+        sub = make_terrain(env.family, seeds, env.device, env.terrain_cfg, env.dtype)
+        env.terrain = splice_terrain(env.terrain, sub, idx)
+        for k, w in enumerate(idx.tolist()):
+            env.seeds[w] = int(seeds[k])
+        p = env.offsets.expand(len(idx), -1, -1).clone()
+        p[..., 2] = sub.height(p[..., :2]) + env.spawn_agl_m
+        fresh = physics.hover_state(len(idx), self.n_drones, env.vehicle, env.device, env.dtype, p)
+        for name in ("p", "v", "q", "omega", "thrust"):
+            value = getattr(env.state, name).clone()
+            value[idx] = getattr(fresh, name)
+            setattr(env.state, name, value)
+        env.wind.gust, env.wind.turb = env.wind.gust.clone(), env.wind.turb.clone()
+        env.wind.gust[idx] = env.aero.sigma_g_mps * env.wind._noise(len(idx), 1)
+        env.wind.turb[idx] = env.aero.sigma_turb_mps * env.wind._noise(len(idx), self.n_drones)
+        env.collided = env.collided & ~mask[:, None]
+        env._update_clearance()
+        self._init_rows(idx)
+        return env.observe()
+
+    def _assign(self, w, offsets):
+        """offsets reordered so each drone takes a near slot (greedy closest pairs), which avoids crossing paths."""
+        c, sn = self.heading[w]
+        xy = self.center[w] + torch.stack((c * offsets[:, 0] - sn * offsets[:, 1], sn * offsets[:, 0] + c * offsets[:, 1]), -1)
+        dist = torch.cdist(self.env.state.p[w, :, :2], xy)
+        order = torch.empty(self.n_drones, dtype=torch.long)
+        for _ in range(self.n_drones):
+            k = int(dist.argmin())
+            i, j = divmod(k, self.n_drones)
+            order[i] = j
+            dist[i, :], dist[:, j] = math.inf, math.inf
+        return offsets[order]
+
+    def _heading(self, w, rng):
+        t = self.env.terrain
+        boxes = t.box[w][t.box_mask[w]]
+        if t.families[w] == "gates" and len(boxes):
+            return float(boxes[0, 6])
+        if t.families[w] == "canyon" and len(boxes):
+            return float(boxes[boxes[:, :2].norm(dim=-1).argmin(), 6]) + rng.choice((0.0, math.pi))
+        return rng.uniform(-math.pi, math.pi)
+
+    def _init_rows(self, idx):
+        o, env = self.opts, self.env
+        for w in idx.tolist():
+            r = np.random.default_rng([env.seeds[w], _SALT])
+            u = r.random()
+            alpha = 0.0 if u < 0.3 else 1.0 if u < 0.6 else r.random()
+            heading = self._heading(w, r)
+            wind_dir = heading + r.choice((-0.5, 0.5)) * math.pi if o["crosswind"] else r.uniform(-math.pi, math.pi)
+            wind = r.uniform(*o["wind_mps"])
+            presets = o["formations"]
+            k = int(r.integers(len(presets)))
+            self.alpha[w] = alpha
+            self.speed[w] = r.uniform(0.3, 1.0) * ob.cruise_speed_cap(alpha) if o["moving_target"] else 0.0
+            self.heading[w] = torch.tensor((math.cos(heading), math.sin(heading)))
+            env.wind.mean[w] = torch.tensor((wind * math.cos(wind_dir), wind * math.sin(wind_dir), 0.0))
+            self.offsets[w] = self.formation(presets[k])
+            self.switch_t[w] = math.inf
+            if o["formation_switch"] or o["mode_switch"]:
+                self.switch_t[w] = r.uniform(0.3, 0.7) * self.episode_s
+                others = [p for p in presets if p != presets[k]] or list(presets)
+                self.switch_offsets[w] = (self.formation(others[int(r.integers(len(others)))])
+                                          if o["formation_switch"] else self.offsets[w])
+                self.switch_alpha[w] = 1.0 - alpha if o["mode_switch"] else alpha
+        mask = torch.zeros(self.n_worlds, dtype=torch.bool, device=self.device)
+        mask[idx] = True
+        for name in ("t", "travel"):
+            getattr(self, name)[idx] = 0.0
+        self.agl[idx], self.fw[idx] = o["target_agl_m"], 1.0
+        self.integral[idx] = 0.0
+        self.u_prev[idx] = torch.tensor(HOVER_U, device=self.device, dtype=self.env.dtype)
+        self.prev_v[idx] = env.state.v[idx]
+        self.timed_out[idx] = False
+        for w in idx.tolist():
+            self.directive_formation.pop(w, None)
+        self.history.reset(mask[:, None].expand(-1, self.n_drones))
+        self._update_targets()
+        self._spawn(mask)
+
+    def _spawn(self, mask):
+        """Put the drones of worlds in mask on their slots, shrinking the formation toward its centre (down to half)
+        while a slot is within 0.5 m of a surface; otherwise they keep SwarmEnv's spawn grid."""
+        env = self.env
+        p, todo = env.state.p.clone(), mask.clone()
+        for f in (1.0, 0.75, 0.5):
+            xy = self.center[:, None] + f * (self.slot[..., :2] - self.center[:, None])
+            cand = torch.cat((xy, (env.terrain.height(xy) + self.agl[:, None]).unsqueeze(-1)), -1)
+            ok = todo & (env.terrain.clearance(cand)[0].amin(-1) > env.radius + 0.5)
+            p[ok], todo = cand[ok], todo & ~ok
+        env.state.p = p
+        env._update_clearance()
+
+    def _update_targets(self):
+        a = PATH_HALF_M
+        phase = torch.remainder(self.travel, 4 * a)
+        s = torch.where(phase < a, phase, torch.where(phase < 3 * a, 2 * a - phase, phase - 4 * a))
+        sign = torch.where((phase >= a) & (phase < 3 * a), -1.0, 1.0)
+        h = self.heading
+        self.center = s[:, None] * h
+        c, sn = h[:, :1], h[:, 1:]
+        off = self.offsets
+        xy = self.center[:, None] + torch.stack((c * off[..., 0] - sn * off[..., 1], sn * off[..., 0] + c * off[..., 1]), -1)
+        ground, gx, gy = self.env.terrain.height_and_grad(xy)
+        self.slot = torch.cat((xy, (ground + self.agl[:, None]).unsqueeze(-1)), -1)
+        v = ((sign * self.speed)[:, None] * h)[:, None].expand(-1, self.n_drones, -1)
+        self.target_v = torch.cat((v, (gx * v[..., 0] + gy * v[..., 1]).unsqueeze(-1)), -1)
+        yaw = torch.atan2(h[:, 1], h[:, 0])[:, None].expand(-1, self.n_drones)
+        self.env.set_target(self.slot, self.target_v, yaw)
+
+    def apply_directive(self, w, d):
+        """Install a verified Layer 3 directive in world w (waypoint offsets are not used by this mission)."""
+        self.alpha[w] = d["agility_alpha"]
+        self.speed[w] = d["cruise_speed_cap_mps"] if self.opts["moving_target"] else 0.0
+        self.agl[w] = d["target_agl_m"]
+        key = (d["formation_preset"], d["formation_scale_m"])
+        if key != self.directive_formation.get(w):
+            self.directive_formation[w] = key
+            self.offsets[w] = self._assign(w, self.formation(*key))
+
+    def step(self, ctbr):
+        """CTBR (W, D, 4) -> (obs, collided (W, D), done (W,)); done includes the per-world time limit."""
+        env = self.env
+        prev_v = env.state.v
+        obs, collided, done = env.step(ctbr)
+        s = env.state
+        self.history.push(step_features(s.q, s.v, prev_v, ctbr[..., 0], env.vehicle, env.sim))
+        self.prev_v = prev_v
+        self.t = self.t + env.dt
+        self.travel = self.travel + self.speed * env.dt
+        switch = self.t >= self.switch_t
+        if bool(switch.any()):
+            new_alpha = self.switch_alpha[switch]
+            self.speed[switch] *= ob.cruise_speed_cap(new_alpha) / ob.cruise_speed_cap(self.alpha[switch])
+            self.alpha[switch] = new_alpha
+            for w in switch.nonzero().flatten().tolist():
+                self.offsets[w] = self._assign(w, self.switch_offsets[w])
+            self.switch_t[switch] = math.inf
+        self._update_targets()
+        self.integral = ob.update_integral(self.integral, self.slot - s.p, self.alpha_d, env.dt)
+        self.timed_out = self.t >= self.episode_s - 1e-6
+        return obs, collided, done | self.timed_out

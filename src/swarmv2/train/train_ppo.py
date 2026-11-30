@@ -9,7 +9,7 @@ import math
 import signal
 import threading
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +20,7 @@ from ..device import resolve
 from ..io.files import (append_jsonl, dumps, load_torch, read_jsonl, save_torch_atomic, write_json_atomic,
                         write_text_atomic)
 from ..policy.swarm_net import SwarmNet, neighbour_features, to_ctbr
+from .mission import pick_seeds
 
 CHECKPOINT_FORMAT = "swarmv2-ppo-1"
 COLLISION_PENALTY = 10.0
@@ -54,53 +55,59 @@ SMOKE = {"worlds": 2, "drones": 3, "horizon": 6, "updates": 1, "epochs": 1, "min
 
 # ---- adapters to the env / observation / reward modules (one place to fix if their names change) ----
 
+REWARD_FLOOR = 100.0
+
+
 def make_env(worlds, drones, device, env_kwargs):
-    from ..sim.env import SwarmEnv
-    return SwarmEnv(n_worlds=worlds, n_drones=drones, device=device, **env_kwargs)
+    from .mission import SwarmMission
+    return SwarmMission(worlds, drones, env_kwargs, device)
 
 
 def make_wind_estimator(device):
-    try:
-        from ..policy.wind_estimator import WindEstimator
-    except ImportError:
-        return None
+    from ..policy.wind_estimator import WindEstimator
     return WindEstimator().to(device)
 
 
-def wind_estimate(estimator, obs):
+def wind_estimate(estimator, mission):
+    """Body-frame wind estimate (W, D, 3) from the mission's rolling history; zeros without an estimator."""
     if estimator is None:
-        return obs.get("wind_hat", torch.zeros_like(obs["vel"]))
+        return torch.zeros_like(mission.env.state.v)
     with torch.no_grad():
-        return estimator.update(obs) if hasattr(estimator, "update") else estimator(obs)
+        return estimator(mission.history.buffer)
 
 
-def observe(obs, wind_hat):
-    from ..policy.observations import build_ego_obs
-    alive = obs.get("alive")
-    nbr, w = neighbour_features(obs["pos"], obs["vel"], obs.get("yaw"), alive=alive)
-    x = {"ego": build_ego_obs(obs, wind_hat), "nbr": nbr, "nbr_w": w, "patch": obs["height_patch"],
-         "rays": obs["rays"].flatten(2)}
-    if alive is not None:
-        x["alive"] = alive.float()
-    return x
+def policy_inputs(state, slot, integral, wind_body, cond, patch, rays):
+    from ..policy.observations import ego_features
+    from ..sim.sensors import yaw_from_quat
+    nbr, w = neighbour_features(state.p, state.v, yaw_from_quat(state.q))
+    x = {"ego": ego_features(state.q, state.v, state.omega, slot - state.p, integral, wind_body, cond),
+         "nbr": nbr, "nbr_w": w, "patch": patch, "rays": rays.flatten(2)}
+    return {k: torch.nan_to_num(v) for k, v in x.items()}
 
 
-def reward(obs, ctbr, prev_ctbr, collisions):
-    from ..policy.reward import compute_reward
-    r = compute_reward(obs, ctbr, prev_ctbr)
-    return r - COLLISION_PENALTY * collisions.float()
+def observe(mission, obs, wind_body):
+    from ..policy.observations import conditioning
+    m = mission
+    return policy_inputs(m.env.state, m.slot, m.integral, wind_body, conditioning(m.alpha_d, m.agl_d, m.fw_d),
+                         obs["height_patch"], obs["rays"])
 
 
-def slot_error(obs):
-    if "slot_error" in obs:
-        return obs["slot_error"]
-    if "slot" in obs:
-        return (obs["pos"] - obs["slot"]).norm(dim=-1)
-    return None
-
-
-def env_dt(env):
-    return float(getattr(env, "dt", 0.02))
+def reward(mission, obs, u, u_prev, collided):
+    """Phase 2 shaped reward per drone (W, D) on the mission's slots, minus the collision penalty."""
+    from ..policy.observations import cruise_speed_cap
+    from ..policy.reward import reward as shaped
+    from .rollout import tilt_of
+    m, s = mission, mission.env.state
+    err = m.slot - s.p
+    v_ref = m.target_v + err
+    cap = cruise_speed_cap(m.alpha_d).unsqueeze(-1)
+    v_ref = v_ref * (cap / v_ref.norm(dim=-1, keepdim=True).clamp_min(1e-6)).clamp(max=1.0)
+    accel = (s.v - m.prev_v) / m.env.dt
+    agl_error = s.p[..., 2] - m.env.terrain.height(s.p[..., :2]) - m.agl_d
+    r, _ = shaped(m.alpha_d, err, s.v, v_ref, err, m.fw_d, s.omega, accel, tilt_of(s.q), agl_error,
+                  obs["clearance"], m.env.obstacle_dir, u, u_prev)
+    r = torch.nan_to_num(r, nan=-REWARD_FLOOR, posinf=0.0, neginf=-REWARD_FLOOR).clamp(min=-REWARD_FLOOR)
+    return r - COLLISION_PENALTY * collided.float()
 
 
 # ---- PPO core ----
@@ -158,38 +165,30 @@ def ppo_update(model, optimizer, batch, cfg, generator=None):
 
 
 class Runner:
-    """Steps W worlds; finished worlds wait (masked) until all are done, unless the env resets worlds itself."""
+    """Steps W worlds; finished worlds are reset in place with fresh training seeds."""
 
-    def __init__(self, env, estimator, rng, worlds):
-        self.env, self.estimator, self.rng, self.worlds = env, estimator, rng, worlds
+    def __init__(self, mission, estimator, rng):
+        self.m, self.estimator, self.rng = mission, estimator, rng
         self.reset()
 
-    def reset(self):
-        self.obs = self.env.reset(seedlib.training_seeds(self.rng, self.worlds))
-        w, d = self.obs["pos"].shape[:2]
-        self.active = torch.ones(w, dtype=torch.bool, device=self.obs["pos"].device)
-        self.collided = torch.zeros(w, dtype=torch.bool, device=self.active.device)
-        self.prev = torch.zeros(w, d, 4, device=self.active.device)
-        self.x = observe(self.obs, wind_estimate(self.estimator, self.obs))
+    def seeds(self, count):
+        from .mission import draw_training_seeds
+        return draw_training_seeds(self.rng, self.m.opts["family"], count)
 
-    def step(self, ctbr):
-        obs, collisions, done = self.env.step(ctbr)
-        collisions = collisions.bool()
-        done = done.bool()
-        if done.dim() == 2:
-            done = done.all(-1)
-        r = reward(obs, ctbr, self.prev, collisions)
-        self.prev = ctbr
-        self.obs = obs
-        self.collided |= collisions.any(-1) & self.active
-        finished = done & self.active
-        episodes = [(not c) for c in self.collided[finished].tolist()]
-        self.active &= ~done
-        term = collisions | done[:, None]
-        if not self.active.any():
-            self.reset()
-        else:
-            self.x = observe(obs, wind_estimate(self.estimator, obs))
+    def reset(self):
+        obs = self.m.reset(self.seeds(self.m.n_worlds))
+        self.x = observe(self.m, obs, wind_estimate(self.estimator, self.m))
+
+    def step(self, u):
+        u_prev = self.m.u_prev
+        obs, collided, done = self.m.step(to_ctbr(u))
+        r = reward(self.m, obs, u, u_prev, collided)
+        self.m.u_prev = u
+        term = collided | done[:, None]
+        episodes = (self.m.timed_out & ~collided.any(-1))[done].tolist()
+        if bool(done.any()):
+            obs = self.m.reset_worlds(done, self.seeds(int(done.sum())))
+        self.x = observe(self.m, obs, wind_estimate(self.estimator, self.m))
         return r, term, episodes
 
 
@@ -197,17 +196,16 @@ def collect(model, runner, horizon):
     xs, us, logps, values, rewards, terms, masks, episodes = [], [], [], [], [], [], [], []
     for _ in range(horizon):
         x = runner.x
-        mask = runner.active[:, None].float() * x.get("alive", torch.ones_like(x["nbr_w"][..., 0]))
         with torch.no_grad():
             u, logp, v = model.act(x)
-        r, term, eps = runner.step(to_ctbr(u))
+        r, term, eps = runner.step(u)
         xs.append(x)
         us.append(u)
         logps.append(logp)
         values.append(v)
-        rewards.append(r * mask)
+        rewards.append(r)
         terms.append(term.float())
-        masks.append(mask)
+        masks.append(torch.ones_like(r))
         episodes += eps
     with torch.no_grad():
         next_v = model.value(runner.x)
@@ -218,45 +216,29 @@ def collect(model, runner, horizon):
 
 @torch.no_grad()
 def evaluate(model, drones, seeds, env_kwargs, steps, device, estimator=None):
-    """Deterministic episodes; per world: success (no collision), slot RMSE and slot-recovery times (s)."""
-    env = make_env(len(seeds), drones, device, env_kwargs)
-    obs = env.reset(np.asarray(seeds))
-    dt = env_dt(env)
-    w = len(seeds)
-    collided = torch.zeros(w, dtype=torch.bool, device=device)
-    active = torch.ones(w, dtype=torch.bool, device=device)
-    passed_at = torch.full((w,), math.nan, device=device)
-    was_near = torch.zeros(w, dtype=torch.bool, device=device)
-    recoveries = [[] for _ in range(w)]
-    sq_err, err_n = torch.zeros(w, device=device), torch.zeros(w, device=device)
-    max_range = float(getattr(env, "ray_max_range_m", 10.0))
+    """Deterministic episodes; per world: success (no collision or crash), slot RMSE and slot-recovery times (s)."""
+    from ..eval.metrics import RecoveryTracker
+    m = make_env(len(seeds), drones, device, env_kwargs)
+    obs = m.reset(list(seeds))
+    w, dt = len(seeds), m.env.dt
+    failed = torch.zeros(w, dtype=torch.bool, device=m.device)
+    active = torch.ones(w, dtype=torch.bool, device=m.device)
+    sq_err, err_n = torch.zeros(w, device=m.device), torch.zeros(w, device=m.device)
+    tracker = RecoveryTracker(w)
     for t in range(steps):
-        u, _, _ = model.act(observe(obs, wind_estimate(estimator, obs)), deterministic=True)
-        obs, collisions, done = env.step(to_ctbr(u))
-        done = done.bool() if done.dim() == 1 else done.bool().all(-1)
-        collided |= collisions.bool().any(-1) & active
-        near = (obs["rays"].flatten(2).amin(-1) * max_range < NEAR_OBSTACLE_M).any(-1)
-        err = slot_error(obs)
-        if err is not None:
-            rmse = err.pow(2).mean(-1).sqrt()
-            sq_err += rmse.pow(2) * active
-            err_n += active.float()
-            passed_at = torch.where(was_near & ~near & active, torch.full_like(passed_at, t * dt), passed_at)
-            back = ~torch.isnan(passed_at) & (rmse < 0.35) & ~near
-            for i in back.nonzero().flatten().tolist():
-                recoveries[i].append(t * dt - passed_at[i].item())
-            passed_at = torch.where(back, torch.full_like(passed_at, math.nan), passed_at)
-        was_near = near
+        u, _, _ = model.act(observe(m, obs, wind_estimate(estimator, m)), deterministic=True)
+        obs, collisions, done = m.step(to_ctbr(u))
+        failed |= (collisions.any(-1) | (done & ~m.timed_out)) & active
+        near = (obs["rays"].flatten(2).amin(-1) * m.env.sensor.max_range_m < NEAR_OBSTACLE_M).any(-1)
+        rmse = (m.slot - m.env.state.p).norm(dim=-1).pow(2).mean(-1).sqrt()
+        sq_err += rmse.pow(2) * active
+        err_n += active.float()
+        tracker.update(t * dt, near.tolist(), rmse.tolist(), active.tolist())
         active &= ~done
         if not active.any():
             break
-    end = (t + 1) * dt
-    for i in (~torch.isnan(passed_at)).nonzero().flatten().tolist():
-        if end - passed_at[i].item() >= 3.5:
-            recoveries[i].append(math.inf)
-    return {"success": (~collided).tolist(),
-            "slot_rmse": (sq_err / err_n.clamp_min(1)).sqrt().tolist() if err_n.any() else [None] * w,
-            "recovery_s": recoveries, "steps": t + 1}
+    return {"success": (~failed).tolist(), "slot_rmse": (sq_err / err_n.clamp_min(1)).sqrt().tolist(),
+            "recovery_s": tracker.finish((t + 1) * dt), "steps": t + 1}
 
 
 # ---- Ctrl+C ----
@@ -319,19 +301,25 @@ def _set_device_rng(device, state):
 
 
 def warm_start(model, path, estimator=None):
-    """Copy every tensor of a BPTT (or PPO) checkpoint whose name and shape match; returns the count."""
+    """Copy name- and shape-matching tensors of a PPO checkpoint, or Branch A of a BPTT checkpoint (EgoPolicy actor /
+    critic trunks -> actor / critic ego encoders, needs width 128) and its wind estimator; returns the count."""
     data = load_torch(path)
-    state = data.get("model", data)
+    if "policy" in data:
+        pairs = [(dst + name[len(src):], tensor) for name, tensor in data["policy"].items()
+                 for src, dst in (("actor.", "actor_enc.ego."), ("critic.0.", "critic_enc.ego."))
+                 if name.startswith(src)]
+        est = data.get("estimator")
+    else:
+        pairs, est = list(data.get("model", data).items()), data.get("wind_estimator")
     own = model.state_dict()
     copied = 0
-    for name, tensor in state.items():
-        for target in (name, f"actor_enc.ego.{name}", f"critic_enc.ego.{name}"):
-            if target in own and own[target].shape == tensor.shape:
-                own[target] = tensor
-                copied += 1
+    for name, tensor in pairs:
+        if name in own and own[name].shape == tensor.shape:
+            own[name] = tensor
+            copied += 1
     model.load_state_dict(own)
-    if estimator is not None and isinstance(data.get("wind_estimator"), dict):
-        estimator.load_state_dict(data["wind_estimator"])
+    if estimator is not None and isinstance(est, dict):
+        estimator.load_state_dict(est)
     return copied
 
 
@@ -370,7 +358,7 @@ def train(out, cfg=None, env_kwargs=None, seed=0, device="cpu", init_from=None, 
     data = None
     if resume.exists() and not fresh:
         data = load_torch(resume, map_location=device)
-        cfg = PPOConfig(**data["config"])
+        cfg = replace(PPOConfig(**data["config"]), updates=cfg.updates)  # the caller's budget may extend a run
         print(f"Resuming {resume} at update {data['progress']['updates']}", flush=True)
     progress = (data or {}).get("progress", {"updates": 0, "env_steps": 0, "best_score": None, "episodes": 0})
     torch.manual_seed(seed)
@@ -387,7 +375,7 @@ def train(out, cfg=None, env_kwargs=None, seed=0, device="cpu", init_from=None, 
     estimator = make_wind_estimator(device)
     if data and hasattr(env, "load_state_dict") and data.get("env_state") is not None:
         env.load_state_dict(data["env_state"])
-    runner = Runner(env, estimator, rng, cfg.worlds)
+    runner = Runner(env, estimator, rng)
     x0 = runner.x
     spec = {"ego_dim": x0["ego"].shape[-1], "patch_size": x0["patch"].shape[-1], "n_rays": x0["rays"].shape[-1],
             "width": cfg.width, "central_critic": cfg.central_critic}
@@ -438,7 +426,7 @@ def train(out, cfg=None, env_kwargs=None, seed=0, device="cpu", init_from=None, 
                    "seconds": round(time.monotonic() - started, 1), **stats}
             if progress["updates"] % cfg.eval_every == 0 or progress["updates"] == cfg.updates:
                 model.eval()
-                val = list(range(seedlib.VALIDATION.start, seedlib.VALIDATION.start + cfg.eval_seeds))
+                val = pick_seeds(env.opts["family"], seedlib.VALIDATION, cfg.eval_seeds)
                 result = evaluate(model, cfg.drones, val, env_kwargs, cfg.eval_steps, device, estimator)
                 model.train()
                 score = score_of(result)

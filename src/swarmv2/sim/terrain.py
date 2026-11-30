@@ -433,6 +433,11 @@ def _build_world(family, rng, cfg):
     return heights, cyl, box, sph
 
 
+def mixed_family(seed):
+    """The family that 'mixed' terrain draws for this seed."""
+    return FAMILIES[int(np.random.default_rng([int(seed), _SALT]).integers(len(FAMILIES)))]
+
+
 def make_terrain(family, seeds, device="cpu", cfg=None, dtype=torch.float32, split=None):
     """One world per seed. family is one of FAMILIES or 'mixed' (a family drawn from each seed). If split is
     given ('train', 'validation' or 'test'), every seed must belong to it (see swarmv2.seeds)."""
@@ -443,8 +448,7 @@ def make_terrain(family, seeds, device="cpu", cfg=None, dtype=torch.float32, spl
     if split is not None:
         for s in seeds:
             seed_rules.check(s, split)
-    names = [family if family != "mixed" else FAMILIES[int(np.random.default_rng([int(s), _SALT]).integers(len(FAMILIES)))]
-             for s in seeds]
+    names = [family if family != "mixed" else mixed_family(s) for s in seeds]
     worlds = [_build_world(name, np.random.default_rng([int(s), _SALT, FAMILIES.index(name)]), cfg)
               for s, name in zip(seeds, names)]
     heights, cyl, box, sph = (list(x) for x in zip(*worlds))

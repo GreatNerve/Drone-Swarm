@@ -112,7 +112,7 @@ class VOShield:
                 "dist": self._self_masked(delta.norm(dim=-1))}
 
     def _backup(self, state, action, terrain, wind):
-        c, r = self.cfg, self.vehicle.radius_m
+        c, r = self.cfg, self.vehicle.collision_radius_m
         pts = self._rollout(state, action, wind)
         pred_t = terrain.clearance(pts)[0].min(-1).values - r
         pair = (pts.unsqueeze(2) - pts.unsqueeze(1)).norm(dim=-1)  # (W, D, D, T)
@@ -136,7 +136,7 @@ class VOShield:
 
     def _geometric_backup(self, state, ctx):
         """Brake and push away from the nearest surface and neighbours, tracked by the geometric layer."""
-        c, r = self.cfg, self.vehicle.radius_m
+        c, r = self.cfg, self.vehicle.collision_radius_m
         weight = ((c.margin_m * 2 - (ctx["clear"] - r)) / (c.margin_m * 2)).clamp(0, 1.5).unsqueeze(-1)
         accel = -c.k_brake * state.v - c.k_repel * weight * ctx["direction"]
         w_n = ((c.nb_margin_m * 2 - (ctx["dist"] - 2 * r)) / (c.nb_margin_m * 2)).clamp(0, 1.5)
@@ -148,7 +148,7 @@ class VOShield:
 
     def _hocbf(self, state, action, terrain):
         """n.a <= -(a1+a2) n.(v_i - v_j) + a1 a2 h per surface/neighbour (n points toward the obstacle)."""
-        c, r = self.cfg, self.vehicle.radius_m
+        c, r = self.cfg, self.vehicle.collision_radius_m
         gravity = torch.tensor((0.0, 0.0, _G), dtype=action.dtype, device=action.device)
         a_nom = quat_to_matrix(state.q)[..., :, 2] * (action[..., :1] / self.vehicle.mass_kg) - gravity
         ctx = self._context(state, terrain)

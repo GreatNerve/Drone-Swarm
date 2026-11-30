@@ -1,8 +1,8 @@
 """Phase 4 gate: shield on vs off in dense canyons, zero 50 Hz stalls with the async planner, mixed-terrain missions.
 
-The flier is a geometric slot tracker (a stand-in until a trained policy is plugged in); the shield, the
-planner and the physics are the real modules. Seeds are test seeds (100000+). Usage:
-    uv run python -m swarmv2.gates.phase4 [--smoke] [--out FILE]
+The flier is the geometric baseline tracking its formation slot, or a trained swarm_net checkpoint (--policy);
+the shield (geometric backup), the planner and the physics are the real modules. Seeds are test seeds (100000+).
+    uv run python -m swarmv2.gates.phase4 [--smoke] [--policy CHECKPOINT] [--out FILE]
 """
 import argparse
 import json
@@ -16,10 +16,11 @@ import numpy as np
 import torch
 
 from swarmv2.config import AeroConfig, SimConfig, VehicleConfig
+from swarmv2.controllers.geometric_baseline import GeometricController, shield_backup
 from swarmv2.reasoning.digest import build_digest
 from swarmv2.reasoning.planner import AsyncPlanner
 from swarmv2.reasoning.verifier import Verifier
-from swarmv2.safety.vo_shield import ShieldConfig, VOShield, accel_to_ctbr
+from swarmv2.safety.vo_shield import ShieldConfig, VOShield
 from swarmv2.sim.aerodynamics import WindField, make_hooks
 from swarmv2.sim.physics import hover_state, step
 from swarmv2.sim.terrain import make_terrain
@@ -84,13 +85,17 @@ def _frame(xy_center, tangent, offsets):
 
 
 def run(family, n_worlds, n_drones, steps, shield_on, planner=None, wind_mean=(2.0, 0.0, 0.0), lookahead_m=5.0,
-        directive=FIXED, shield_cfg=ShieldConfig(), seed0=TEST_SEEDS, backend=None, sync=True, shield_mode="backup"):
-    """planner: None (fixed directive), 'heuristic' or 'custom' (uses backend). Returns metrics."""
+        directive=FIXED, shield_cfg=ShieldConfig(), seed0=TEST_SEEDS, backend=None, sync=True, shield_mode="backup",
+        pilot=None):
+    """planner: None (fixed directive), 'heuristic' or 'custom' (uses backend); pilot: None (geometric baseline) or
+    a factory (n_worlds, n_drones) -> callable(state, terrain, slot, alpha, agl) -> CTBR. Returns metrics."""
     terrain = make_terrain(family, np.arange(seed0, seed0 + n_worlds), split="test")
     paths = Paths(terrain, family)
     wind = WindField(n_worlds, n_drones, mean=wind_mean, aero=AERO, terrain_height=lambda p: terrain.height(p[..., :2]), seed=seed0)
     hooks = make_hooks(VEHICLE, AERO, wind=wind)
-    shield = VOShield(VEHICLE, SIM, replace(shield_cfg, mode=shield_mode), enabled=shield_on)
+    shield = VOShield(VEHICLE, SIM, replace(shield_cfg, mode=shield_mode), backup=shield_backup(VEHICLE, SIM),
+                      enabled=shield_on)
+    flier = pilot(n_worlds, n_drones) if pilot else GeometricController(n_worlds, n_drones, VEHICLE, SIM)
     planners = ([AsyncPlanner(backend=backend, verifier=Verifier(), sync=sync) for _ in range(n_worlds)] if planner else None)
     cache, start = {}, 8.0
 
@@ -136,30 +141,30 @@ def run(family, n_worlds, n_drones, steps, shield_on, planner=None, wind_mean=(2
             update_ms.append((time.perf_counter() - tick) * 1e3 / n_worlds)
         cruise = torch.tensor([d["cruise_speed_cap_mps"] for d in dirs])
         agl = torch.tensor([d["target_agl_m"] for d in dirs])
-        a_max = torch.tensor([4.0 + 6.0 * d.get("agility_alpha", 0.3) for d in dirs])
+        alpha = torch.tensor([d.get("agility_alpha", 0.3) for d in dirs])
         offsets = torch.stack([offsets_of(d) for d in dirs])
         s = torch.minimum(s + cruise * DT, paths.nearest_s(state.p.mean(1)[:, :2]) + 3.0)
         center, tangent = paths.at(s)
         aim, _ = paths.at(s + lookahead_m)
         slot = _frame(center, tangent, offsets)
         goal_xy = _frame(aim, tangent, offsets)
-        goal = torch.cat((goal_xy, (terrain.height(goal_xy) + agl[:, None]).unsqueeze(-1)), -1)
-        v_des = tangent.new_zeros(n_worlds, n_drones, 3)
-        v_des[..., :2] = tangent[:, None] * cruise[:, None, None]
-        v_des = v_des + 1.2 * (goal - state.p)
-        v_des = v_des * (cruise[:, None, None] * 1.3 / v_des.norm(dim=-1, keepdim=True).clamp_min(1e-6)).clamp(max=1.0)
-        accel = 3.0 * (v_des - state.v)
-        accel = accel * (a_max[:, None, None] / accel.norm(dim=-1, keepdim=True).clamp_min(1e-6)).clamp(max=1.0)
-        action = accel_to_ctbr(state, accel, VEHICLE)
+        if pilot:
+            goal = torch.cat((goal_xy, (terrain.height(goal_xy) + agl[:, None]).unsqueeze(-1)), -1)
+            action = flier(state, terrain, goal, alpha, agl)
+        else:
+            slot3 = torch.cat((slot, (terrain.height(slot) + agl[:, None]).unsqueeze(-1)), -1)
+            v_ff = torch.cat(((tangent * cruise[:, None])[:, None].expand(-1, n_drones, -1), torch.zeros_like(slot3[..., :1])), -1)
+            yaw = torch.atan2(tangent[:, 1], tangent[:, 0])[:, None].expand(-1, n_drones)
+            action = flier(state, slot3, v_ff, yaw)
         action = shield(state, action, terrain, wind.sample(state.p))
         wind.step(DT)
         state = step(state, action, VEHICLE, SIM, drag_body=hooks["drag_body"], external_world=hooks["external_world"])
         terrain.step(DT)
         if not bool(torch.isfinite(state.p).all()):
             raise FloatingPointError("non-finite state")
-        clear = terrain.clearance(state.p)[0] - VEHICLE.radius_m
+        clear = terrain.clearance(state.p)[0] - VEHICLE.collision_radius_m  # as SwarmEnv
         dist = (state.p[:, :, None] - state.p[:, None]).norm(dim=-1) + torch.eye(n_drones)[None] * 1e9
-        hit = (clear < 0) | (dist.amin(-1) < 2 * VEHICLE.radius_m)
+        hit = (clear < 0) | (dist.amin(-1) < 2 * VEHICLE.collision_radius_m)
         events += int((hit & ~touching).sum())
         touching = hit
         alive = ~crashed & (done_at.isinf())[:, None]
@@ -184,9 +189,10 @@ def run(family, n_worlds, n_drones, steps, shield_on, planner=None, wind_mean=(2
             "planner": ([{"stats": p.stats, "faults": p.faults[:3], "trace": p.trace(3)} for p in planners[:1]] if planners else None)}
 
 
-def gate_shield(smoke):
+def gate_shield(smoke, pilot=None):
     n_worlds, n_drones, steps = (2, 3, 60) if smoke else (8, 8, 1400)
     common = dict(family="canyon", n_worlds=n_worlds, n_drones=n_drones, steps=steps, wind_mean=(2.0, 1.0, 0.0),
+                  pilot=pilot,
                   directive={**FIXED, "formation_preset": "COLUMN", "formation_scale_m": 1.0, "cruise_speed_cap_mps": 4.5})
     off, on = run(shield_on=False, **common), run(shield_on=True, **common)
     base = off["collision_events"]
@@ -197,7 +203,7 @@ def gate_shield(smoke):
             "pass": bool(reduction is not None and reduction > 0.70 and penalty < 0.05)}
 
 
-def gate_stalls(smoke):
+def gate_stalls(smoke, pilot=None):
     calls = {"n": 0}
 
     def slow_backend(digest):
@@ -209,19 +215,19 @@ def gate_stalls(smoke):
         return plan(digest)
 
     result = run("rolling", 1 if smoke else 4, 3 if smoke else 8, 80 if smoke else 600, True, planner="custom",
-                 backend=slow_backend, sync=False)
+                 backend=slow_backend, sync=False, pilot=pilot)
     return {"run": result, "stalls": result["stalls"], "max_update_ms": result["max_update_ms"],
             "pass": result["stalls"] == 0}
 
 
-def gate_mission(smoke):
+def gate_mission(smoke, pilot=None):
     n_worlds, n_drones, steps = (1, 3, 40) if smoke else (4, 8, 900)
     phases = [("open_valley", "rolling", (1.5, 0.0, 0.0)), ("narrow_gorge", "canyon", (2.0, 1.0, 0.0)),
               ("windy_ridge", "rolling", (8.0, 2.0, 0.0))]
     rows = []
     for name, family, wind in phases:
         kw = dict(family=family, n_worlds=n_worlds, n_drones=n_drones, steps=steps, shield_on=True, wind_mean=wind,
-                  lookahead_m=2.0)
+                  lookahead_m=2.0, pilot=pilot)
         rows.append({"phase": name, "fixed": run(planner=None, **kw), "planner": run(planner="heuristic", **kw)})
     total = lambda key, side: sum(r[side][key] for r in rows)
     coll_f, coll_p = total("collision_events", "fixed"), total("collision_events", "planner")
@@ -237,13 +243,21 @@ def main(argv=None):
     parser.add_argument("--smoke", action="store_true", help="tiny run for wiring checks (not a verdict)")
     parser.add_argument("--out", default=None, help="JSON output path")
     parser.add_argument("--only", choices=("shield", "stalls", "mission"), default=None)
+    parser.add_argument("--policy", help="swarm_net checkpoint to fly (default or missing: the geometric baseline)")
     args = parser.parse_args(argv)
     torch.manual_seed(0)
+    pilot = None
+    if args.policy and Path(args.policy).exists():
+        from swarmv2.eval.runners import PolicyPilot
+        pilot = lambda n_worlds, n_drones: PolicyPilot(args.policy, n_worlds, n_drones, dt=DT)
+    elif args.policy:
+        print(f"no checkpoint at {args.policy}; flying the geometric baseline", file=sys.stderr)
     gates = {"shield": gate_shield, "stalls": gate_stalls, "mission": gate_mission}
-    report = {"gate": "phase4", "smoke": args.smoke, "seeds": f"{TEST_SEEDS}+"}
+    report = {"gate": "phase4", "smoke": args.smoke, "seeds": f"{TEST_SEEDS}+",
+              "flier": args.policy if pilot else "geometric_baseline"}
     for name, fn in gates.items():
         if args.only in (None, name):
-            report[name] = fn(args.smoke)
+            report[name] = fn(args.smoke, pilot)
     report["passed"] = all(report[n]["pass"] for n in gates if n in report)
     text = json.dumps(report, indent=2, default=float)
     if args.out:

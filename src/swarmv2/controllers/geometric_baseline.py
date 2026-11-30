@@ -83,3 +83,27 @@ class GeometricController:
         e_r = 0.5 * torch.stack((skew[..., 2, 1], skew[..., 0, 2], skew[..., 1, 0]), -1)
         rates = torch.maximum(torch.minimum(-self.k_att * e_r, self.max_rate), -self.max_rate)
         return torch.cat((collective[..., None], rates), -1)
+
+
+def shield_backup(vehicle=VehicleConfig(), sim=SimConfig(), gains=BaselineGains(), push_m=1.5):
+    """VOShield backup (state, ctx) -> CTBR: this controller braking to a hold point pushed away from the nearest
+    surface and from close neighbours, keeping the current heading. ctx comes from VOShield._context."""
+    cache = {}
+
+    def backup(state, ctx):
+        shape = tuple(state.p.shape[:2])
+        if cache.get("shape") != shape:
+            cache.update(shape=shape, ctrl=GeometricController(*shape, vehicle, sim, gains, state.p.device,
+                                                               state.p.dtype))
+        ctrl = cache["ctrl"]
+        ctrl.reset()
+        r = vehicle.collision_radius_m
+        away = -ctx["direction"] * (1.0 - (ctx["clear"] - r) / push_m).clamp(0, 1).unsqueeze(-1)
+        unit = ctx["delta"] / ctx["dist"].clamp_min(1e-6).unsqueeze(-1)
+        away = away + ((1.0 - (ctx["dist"] - 2 * r) / push_m).clamp(0, 1).unsqueeze(-1) * unit).sum(2)
+        p_d = state.p + push_m * away
+        w, x, y, z = state.q.unbind(-1)
+        yaw = torch.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+        return ctrl(state, p_d, torch.zeros_like(p_d), yaw)
+
+    return backup

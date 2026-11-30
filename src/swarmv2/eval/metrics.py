@@ -117,3 +117,28 @@ def learning_checks(episodes, success_target=0.95, recovery_limit_s=3.5, recover
         checks.append({"name": f">= {recovery_target:.0%} of slots recovered within {recovery_limit_s:g} s",
                        "passed": len(quick) >= recovery_target * len(events), "detail": f"{len(quick)}/{len(events)}"})
     return checks
+
+
+class RecoveryTracker:
+    """Per-world slot recovery after an obstacle: seconds from leaving the obstacle's vicinity until slot RMSE drops
+    below limit_m; inf if the run ends censor_s or more after leaving without recovering."""
+
+    def __init__(self, n_worlds, limit_m=0.35, censor_s=3.5):
+        self.limit_m, self.censor_s = limit_m, censor_s
+        self.passed_at, self.was_near = [None] * n_worlds, [False] * n_worlds
+        self.events = [[] for _ in range(n_worlds)]
+
+    def update(self, t, near, rmse, active):
+        for i, (is_near, error, on) in enumerate(zip(near, rmse, active)):
+            if on and self.was_near[i] and not is_near:
+                self.passed_at[i] = t
+            if self.passed_at[i] is not None and error < self.limit_m and not is_near:
+                self.events[i].append(t - self.passed_at[i])
+                self.passed_at[i] = None
+            self.was_near[i] = is_near
+
+    def finish(self, end_s):
+        for i, start in enumerate(self.passed_at):
+            if start is not None and end_s - start >= self.censor_s:
+                self.events[i].append(math.inf)
+        return self.events

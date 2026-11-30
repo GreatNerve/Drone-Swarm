@@ -12,24 +12,26 @@ def _safe_output():
             pass
 
 
-def _gate1(args):
-    import json
-    from pathlib import Path
-    from .gates import phase1
-    result = phase1.run(args.smoke, args.device)
-    text = json.dumps(result, indent=2)
-    print(text)
-    if args.out:
-        Path(args.out).write_text(text + "\n", encoding="utf-8")
-    for name in ("hover_wind", "follow_terrain", "parallel_1024"):
-        print(f"{'PASS' if result[name]['pass'] else 'FAIL'} {name}")
-    print(f"{'PASS' if result['pass'] else 'FAIL'} gate1{' (smoke)' if args.smoke else ''}")
-    if not result["pass"]:
-        raise SystemExit(1)
+# Subcommands that hand their remaining arguments to a module's main(argv); `swarmv2 <name> --help` shows them.
+PASSTHROUGH = {
+    "train-bptt": ("swarmv2.train.train_bptt", "Phase 2 Stage A: BPTT warm-up of the ego policy and wind estimator"),
+    "train-ppo": ("swarmv2.train.curriculum", "Phase 3 Stage B: Beta-PPO through the 4-stage curriculum (resumable)"),
+    "gate1": ("swarmv2.gates.phase1", "Phase 1 exit gate: wind hover, terrain following, 1,024 envs"),
+    "gate2": ("swarmv2.gates.phase2", "Phase 2 exit gate: STEADY hold, AGILE switch"),
+    "gate3": ("swarmv2.gates.phase3", "Phase 3 exit gate: held-out completion, slot recovery, 16 drones"),
+    "gate4": ("swarmv2.gates.phase4", "Phase 4 exit gate: shield, planner stalls, mixed-terrain mission"),
+    "gate5": ("swarmv2.gates.phase5", "Phase 5 exit gate: ablation benchmark checks"),
+    "benchmark": ("swarmv2.eval.benchmark_suite", "Phase 5 ablation benchmark (JSON + Markdown, 95%% CIs)"),
+}
 
 
 def main(argv=None):
     _safe_output()
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv and argv[0] in PASSTHROUGH:
+        import importlib
+        code = importlib.import_module(PASSTHROUGH[argv[0]][0]).main(argv[1:])
+        return code if isinstance(code, int) else 0
     parser = argparse.ArgumentParser(prog="swarmv2", description="Swarm-V2: 6-DoF terrain-aware drone swarm")
     commands = parser.add_subparsers(dest="command", required=True)
     view = commands.add_parser("view", help="Open the 3D viewer")
@@ -48,10 +50,8 @@ def main(argv=None):
     bench.add_argument("--worlds", type=int, default=1024)
     bench.add_argument("--drones", type=int, default=8)
     bench.add_argument("--steps", type=int, default=30)
-    gate1 = commands.add_parser("gate1", help="Phase 1 exit gate: wind hover, terrain following, 1,024 envs")
-    gate1.add_argument("--smoke", action="store_true", help="Shorter runs and fewer worlds")
-    gate1.add_argument("--device", default="cpu")
-    gate1.add_argument("--out", help="Also write the JSON result to this path")
+    for name, (_, text) in PASSTHROUGH.items():
+        commands.add_parser(name, help=text)
     args = parser.parse_args(argv)
     try:
         if args.command == "info":
@@ -65,8 +65,6 @@ def main(argv=None):
             for row in run(args.worlds, args.drones, args.steps):
                 print(json.dumps(row))
             return
-        if args.command == "gate1":
-            return _gate1(args)
         if args.live:
             from .viewer.live import LiveScene
             from .viewer.server import serve

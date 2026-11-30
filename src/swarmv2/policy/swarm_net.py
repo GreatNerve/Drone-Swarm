@@ -9,13 +9,16 @@ import torch.nn.functional as F
 from torch import nn
 from torch.distributions import Beta
 
+from swarmv2.config import GRAVITY_MPS2, VehicleConfig
+from swarmv2.policy.ego_policy import ctbr_bounds
+
 K_NEIGHBOURS = 6
 NEIGHBOUR_FEATURES = 7  # dp (3), dv (3), distance
 SENSE_RADIUS_M = 6.0
 MASK_SOFTNESS_M = 0.5
-# CTBR bounds: collective thrust (N; 4 * f_max of the D3 vehicle) and body rates (rad/s).
-ACTION_LOW = (0.0, -6.0, -6.0, -3.0)
-ACTION_HIGH = (26.48, 6.0, 6.0, 3.0)
+# CTBR bounds, shared with the Phase 2 EgoPolicy: collective thrust 0..4 f_max (N) and body rates (rad/s).
+ACTION_LOW, ACTION_HIGH = (tuple(b.tolist()) for b in ctbr_bounds())
+HOVER_FRACTION = VehicleConfig().mass_kg * GRAVITY_MPS2 / ACTION_HIGH[0]
 
 
 def to_ctbr(u01):
@@ -58,12 +61,12 @@ def neighbour_features(pos, vel, yaw=None, k=K_NEIGHBOURS, radius=SENSE_RADIUS_M
     return feats, weight
 
 
-def mlp(sizes, last_act=True):
+def mlp(sizes, last_act=True, act=nn.SiLU):
     layers = []
     for i in range(len(sizes) - 1):
         layers.append(nn.Linear(sizes[i], sizes[i + 1]))
         if last_act or i < len(sizes) - 2:
-            layers.append(nn.SiLU())
+            layers.append(act())
     return nn.Sequential(*layers)
 
 
@@ -118,7 +121,7 @@ class TerrainEncoder(nn.Module):
 class Encoder(nn.Module):
     def __init__(self, ego_dim, patch_size, n_rays, width):
         super().__init__()
-        self.ego = mlp([ego_dim, width, width])
+        self.ego = mlp([ego_dim, width, width], act=nn.ELU)  # same layout as EgoPolicy.actor (BPTT warm start)
         self.nbr = NeighbourAttention(width, width // 2)
         self.terrain = TerrainEncoder(patch_size, n_rays, width // 2)
         self.out_dim = 2 * width
@@ -146,7 +149,11 @@ class SwarmNet(nn.Module):
         self.central_critic = central_critic
         self.critic = mlp([f * (2 if central_critic else 1), width, width, 1], last_act=False)
         nn.init.zeros_(self.actor[-1].weight)
-        nn.init.constant_(self.actor[-1].bias, math.log(math.e ** 2.0 - 1))  # alpha = beta ~ 3
+        # Start at hover like EgoPolicy: Beta(3, 6) thrust (mean m g / c_max), Beta(4.5, 4.5) rates.
+        a0 = (9.0 * HOVER_FRACTION,) + (4.5,) * (action_dim - 1)
+        b0 = (9.0 * (1 - HOVER_FRACTION),) + (4.5,) * (action_dim - 1)
+        with torch.no_grad():
+            self.actor[-1].bias.copy_(torch.tensor([math.log(math.expm1(x - 1.0)) for x in a0 + b0]))
 
     def distribution(self, x):
         ab = F.softplus(self.actor(self.actor_enc(x))) + 1.0

@@ -14,11 +14,11 @@ from ..io.files import dumps, write_json_atomic
 
 DEFAULT_CHECKPOINT = Path("models/v2/curriculum/stage4/best.pt")
 DEFAULT_OUT = Path("models/v2/gates/phase3.json")
-SCENARIOS = {
-    "rolling_wind": {"terrain": "rolling", "moving_target": True, "wind_mps": (6.0, 6.0), "gusts": True},
-    "pillars_wind": {"terrain": "pillars", "moving_target": True, "wind_mps": (4.0, 8.0), "gusts": True},
-    "canyon_crosswind": {"terrain": "canyon", "moving_target": True, "wind_mps": (8.0, 8.0), "crosswind": True},
-    "dynamic_obstacles": {"terrain": "dynamic", "moving_target": True, "wind_mps": (2.0, 6.0)},
+SCENARIOS = {  # train.mission options
+    "rolling_wind": {"family": "rolling", "wind_mps": (6.0, 6.0)},
+    "pillars_wind": {"family": "pillars", "wind_mps": (4.0, 8.0)},
+    "canyon_crosswind": {"family": "canyon", "wind_mps": (8.0, 8.0), "crosswind": True},
+    "dynamic_obstacles": {"family": "dynamic", "wind_mps": (2.0, 6.0)},
 }
 
 

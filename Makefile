@@ -2,7 +2,8 @@
 .PHONY: help install run view view-best view-baseline test tests test-list eval train training run-train \
 	train-full train-full-multi train-smoke eval-smoke eval-stage1 eval-stage2 eval-stage3 \
 	showcase view-learned eval-heldout eval-noisy eval-dense status quantize eval-filter view-filter eval-robust \
-	v2-test v2-view v2-info v2-bench v2-gate1 train-session train-noteacher benchmark preflight
+	v2-test v2-view v2-info v2-bench v2-gate1 v2-gate2 v2-gate3 v2-gate4 v2-gate5 v2-train-bptt v2-train \
+	v2-benchmark v2-preflight train-session train-noteacher benchmark preflight
 
 PYTHON := $(shell if [ -x .venv/bin/python ]; then echo .venv/bin/python; \
 	elif [ -x .venv/Scripts/python.exe ]; then echo .venv/Scripts/python.exe; \
@@ -175,7 +176,7 @@ benchmark:
 view-filter:
 	$(PYTHON) -m swarmflow view --safety-filter --checkpoint $(MODELS)/showcase/best.pt
 
-# Swarm-V2 (no-push/plan.md); phase 0: scaffold, 3D viewer demo and evaluation harness.
+# Swarm-V2 (no-push/plan.md); run book in README.md.
 v2-test:
 	$(PYTHON) -m pytest -q tests/v2
 
@@ -190,6 +191,47 @@ v2-bench:
 
 v2-gate1:
 	$(PYTHON) -m swarmv2 gate1
+
+V2_BPTT := runs/v2/phase2/bptt.pt
+V2_POLICY := models/v2/curriculum/stage4/best.pt
+V2_SMOKE := runs/v2/smoke
+
+v2-train-bptt:
+	$(PYTHON) -m swarmv2 train-bptt
+
+v2-train:
+	$(PYTHON) -m swarmv2 train-ppo $(if $(wildcard $(V2_BPTT)),--init-from $(V2_BPTT))
+
+v2-gate2:
+	$(PYTHON) -m swarmv2 gate2
+
+v2-gate3:
+	$(PYTHON) -m swarmv2 gate3
+
+v2-gate4:
+	$(PYTHON) -m swarmv2 gate4 --policy $(V2_POLICY)
+
+v2-gate5:
+	$(PYTHON) -m swarmv2 gate5
+
+v2-benchmark:
+	$(PYTHON) -m swarmv2 benchmark
+
+v2-preflight:
+	$(PYTHON) -m pytest -q tests/v2
+	$(PYTHON) -m swarmv2 gate1 --smoke
+	$(PYTHON) -m swarmv2 train-bptt --smoke --fresh --iterations 2 --checkpoint $(V2_SMOKE)/bptt.pt
+	$(PYTHON) -m swarmv2 train-bptt --smoke --iterations 3 --checkpoint $(V2_SMOKE)/bptt.pt
+	$(PYTHON) -m swarmv2 gate2 --smoke --checkpoint $(V2_SMOKE)/bptt.pt --out $(V2_SMOKE)/phase2.json
+	rm -rf $(V2_SMOKE)/curriculum $(V2_SMOKE)/benchmark
+	$(PYTHON) -m swarmv2 train-ppo --smoke --stages 1 --updates 2 --root $(V2_SMOKE)/curriculum --init-from $(V2_SMOKE)/bptt.pt
+	$(PYTHON) -m swarmv2 train-ppo --smoke --updates 3 --root $(V2_SMOKE)/curriculum
+	$(PYTHON) -m swarmv2 gate3 --smoke --checkpoint $(V2_SMOKE)/curriculum/stage4/best.pt --out $(V2_SMOKE)/phase3.json
+	$(PYTHON) -m swarmv2 gate4 --smoke --policy $(V2_SMOKE)/curriculum/stage4/best.pt --out $(V2_SMOKE)/phase4.json
+	$(PYTHON) -m swarmv2 gate5 --smoke --out $(V2_SMOKE)/phase5
+	$(PYTHON) -m swarmv2 benchmark --episodes 2 --episode-s 1 --checkpoint $(V2_SMOKE)/curriculum/stage4/best.pt \
+		--out $(V2_SMOKE)/benchmark
+	@echo "v2 preflight: PASS"
 
 train-smoke:
 	$(PYTHON) -m swarmflow train \

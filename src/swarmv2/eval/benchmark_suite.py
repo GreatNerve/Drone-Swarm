@@ -1,10 +1,9 @@
 """Phase 5 ablation benchmark: 5 variants on held-out seeds, cached per seed, JSON + Markdown with 95% CIs.
 
-A runner is a callable (seed) -> episode dict (see eval.metrics). Real adapters import their modules lazily
-and call `run_episode(seed, **flags)` in them; --smoke uses a deterministic fake runner.
+A runner is a callable (seed) -> episode dict (see eval.metrics). Real adapters call eval.runners lazily
+(classical_episode, swarm_episode with the variant's flags); --smoke uses a deterministic fake runner.
 """
 import argparse
-import importlib
 from pathlib import Path
 
 import numpy as np
@@ -20,23 +19,22 @@ FLAGS = {"rl_no_wind_estimator": {"wind_estimator": False}, "rl_no_shield": {"sh
 FIRST_SEED = seed_rules.TEST_START
 
 
-def _adapter(variant):
-    module, flags = ("swarmv2.controllers.geometric_baseline", {}) if variant == "classical" \
-        else ("swarmv2.policy.swarm_net", FLAGS[variant])
-
+def _adapter(variant, **options):
     def run(seed):
-        try:
-            mod = importlib.import_module(module)
-            episode = mod.run_episode
-        except (ImportError, AttributeError) as error:
-            raise RuntimeError(f"variant '{variant}' needs {module}.run_episode(seed, **flags): {error}") from error
-        return {**episode(seed, **flags), "scenario": variant, "seed": seed}
+        from . import runners
+        if variant == "classical":
+            episode = runners.classical_episode(seed, **{k: v for k, v in options.items() if k != "checkpoint"})
+        else:
+            episode = runners.swarm_episode(seed, **FLAGS[variant], **options)
+        return {**episode, "scenario": variant, "seed": seed}
 
     return run
 
 
-def real_runners(variants=VARIANTS):
-    return {v: _adapter(v) for v in variants}
+def real_runners(variants=VARIANTS, **options):
+    """options: checkpoint, episode_s, drones (passed to eval.runners; None values are dropped)."""
+    options = {k: v for k, v in options.items() if v is not None}
+    return {v: _adapter(v, **options) for v in variants}
 
 
 def fake_runners(variants=VARIANTS):
@@ -73,10 +71,15 @@ def run_variant(name, runner, seeds, cache_dir):
     return episodes
 
 
-def run_suite(runners, seeds, out_dir):
+def run_suite(runners, seeds, out_dir, config=None):
     for seed in seeds:
         seed_rules.check(seed, "test")
     out_dir = Path(out_dir)
+    stamp = out_dir / "cache" / "config.json"
+    if config is not None:
+        if stamp.exists() and read_json(stamp) != config:
+            raise RuntimeError(f"{out_dir} caches episodes of another configuration {read_json(stamp)}; use another --out")
+        write_json_atomic(stamp, config)
     episodes = []
     for name, runner in runners.items():
         episodes += run_variant(name, runner, seeds, out_dir / "cache")
@@ -105,13 +108,19 @@ def main(argv=None):
     parser.add_argument("--out", default="runs/phase5")
     parser.add_argument("--episodes", type=int, default=100)
     parser.add_argument("--first-seed", type=int, default=FIRST_SEED)
+    parser.add_argument("--checkpoint", help="swarm policy checkpoint (default: eval.runners.DEFAULT_CHECKPOINT)")
+    parser.add_argument("--episode-s", type=float, help="episode length (default 20 s)")
+    parser.add_argument("--variants", default=",".join(VARIANTS))
     parser.add_argument("--smoke", action="store_true", help="fake runner, 8 seeds")
     args = parser.parse_args(argv)
     n = 8 if args.smoke else args.episodes
     seeds = list(range(args.first_seed, args.first_seed + n))
-    runners = fake_runners() if args.smoke else real_runners()
+    variants = tuple(args.variants.split(","))
+    runners = fake_runners(variants) if args.smoke else real_runners(variants, checkpoint=args.checkpoint,
+                                                                      episode_s=args.episode_s)
     out = Path(args.out)
-    report = run_suite(runners, seeds, out)
+    config = None if args.smoke else {"checkpoint": args.checkpoint, "episode_s": args.episode_s}
+    report = run_suite(runners, seeds, out, config)
     write_json_atomic(out / "benchmark.json", report)
     write_text_atomic(out / "benchmark.md", markdown_with_recovery(report))
     print(f"wrote {out / 'benchmark.json'} and {out / 'benchmark.md'}")

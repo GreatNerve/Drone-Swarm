@@ -18,6 +18,8 @@ def test_smoke_is_reproducible_and_resumes(tmp_path):
     assert len(list((tmp_path / "a" / "cache" / "full").glob("*.json"))) == 8
 
 
-def test_missing_modules_fail_clearly():
-    with pytest.raises(RuntimeError, match="run_episode"):
-        real_runners(["classical"])["classical"](100000)
+def test_real_runners(tmp_path):
+    episode = real_runners(["classical"], episode_s=0.2)["classical"](100000)
+    assert episode["scenario"] == "classical" and episode["duration_s"] <= 0.2 and "slot_rmse_m" in episode
+    with pytest.raises(RuntimeError, match="checkpoint"):
+        real_runners(["full"], checkpoint=tmp_path / "missing.pt")["full"](100000)

@@ -104,3 +104,28 @@ def run(smoke=False, device="cpu"):
     results["pass"] = all(r["pass"] for r in results.values())
     results["smoke"] = smoke
     return results
+
+
+def main(argv=None):
+    import argparse
+    import json
+    from pathlib import Path
+    p = argparse.ArgumentParser(prog="swarmv2 gate1", description="Phase 1 exit gate: wind hover, terrain following, 1,024 envs")
+    p.add_argument("--smoke", action="store_true", help="Shorter runs and fewer worlds")
+    p.add_argument("--device", default="cpu")
+    p.add_argument("--out", help="Also write the JSON result to this path")
+    a = p.parse_args(argv)
+    result = run(a.smoke, a.device)
+    text = json.dumps(result, indent=2)
+    print(text)
+    if a.out:
+        Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(a.out).write_text(text + "\n", encoding="utf-8")
+    for name in ("hover_wind", "follow_terrain", "parallel_1024"):
+        print(f"{'PASS' if result[name]['pass'] else 'FAIL'} {name}")
+    print(f"{'PASS' if result['pass'] else 'FAIL'} gate1{' (smoke)' if a.smoke else ''}")
+    return 0 if result["pass"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
