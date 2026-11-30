@@ -86,6 +86,7 @@ class Terrain:
         (self.cyl, self.cyl_mask), (self.box, self.box_mask), (self.sph, self.sph_mask) = cylinders, boxes, spheres
         self.half, self.res = self.size_m / 2, self.size_m / (heights.shape[-1] - 1)
         self.seeds, self.families = seeds, families
+        self._cache = {}
 
     @classmethod
     def from_lists(cls, size_m, heights=None, cylinders=None, boxes=None, spheres=None, n_worlds=None,
@@ -163,37 +164,101 @@ class Terrain:
         nearest = direction.gather(2, best[..., None, None].expand(-1, -1, 1, 3))[:, :, 0]
         return dist.gather(-1, best[..., None])[..., 0].reshape(shape), nearest.reshape(*shape, 3)
 
-    def raycast(self, origins, dirs, max_range, march_step_m=0.5, budget=4_000_000):
+    def raycast(self, origins, dirs, max_range, march_step_m=0.5, budget=8_000_000, k_nearest=(8, 8, 4),
+                bisections=3):
         """Distance (W,D,R) along unit rays dirs (W,D,R,3) from origins (W,D,3), capped at max_range.
-        Exact for cylinders, boxes and spheres; ground is marched then bisected (exact on planes)."""
+        Exact for cylinders, boxes and spheres among the k_nearest of each kind per drone (all of them when no
+        more than k lie within range); ground is marched inside the local height band, bisected, then refined
+        by a secant step (exact on planes)."""
         n_w, n_d, n_r, _ = dirs.shape
-        steps = math.ceil(max_range / march_step_m) + 1
-        width = max(self.cyl.shape[1], self.box.shape[1], self.sph.shape[1], steps)
-        chunk = max(1, budget // (n_w * n_r * width))
-        out = []
-        for s in range(0, n_d, chunk):
-            o, d = origins[:, s:s + chunk], dirs[:, s:s + chunk]
-            t = self._ray_ground(o, d, max_range, steps)
-            for fn in (self._ray_cylinders, self._ray_boxes, self._ray_spheres):
-                t = torch.minimum(t, fn(o, d, max_range))
-            out.append(t)
-        return torch.cat(out, 1)
+        t = self._ray_ground(origins, dirs, max_range, math.ceil(max_range / march_step_m) + 1, bisections)
+        kinds = ((self.cyl, self.cyl_mask, _bound_cylinders, self._ray_cylinders, k_nearest[0]),
+                 (self.box, self.box_mask, _bound_boxes, self._ray_boxes, k_nearest[1]),
+                 (self.sph, self.sph_mask, _bound_spheres, self._ray_spheres, k_nearest[2]))
+        t = t.reshape(n_w * n_d, n_r)
+        flat_o, flat_d = origins.reshape(-1, 3), dirs.reshape(-1, n_r, 3)
+        for prims, mask, bound_fn, ray_fn, k in kinds:
+            if not bool(mask.any()):
+                continue
+            bound = bound_fn(origins, prims)
+            reach = (mask[:, None] & (bound <= max_range)).reshape(n_w * n_d, -1)
+            pairs = reach.any(-1).nonzero()[:, 0]  # only drones with a primitive of this kind in range
+            if pairs.numel() == 0:
+                continue
+            chunk = max(1, budget // (n_r * min(k, prims.shape[1])))
+            for s in range(0, pairs.numel(), chunk):
+                pc = pairs[s:s + chunk]
+                sel, sel_mask = _nearest(prims[pc // n_d], reach[pc], bound.reshape(n_w * n_d, -1)[pc], k)
+                hit = ray_fn(flat_o[pc, None], flat_d[pc, None], sel[:, None], sel_mask[:, None], max_range)
+                t[pc] = torch.minimum(t[pc], hit[:, 0])
+        return t.reshape(n_w, n_d, n_r)
 
-    def _ray_ground(self, o, d, max_range, steps):
-        ts = torch.arange(steps, device=o.device, dtype=o.dtype) * (max_range / (steps - 1))
-        pts = o[:, :, None, None, :] + d[:, :, :, None, :] * ts[:, None]  # (W,dc,R,K,3)
-        f = pts[..., 2] - self.height(pts[..., :2])
+    def _ground_cache(self, max_range):
+        key = float(max_range)
+        if key not in self._cache:
+            h = self.heights
+            n_w, g = h.shape[0], h.shape[-1]
+            h00, h10, h01, h11 = h[:, :-1, :-1], h[:, :-1, 1:], h[:, 1:, :-1], h[:, 1:, 1:]
+            table = torch.stack((h00, h10 - h00, h01 - h00, h11 - h10 - h01 + h00), -1)
+            k = math.ceil(max_range / self.res) + 1  # band of heights a ray from this cell can reach
+            if k <= (g - 1) // 2:
+                hmax = torch.nn.functional.max_pool2d(h[:, None], 2 * k + 1, 1, k)[:, 0]
+                hmin = -torch.nn.functional.max_pool2d(-h[:, None], 2 * k + 1, 1, k)[:, 0]
+            else:
+                hmax = h.amax((1, 2), keepdim=True).expand_as(h)
+                hmin = h.amin((1, 2), keepdim=True).expand_as(h)
+            self._cache[key] = (table.reshape(n_w * (g - 1) ** 2, 4), hmax.reshape(n_w, -1), hmin.reshape(n_w, -1))
+        return self._cache[key]
+
+    def _height_flat(self, table, x, y, cell0):
+        """Bilinear height at (x, y) (M,S) from the per-cell coefficient table; cell0 (M,1) offsets each world."""
+        g = self.heights.shape[-1]
+        u = x.add(self.half).div_(self.res).clamp_(0, g - 1)
+        v = y.add(self.half).div_(self.res).clamp_(0, g - 1)
+        iu, iv = u.floor().clamp_(max=g - 2), v.floor().clamp_(max=g - 2)
+        fx, fy = u.sub_(iu), v.sub_(iv)
+        c = table[iv.mul_(g - 1).add_(iu).long().add_(cell0)]
+        a, bx, by, bxy = c.unbind(-1)
+        return torch.addcmul(bx, bxy, fy).mul_(fx).add_(a).addcmul_(by, fy)
+
+    def _ray_ground(self, o, d, max_range, steps, bisections=3):
+        n_w, n_d, n_r, _ = d.shape
+        g = self.heights.shape[-1]
+        table, hmax_map, hmin_map = self._ground_cache(max_range)
+        idx = ((o[..., :2] + self.half) / self.res).round().clamp(0, g - 1).long()
+        cell = idx[..., 1] * g + idx[..., 0]
+        hmax, hmin = hmax_map.gather(1, cell)[..., None], hmin_map.gather(1, cell)[..., None]
+        oz, dz = o[..., 2:3], d[..., 2]
+        down = dz < -_TINY
+        rate = torch.where(down, -dz, torch.ones_like(dz))
+        t_enter = torch.where(oz > hmax, torch.where(down, (oz - hmax) / rate, torch.full_like(dz, math.inf)),
+                              torch.zeros_like(dz))
+        t_end = torch.where(down, ((oz - hmin) / rate).clamp(max=max_range), torch.full_like(dz, max_range))
+        t_end = torch.maximum(t_end, t_enter.clamp(max=max_range))
+        t = torch.full_like(dz, max_range)
+        active = (t_enter <= max_range).reshape(-1).nonzero()[:, 0]
+        if active.numel() == 0:
+            return t
+        world = active // (n_d * n_r)
+        o_s = o.reshape(-1, 3)[active // n_r]
+        d_s = d.reshape(-1, 3)[active]
+        te, tn = t_enter.reshape(-1)[active], t_end.reshape(-1)[active]
+
+        cell0 = (world * (g - 1) ** 2)[:, None]
+
+        def at(tt):
+            x, y, z = (torch.addcmul(o_s[:, k:k + 1], d_s[:, k:k + 1], tt) for k in range(3))
+            return z.sub_(self._height_flat(table, x, y, cell0))
+
+        frac_steps = torch.arange(steps, device=o.device, dtype=o.dtype) / (steps - 1)
+        ts = te[:, None] + (tn - te)[:, None] * frac_steps
+        f = at(ts)
         below = f <= 0
-        first = below.int().argmax(-1)
+        first = below.int().argmax(-1, keepdim=True)
         lo_i = (first - 1).clamp(min=0)
-        t_lo, t_hi = ts[lo_i], ts[first]
-        f_lo, f_hi = f.gather(-1, lo_i[..., None])[..., 0], f.gather(-1, first[..., None])[..., 0]
-
-        def at(t):
-            q = o[:, :, None, :] + d * t[..., None]
-            return q[..., 2] - self.height(q[..., :2])
-
-        for _ in range(8):
+        t_lo, t_hi = ts.gather(1, lo_i), ts.gather(1, first)
+        f_lo, f_hi = f.gather(1, lo_i), f.gather(1, first)
+        for _ in range(bisections):
             mid = (t_lo + t_hi) / 2
             f_mid = at(mid)
             go_hi = f_mid <= 0
@@ -202,21 +267,22 @@ class Terrain:
         gap = f_lo - f_hi
         usable = gap.abs() > _TINY
         frac = torch.where(usable, f_lo / torch.where(usable, gap, torch.ones_like(gap)), torch.zeros_like(gap))
-        t = t_lo + (t_hi - t_lo) * frac.clamp(0, 1)
-        t = torch.where(first == 0, torch.zeros_like(t), t)
-        return torch.where(below.any(-1), t, torch.full_like(t, max_range))
+        hit = (t_lo + (t_hi - t_lo) * frac.clamp(0, 1))[:, 0]
+        hit = torch.where(first[:, 0] == 0, ts[:, 0], hit)
+        hit = torch.where(below.any(-1), hit, torch.full_like(hit, max_range))
+        return t.reshape(-1).index_put((active,), hit).reshape(n_w, n_d, n_r)
 
-    def _ray_spheres(self, o, d, max_range):
-        c, r = self.sph[:, None, :, :3], self.sph[:, None, :, 3]
+    def _ray_spheres(self, o, d, prims, mask, max_range):
+        c, r = prims[..., :3], prims[..., 3]
         oc = o[:, :, None, :] - c  # (W,dc,N,3)
         b = torch.einsum("wdri,wdni->wdrn", d, oc)
         disc = b * b - ((oc * oc).sum(-1) - r * r)[:, :, None]
         root = disc.clamp(min=0).sqrt()
-        hit = (disc >= 0) & (root - b >= 0) & self.sph_mask[:, None, None]
+        hit = (disc >= 0) & (root - b >= 0) & mask[:, :, None]
         return self._first_hit(hit, -b - root, max_range)
 
-    def _ray_cylinders(self, o, d, max_range):
-        cx, cy, z0, z1, r = (self.cyl[..., k][:, None, None, :] for k in range(5))
+    def _ray_cylinders(self, o, d, prims, mask, max_range):
+        cx, cy, z0, z1, r = (prims[..., k][:, :, None, :] for k in range(5))
         ox, oy, oz = (o[..., k][:, :, None, None] for k in range(3))
         dx, dy, dz = (d[..., k][..., None] for k in range(3))
         px, py = ox - cx, oy - cy
@@ -232,10 +298,10 @@ class Terrain:
         za, zb = (z0 - oz) / dz_s, (z1 - oz) / dz_s
         t_in = torch.maximum(t0, torch.minimum(za, zb))
         t_out = torch.minimum(t1, torch.maximum(za, zb))
-        return self._first_hit(ok & (t_out >= t_in.clamp(min=0)) & self.cyl_mask[:, None, None], t_in, max_range)
+        return self._first_hit(ok & (t_out >= t_in.clamp(min=0)) & mask[:, :, None], t_in, max_range)
 
-    def _ray_boxes(self, o, d, max_range):
-        cx, cy, cz, hx, hy, hz, yaw = (self.box[..., k][:, None, None, :] for k in range(7))
+    def _ray_boxes(self, o, d, prims, mask, max_range):
+        cx, cy, cz, hx, hy, hz, yaw = (prims[..., k][:, :, None, :] for k in range(7))
         ox, oy, oz = (o[..., k][:, :, None, None] for k in range(3))
         dx, dy, dz = (d[..., k][..., None] for k in range(3))
         cs, sn = torch.cos(yaw), torch.sin(yaw)
@@ -249,12 +315,40 @@ class Terrain:
             lows.append(torch.minimum(ta, tb))
             highs.append(torch.maximum(ta, tb))
         t_in, t_out = reduce(torch.maximum, lows), reduce(torch.minimum, highs)
-        return self._first_hit((t_out >= t_in.clamp(min=0)) & self.box_mask[:, None, None], t_in, max_range)
+        return self._first_hit((t_out >= t_in.clamp(min=0)) & mask[:, :, None], t_in, max_range)
 
     @staticmethod
     def _first_hit(hit, t_in, max_range):
         t = torch.where(hit, t_in.clamp(min=0), torch.full_like(t_in, max_range))
         return t.min(-1).values.clamp(max=max_range)
+
+
+def _bound_cylinders(o, c):
+    """Distance (W,dc,N) from origins (W,dc,3) to each capped cylinder (0 inside)."""
+    rho = torch.hypot(o[..., 0, None] - c[:, None, :, 0], o[..., 1, None] - c[:, None, :, 1])
+    dz = (o[..., 2, None] - (c[:, None, :, 2] + c[:, None, :, 3]) / 2).abs() - (c[:, None, :, 3] - c[:, None, :, 2]) / 2
+    return torch.hypot((rho - c[:, None, :, 4]).clamp(min=0), dz.clamp(min=0))
+
+
+def _bound_boxes(o, b):
+    cs, sn = torch.cos(b[:, None, :, 6]), torch.sin(b[:, None, :, 6])
+    dx, dy = o[..., 0, None] - b[:, None, :, 0], o[..., 1, None] - b[:, None, :, 1]
+    qx = (cs * dx + sn * dy).abs() - b[:, None, :, 3]
+    qy = (-sn * dx + cs * dy).abs() - b[:, None, :, 4]
+    qz = (o[..., 2, None] - b[:, None, :, 2]).abs() - b[:, None, :, 5]
+    return torch.stack((qx, qy, qz), -1).clamp(min=0).norm(dim=-1)
+
+
+def _bound_spheres(o, s):
+    return ((o[:, :, None, :] - s[:, None, :, :3]).norm(dim=-1) - s[:, None, :, 3]).clamp(min=0)
+
+
+def _nearest(prims, reach, bound, k):
+    """prims (M,N,P), reach and bound (M,N): the k closest reachable primitives per row."""
+    if prims.shape[1] <= k:
+        return prims, reach
+    idx = bound.masked_fill(~reach, math.inf).topk(k, -1, largest=False).indices
+    return prims.gather(1, idx[..., None].expand(-1, -1, prims.shape[-1])), reach.gather(1, idx)
 
 
 def _value_noise(rng, cells, octaves=4, base=3, persistence=0.5):

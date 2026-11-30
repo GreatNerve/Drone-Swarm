@@ -2,7 +2,7 @@
 .PHONY: help install run view view-best view-baseline test tests test-list eval train training run-train \
 	train-full train-full-multi train-smoke eval-smoke eval-stage1 eval-stage2 eval-stage3 \
 	showcase view-learned eval-heldout eval-noisy eval-dense status quantize eval-filter view-filter eval-robust \
-	v2-test v2-view v2-info train-session train-noteacher benchmark preflight
+	v2-test v2-view v2-info v2-bench v2-gate1 train-session train-noteacher benchmark preflight
 
 PYTHON := $(shell if [ -x .venv/bin/python ]; then echo .venv/bin/python; \
 	elif [ -x .venv/Scripts/python.exe ]; then echo .venv/Scripts/python.exe; \
@@ -184,6 +184,12 @@ v2-view:
 
 v2-info:
 	$(PYTHON) -m swarmv2 info
+
+v2-bench:
+	$(PYTHON) -m swarmv2 bench
+
+v2-gate1:
+	$(PYTHON) -m swarmv2 gate1
 
 train-smoke:
 	$(PYTHON) -m swarmflow train \

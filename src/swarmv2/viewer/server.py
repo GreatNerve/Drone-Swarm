@@ -128,11 +128,12 @@ def make_server(scene, config=None, scene_factory=None):
     return ThreadingHTTPServer((config.host, config.port), Handler)
 
 
-def serve(scene, config=None, open_browser=True):
-    server = make_server(scene, config)
+def serve(scene, config=None, open_browser=True, scene_factory=None, note=None):
+    server = make_server(scene, config, scene_factory)
     url = f"http://{server.server_address[0]}:{server.server_port}/"
     print(f"Swarm-V2 viewer: {url}  (Ctrl+C to stop)", flush=True)
-    print("Phase 0 demo: scripted poses, no physics; the frame schema is the one the simulator will use.", flush=True)
+    print(note or "Phase 0 demo: scripted poses, no physics; the frame schema is the one the simulator will use.",
+          flush=True)
     if open_browser:
         threading.Timer(0.5, webbrowser.open, args=(url,)).start()
     try:

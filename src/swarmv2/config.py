@@ -12,7 +12,9 @@ class VehicleConfig:
 
     Values without a measured public source are marked as assumptions in their comment.
     """
-    radius_m: float = 0.18  # drawing/collision size from Phase 0; not yet matched to the 450-class frame
+    radius_m: float = 0.18  # viewer drawing scale and Phase 0 formation verifier only
+    # Collision sphere: arm 0.225 m + 10-inch prop radius 0.127 m = 0.352 m centre to prop tip.
+    collision_radius_m: float = 0.35
     # Inside the 800-1600 g take-off weight DJI lists for the Flame Wheel F450; also within the
     # 0.768 kg +-30% randomisation of Kaufmann et al., ICRA 2022, Table II.
     mass_kg: float = 0.9
@@ -138,7 +140,7 @@ class SensorConfig:
     rays_v: int = 5
     vertical_fov_deg: tuple = (-30.0, 30.0)
     max_range_m: float = 10.0
-    ground_march_step_m: float = 0.5
+    ground_march_step_m: float = 1.0  # heightfield resolution; a secant step refines each hit
     patch_noise_std_m: float = 0.0
     ray_noise_std: float = 0.0
     ray_dropout_prob: float = 0.0
