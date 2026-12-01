@@ -16,7 +16,7 @@ import torch
 from swarmv2.device import resolve
 from swarmv2.io.files import load_torch, save_torch_atomic
 from swarmv2.policy.ego_policy import EgoPolicy, EgoPolicyConfig
-from swarmv2.policy.wind_estimator import WindEstimator, WindEstimatorConfig, supervised_loss
+from swarmv2.policy.wind_estimator import WindEstimator, WindEstimatorConfig, true_body_wind
 from swarmv2.seeds import training_seeds
 from swarmv2.train import domain_rand
 from swarmv2.train.rollout import FlightSim
@@ -97,8 +97,10 @@ def train(cfg=BPTTConfig(), fresh=False):
                 obs, wind_est = env.observe(estimator)
                 ctbr, x = policy.mean_action(obs)
                 r, _, info = env.step(ctbr, x, cfg.grad_decay)
-                total_r = total_r + r.mean()
-                total_w = total_w + supervised_loss(wind_est, env.state.q.detach(), info["wind"])
+                live = (~crashed).to(r.dtype)  # after a crash the world has no ground contact: drop its terms
+                total_r = total_r + (r.squeeze(-1) * live).mean()
+                sq = (wind_est - true_body_wind(env.state.q.detach(), info["wind"]).detach()).pow(2).mean((-2, -1))
+                total_w = total_w + (sq * live).sum() / live.sum().clamp_min(1.0)
                 crashed |= info["crashed"]
                 with torch.no_grad():
                     flip = env._rand(cfg.worlds, 1) < cfg.alpha_switch_prob
