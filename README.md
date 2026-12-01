@@ -115,10 +115,21 @@ make v2-train-bptt     # Phase 2 Stage A: BPTT ego policy + wind estimator -> ru
 make v2-gate2          # STEADY hold and AGILE switch of that checkpoint
 make v2-train          # Phase 3 Stage B: 4-stage Beta-PPO curriculum, warm-started from bptt.pt -> models/v2/curriculum
 make v2-gate3 v2-gate4 # held-out swarm gate; shield / planner / mission gate flying stage4/best.pt
-make v2-benchmark      # Phase 5: 5-variant ablation on seeds 100000+ -> runs/phase5/benchmark.{json,md} (v2-gate5 checks)
+make v2-benchmark      # Phase 5: ablation (incl. full_int8) on seeds 100000+ -> runs/phase5/benchmark.{json,md} (v2-gate5 checks)
+make v2-train-rl-only  # comparison: PPO without the BPTT policy warm start -> models/v2/curriculum_rl_only
+make v2-quantize       # int8 actor: size, MACs per drone step, action error vs fp32 -> runs/v2/quant/report.json
 ```
 
-`python -m swarmv2 <command> --help` lists the options of train-bptt, train-ppo, gate1..gate5 and benchmark; `python -m swarmv2 view --live` streams the simulator flown by the baseline.
+Stress and scaling benchmarks (add `--checkpoint` for the RL-only model):
+
+```sh
+python -m swarmv2 benchmark --popups 1 --leader 1 --comms 5,0.25,0.1,0.1 --out runs/phase5/stress
+python -m swarmv2 benchmark --drones 16 --out runs/phase5/d16   # and --drones 32
+```
+
+Training realism (curriculum stages 2-4): neighbour radio with delay, packet loss and GPS noise; motor thrust spread and noise; sudden pop-up obstacle pairs and a manoeuvring leader (stages 3-4).
+
+`python -m swarmv2 <command> --help` lists the options of train-bptt, train-ppo, gate1..gate5 and benchmark; `python -m swarmv2 view --live` streams the simulator flown by the baseline, and `python -m swarmv2 view --mission [--policy models/v2/curriculum/stage4/best.pt]` the stress mission.
 
 ## Files
 
