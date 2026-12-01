@@ -41,6 +41,9 @@ def main(argv=None):
                            "(no physics yet)")
     view.add_argument("--live", action="store_true",
                       help="Phase 1: stream SwarmEnv flown by the geometric baseline (rolling terrain, wind)")
+    view.add_argument("--mission", action="store_true",
+                      help="Stress mission (pop-ups, manoeuvring leader, radio delay/loss): baseline, or --policy")
+    view.add_argument("--policy", help="SwarmNet checkpoint for --mission (default: geometric baseline)")
     view.add_argument("--port", type=int, default=ViewerConfig.port)
     view.add_argument("--seed", type=int, default=1000, help="Terrain and wind seed (default: validation seed 1000)")
     view.add_argument("--drones", type=int, default=DemoConfig.drones)
@@ -65,6 +68,18 @@ def main(argv=None):
             from .bench import run
             for row in run(args.worlds, args.drones, args.steps):
                 print(json.dumps(row))
+            return
+        if args.mission:
+            from .viewer.mission_scene import MissionScene
+            from .viewer.server import serve
+            seed = args.seed if args.seed != 1000 else 100000
+
+            def mission(seed, drones, formation):
+                return MissionScene(drones, seed, args.policy)
+
+            serve(mission(seed, args.drones, args.formation), ViewerConfig(port=args.port),
+                  open_browser=not args.no_browser, scene_factory=mission,
+                  note="Mission: pop-up obstacles, manoeuvring leader, radio delay and loss.")
             return
         if args.live:
             from .viewer.live import LiveScene
