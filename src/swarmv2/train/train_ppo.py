@@ -47,6 +47,8 @@ class PPOConfig:
     eval_every: int = 25
     eval_seeds: int = 8
     eval_steps: int = 1000
+    target_kl: float = 0.02      # stop the epoch loop once approx KL exceeds 1.5x this (0 disables)
+    scale_rewards: bool = True   # divide rewards by the running std of discounted returns
 
 
 SMOKE = {"worlds": 2, "drones": 3, "horizon": 6, "updates": 1, "epochs": 1, "minibatches": 2,
@@ -112,6 +114,34 @@ def reward(mission, obs, u, u_prev, collided):
 
 # ---- PPO core ----
 
+class RewardScaler:
+    """Rewards / running std of the discounted return (per drone), so the critic sees O(1) targets."""
+
+    def __init__(self, gamma):
+        self.gamma, self.ret, self.count, self.mean, self.var = gamma, None, 1e-4, 0.0, 1.0
+
+    def __call__(self, r, term):
+        if self.ret is None or self.ret.shape != r.shape[1:]:
+            self.ret = torch.zeros_like(r[0])
+        rets = []
+        for t in range(r.shape[0]):
+            self.ret = self.ret * self.gamma + r[t]
+            rets.append(self.ret)
+            self.ret = self.ret * (1.0 - term[t])
+        x = torch.stack(rets).double()
+        n, mean, var = x.numel(), x.mean().item(), x.var(unbiased=False).item()
+        delta, total = mean - self.mean, self.count + n
+        self.var = (self.var * self.count + var * n + delta ** 2 * self.count * n / total) / total
+        self.mean, self.count = self.mean + delta * n / total, total
+        return r / math.sqrt(self.var + 1e-8)
+
+    def state_dict(self):
+        return {"ret": self.ret, "count": self.count, "mean": self.mean, "var": self.var}
+
+    def load_state_dict(self, d):
+        self.ret, self.count, self.mean, self.var = d["ret"], d["count"], d["mean"], d["var"]
+
+
 def gae(rewards, values, next_value, nonterminal, gamma, lam):
     adv = torch.zeros_like(rewards)
     last = torch.zeros_like(next_value)
@@ -133,9 +163,11 @@ def ppo_update(model, optimizer, batch, cfg, generator=None):
     std = (((adv - mean) ** 2 * mask).sum() / m).sqrt()
     adv = (adv - mean) / (std + 1e-8)
     stats = {"policy_loss": 0.0, "value_loss": 0.0, "entropy": 0.0, "approx_kl": 0.0, "clip_frac": 0.0}
-    count = 0
+    count, stop = 0, False
     size = max(1, n // cfg.minibatches)
     for _ in range(cfg.epochs):
+        if stop:
+            break
         order = torch.randperm(n, generator=generator).to(mask.device)
         for start in range(0, n, size):
             idx = order[start:start + size]
@@ -144,6 +176,11 @@ def ppo_update(model, optimizer, batch, cfg, generator=None):
             mn = mk.sum().clamp_min(1.0)
             logp, ent, value = model.evaluate(x, batch["u"][idx])
             ratio = (logp - batch["logp"][idx]).exp()
+            with torch.no_grad():
+                kl = (((ratio - 1) - (logp - batch["logp"][idx])) * mk).sum().item() / mn.item()
+            if cfg.target_kl and kl > 1.5 * cfg.target_kl:
+                stop = True
+                break
             a = adv[idx]
             pl = -torch.min(ratio * a, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * a)
             policy_loss = (pl * mk).sum() / mn
@@ -158,10 +195,10 @@ def ppo_update(model, optimizer, batch, cfg, generator=None):
                 stats["policy_loss"] += policy_loss.item()
                 stats["value_loss"] += value_loss.item()
                 stats["entropy"] += entropy.item()
-                stats["approx_kl"] += (((ratio - 1) - (logp - batch["logp"][idx])) * mk).sum().item() / mn.item()
+                stats["approx_kl"] += kl
                 stats["clip_frac"] += (((ratio - 1).abs() > cfg.clip).float() * mk).sum().item() / mn.item()
             count += 1
-    return {k: v / max(count, 1) for k, v in stats.items()}
+    return {**{k: v / max(count, 1) for k, v in stats.items()}, "minibatch_steps": count}
 
 
 class Runner:
@@ -405,14 +442,19 @@ def train(out, cfg=None, env_kwargs=None, seed=0, device="cpu", init_from=None, 
         return {"format": CHECKPOINT_FORMAT, "model": model.state_dict(), "optimizer": optimizer.state_dict(),
                 "spec": model.spec, "config": asdict(cfg), "env": env_kwargs, "progress": prog,
                 "wind_estimator": estimator.state_dict() if estimator is not None else None,
-                "env_state": env.state_dict() if hasattr(env, "state_dict") else None}
+                "env_state": env.state_dict() if hasattr(env, "state_dict") else None,
+                "reward_scaler": scaler.state_dict()}
 
+    scaler = RewardScaler(cfg.gamma)
+    if data and data.get("reward_scaler") is not None:
+        scaler.load_state_dict(data["reward_scaler"])
     started = time.monotonic()
     row = {}
     with StopRequest() as stop:
         while progress["updates"] < cfg.updates:
             x, u, logp, v, r, term, mask, next_v, episodes = collect(model, runner, cfg.horizon)
-            adv, ret = gae(r, v, next_v, 1.0 - term, cfg.gamma, cfg.lam)
+            r_train = scaler(r, term) if cfg.scale_rewards else r
+            adv, ret = gae(r_train, v, next_v, 1.0 - term, cfg.gamma, cfg.lam)
             t, w = u.shape[:2]
             flat = lambda z: z.reshape(t * w, *z.shape[2:])
             batch = {"x": {k: flat(z) for k, z in x.items()}, "u": flat(u), "logp": flat(logp),

@@ -112,3 +112,14 @@ def test_target_ramps_along_route():
         speeds.append(float(m.vel[0]))
     assert speeds[0] <= 0.03 and max(abs(b - a) for a, b in zip(speeds, speeds[1:])) <= 0.021
     assert float(m.env.terrain.route_at(m.s)[0, 3]) > 1.0
+
+
+def test_world_reset_keeps_stored_actions():
+    import numpy as np
+    from swarmv2.train.train_ppo import Runner
+    m = SwarmMission(2, 3, {"flat": True, "episode_s": 0.1})
+    runner = Runner(m, None, np.random.default_rng(0))
+    for _ in range(6):
+        u = torch.full((2, 3, 4), 0.25)
+        runner.step(u)
+        assert torch.equal(u, torch.full((2, 3, 4), 0.25))

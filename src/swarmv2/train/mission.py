@@ -300,6 +300,7 @@ class SwarmMission:
         self.goal_agl[idx], self.speed_cap[idx] = self.agl[idx], math.inf
         self.shift[idx], self.goal_shift[idx] = 0.0, 0.0
         self.integral[idx] = 0.0
+        self.u_prev, self.prev_v = self.u_prev.clone(), self.prev_v.clone()  # callers may hold these tensors
         self.u_prev[idx] = torch.tensor(HOVER_U, device=self.device, dtype=self.env.dtype)
         self.prev_v[idx] = env.state.v[idx]
         self.timed_out[idx] = False
