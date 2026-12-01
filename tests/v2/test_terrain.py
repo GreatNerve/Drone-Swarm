@@ -164,3 +164,15 @@ def test_split_check_rejects_wrong_seed_range():
         make_terrain("rolling", [1500], split="train")
     with pytest.raises(ValueError):
         make_terrain("nonsense", [1])
+
+
+@pytest.mark.parametrize("family", ["canyon", "gates"])
+def test_route_is_clear(family):
+    """Route points clear static obstacles by more than a COLUMN's half-width (0) + collision radius + margin."""
+    t = make_terrain(family, range(100000, 100030))
+    xy, cap = t.route[..., :2], t.route[..., 2]
+    z = t.height(xy) + cap.clamp(1.0, 3.0)
+    clear = t.clearance(torch.cat((xy, z[..., None]), -1), ground=False, moving=False)[0]
+    valid = torch.arange(xy.shape[1])[None] < t.route_n[:, None]
+    assert float(clear[valid].min()) > 0.35 + 0.6
+    assert torch.all(t.route_len > 40.0) and torch.all(t.route[torch.arange(30), (t.route_start / 0.5).long(), :2].norm(dim=-1) < 1.0)

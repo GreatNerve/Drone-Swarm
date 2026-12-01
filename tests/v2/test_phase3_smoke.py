@@ -94,3 +94,16 @@ def test_gap_rule_shrinks_then_columns():
     assert fit_formation(20.0, "DIAMOND", 1.6, 8) == ("DIAMOND", 1.6)
     assert fit_formation(6.0, "DIAMOND", 1.6, 8) == ("DIAMOND", 1.2)
     assert fit_formation(4.0, "DIAMOND", 1.6, 8) == ("COLUMN", 1.0)
+
+
+def test_target_ramps_along_route():
+    m = SwarmMission(1, 4, {"family": "canyon", "gusts": False, "episode_s": 10.0})
+    m.reset([100000])
+    m.speed[0] = 5.0
+    hover = torch.tensor([0.9 * 9.81, 0.0, 0.0, 0.0]).expand(1, 4, 4)
+    speeds = []
+    for _ in range(100):
+        m.step(hover)
+        speeds.append(float(m.vel[0]))
+    assert speeds[0] <= 0.03 and max(abs(b - a) for a, b in zip(speeds, speeds[1:])) <= 0.021
+    assert float(m.env.terrain.route_at(m.s)[0, 3]) > 1.0

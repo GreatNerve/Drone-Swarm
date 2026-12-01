@@ -3,6 +3,8 @@
 Per world: a bilinear heightfield heights[w, iy, ix] centred on the origin plus padded, masked analytic
 primitives: upright capped cylinders, yawed boxes (canyon walls, gate posts, bars) and spheres, the latter
 optionally moving on straight or circular-arc paths. Terrain is a pure function of (family, seed).
+Each world also carries a collision-free reference route through the origin: a dense polyline (x, y, AGL ceiling,
+static obstacle clearance) every ROUTE_STEP_M.
 """
 import math
 from functools import reduce
@@ -19,6 +21,8 @@ _BIG = 1e9
 _TINY = 1e-12
 _CLEAR_M = 5.0  # no primitive is generated this close to the origin, where drones spawn
 _FLAT_AMPLITUDE_M = {"canyon": 0.3, "pillars": 1.0, "gates": 0.5, "dynamic": 0.5}
+ROUTE_STEP_M, ROUTE_CAP_M = 0.5, 10.0  # dense route spacing; AGL ceiling where nothing overhangs the route
+_ROUTE_HALF_M, _LANE_NEED_M = 25.0, 1.5  # straight route half-length; pillar lane clearance
 # Row layouts: cylinder (x, y, z0, z1, r); box (cx, cy, cz, hx, hy, hz, yaw); sphere (x, y, z, r, vx, vy, vz, turn rate).
 
 
@@ -81,23 +85,39 @@ def _sdf_spheres(p, s):
 
 
 class Terrain:
-    def __init__(self, heights, size_m, cylinders, boxes, spheres, seeds=None, families=None):
+    def __init__(self, heights, size_m, cylinders, boxes, spheres, seeds=None, families=None, route=None):
+        """route: (points (W,K,3|4), counts (W,)) or None for a straight line along x."""
         self.heights, self.size_m = heights, float(size_m)
         (self.cyl, self.cyl_mask), (self.box, self.box_mask), (self.sph, self.sph_mask) = cylinders, boxes, spheres
         self.half, self.res = self.size_m / 2, self.size_m / (heights.shape[-1] - 1)
         self.seeds, self.families = seeds, families
         self._cache = {}
+        if route is None:
+            line = np.array(((-_ROUTE_HALF_M, 0.0), (_ROUTE_HALF_M, 0.0)))
+            route = _pad_route([_with_cap(_densify(line))] * self.n_worlds, heights.device, heights.dtype)
+        self.route, self.route_n = route
+        if self.route.shape[-1] == 3:
+            xy, cap = self.route[..., :2], self.route[..., 2]
+            z = self.height(xy) + cap.clamp(1.0, 3.0)
+            clear = self.clearance(torch.cat((xy, z[..., None]), -1), ground=False, moving=False)[0]
+            self.route = torch.cat((self.route, clear[..., None]), -1)
+        self.route_len = (self.route_n - 1).to(heights.dtype) * ROUTE_STEP_M
+        far = torch.arange(self.route.shape[1], device=heights.device)[None] >= self.route_n[:, None]
+        self.route_start = self.route[..., :2].norm(dim=-1).masked_fill(far, math.inf).argmin(-1).to(
+            heights.dtype) * ROUTE_STEP_M
 
     @classmethod
     def from_lists(cls, size_m, heights=None, cylinders=None, boxes=None, spheres=None, n_worlds=None,
-                   device="cpu", dtype=torch.float32, seeds=None, families=None):
-        """Per-world lists of primitive rows (see module layouts); heights (W,G,G) or None for flat ground."""
+                   device="cpu", dtype=torch.float32, seeds=None, families=None, route=None):
+        """Per-world lists of primitive rows (see module layouts); heights (W,G,G) or None for flat ground;
+        route: per-world dense (K,3) arrays (x, y, AGL ceiling) or None."""
         n_worlds = n_worlds or len(next(x for x in (heights, cylinders, boxes, spheres) if x is not None))
         empty = [[] for _ in range(n_worlds)]
         h = torch.zeros(n_worlds, 2, 2) if heights is None else torch.as_tensor(np.asarray(heights))
         return cls(h.to(device=device, dtype=dtype), size_m,
                    _pad(cylinders or empty, 5, device, dtype), _pad(boxes or empty, 7, device, dtype),
-                   _pad(spheres or empty, 8, device, dtype), seeds, families)
+                   _pad(spheres or empty, 8, device, dtype), seeds, families,
+                   None if route is None else _pad_route(route, device, dtype))
 
     @property
     def n_worlds(self):
@@ -144,18 +164,34 @@ class Terrain:
             s[..., axis] = torch.where(over, s[..., axis].sign() * 2 * self.half - s[..., axis], s[..., axis])
             s[..., 4 + axis] = torch.where(over, -s[..., 4 + axis], s[..., 4 + axis])
 
-    def clearance(self, points):
+    def route_at(self, s):
+        """Route rows (W,...,4) at arc length s (W,...), clamped to the ends, linearly interpolated."""
+        n = self.route_n.view(-1, *[1] * (s.dim() - 1)).to(s.dtype) - 1
+        u = torch.minimum((s / ROUTE_STEP_M).clamp(min=0), n)
+        i0 = torch.minimum(u.floor(), (n - 1).clamp(min=0))
+        f = (u - i0).unsqueeze(-1)
+        i0 = i0.long().reshape(self.n_worlds, -1)
+        i1 = torch.minimum(i0 + 1, self.route_n[:, None] - 1)
+        pick = lambda i: self.route.gather(1, i[..., None].expand(-1, -1, 4)).reshape(*s.shape, 4)
+        return pick(i0) * (1 - f) + pick(i1) * f
+
+    def route_tangent(self, s, half_m=1.0):
+        """Unit route direction (W,...,2) at arc length s (increasing s)."""
+        return _hat(self.route_at(s + half_m)[..., :2] - self.route_at(s - half_m)[..., :2])
+
+    def clearance(self, points, ground=True, moving=True):
         """Signed distance (W,...) from points (W,...,3) to the nearest surface (negative inside a solid) and
-        the unit direction (W,...,3) from the point toward that surface. Ground uses the local-plane distance."""
+        the unit direction (W,...,3) from the point toward that surface. Ground uses the local-plane distance.
+        ground / moving: include the ground / the moving spheres."""
         shape = points.shape[:-1]
         p = points.reshape(self.n_worlds, -1, 3)
         height, gx, gy = self.height_and_grad(p[..., :2])
         inv = torch.rsqrt(1 + gx * gx + gy * gy)
-        d_ground = (p[..., 2] - height) * inv
+        d_ground = (p[..., 2] - height) * inv if ground else torch.full_like(height, math.inf)
         dir_ground = torch.stack((gx, gy, -torch.ones_like(gx)), -1) * (inv * _sign(d_ground))[..., None]
         dists, dirs = [d_ground[..., None]], [dir_ground[:, :, None]]
         for sdf, prims, mask in ((_sdf_cylinders, self.cyl, self.cyl_mask), (_sdf_boxes, self.box, self.box_mask),
-                                 (_sdf_spheres, self.sph, self.sph_mask)):
+                                 (_sdf_spheres, self.sph, self.sph_mask if moving else self.sph_mask & False)):
             sd, direction = sdf(p[:, :, None, :], prims[:, None])
             dists.append(torch.where(mask[:, None], sd, torch.full_like(sd, math.inf)))
             dirs.append(direction)
@@ -383,11 +419,87 @@ def _ground_at(heights, size, xy):
     return heights[idx[:, 1], idx[:, 0]]
 
 
+def _pad_route(rows, device, dtype):
+    k = max(len(r) for r in rows)
+    data = np.stack([np.concatenate((r, np.repeat(r[-1:], k - len(r), 0))) for r in rows])
+    return (torch.as_tensor(data, dtype=dtype, device=device),
+            torch.as_tensor([len(r) for r in rows], device=device))
+
+
+def _densify(pts):
+    pts = np.asarray(pts, dtype=float)
+    seg = np.linalg.norm(np.diff(pts, axis=0), axis=1)
+    pts = pts[np.concatenate(([True], seg > 1e-6))]
+    cum = np.concatenate(([0.0], np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))))
+    s = np.arange(0.0, cum[-1] + 1e-9, ROUTE_STEP_M)
+    return np.stack([np.interp(s, cum, pts[:, k]) for k in (0, 1)], -1)
+
+
+def _with_cap(xy, cap=ROUTE_CAP_M):
+    return np.concatenate((xy, np.broadcast_to(cap, (len(xy),))[:, None]), 1)
+
+
+def _overhead_cap(xy, boxes, heights, size, corridor=2.5, margin=1.1, slope=0.5):
+    """AGL ceiling along xy (K,2) under boxes that overhang the route, eased in at `slope` m per m of route."""
+    cap = np.full(len(xy), ROUTE_CAP_M)
+    if not boxes:
+        return cap
+    b, ground = np.asarray(boxes, dtype=float), _ground_at(heights, size, xy)[:, None]
+    cs, sn, bottom = np.cos(b[:, 6]), np.sin(b[:, 6]), b[:, 2] - b[:, 5]
+    dx, dy = xy[:, 0, None] - b[:, 0], xy[:, 1, None] - b[:, 1]
+    qx = np.maximum(np.abs(cs * dx + sn * dy) - b[:, 3], 0)
+    qy = np.maximum(np.abs(-sn * dx + cs * dy) - b[:, 4], 0)
+    over = (np.hypot(qx, qy) < corridor) & (bottom > ground + 0.5)
+    hit = np.where(over, bottom - ground - margin, np.inf).min(1)
+    s = np.arange(len(xy)) * ROUTE_STEP_M
+    return np.minimum(cap, (hit[None] + slope * np.abs(s[:, None] - s[None])).min(1))
+
+
+def _pillar_lane(cyl, along, across, half_m=30.0):
+    """Lane both ways from the origin along `along`: a lateral offset per metre chosen by dynamic programming to keep
+    _LANE_NEED_M from every pillar, stay near the axis and shift at most 0.5 m per metre."""
+    c, ys, xs = np.asarray(cyl, dtype=float), np.arange(-8.0, 8.01, 0.5), np.arange(1.0, half_m + 0.01, 1.0)
+
+    def side(sign):
+        pts = sign * xs[:, None, None] * along + ys[None, :, None] * across
+        clear = (np.hypot(pts[..., 0, None] - c[:, 0], pts[..., 1, None] - c[:, 1]) - c[:, 4]).min(-1)
+        node = np.where(clear < _LANE_NEED_M, 1e3, 0.05 * np.abs(ys) + 2.0 / np.maximum(clear, 0.1))
+        total, back = np.where(np.isclose(ys, 0.0), 0.0, np.inf), []
+        for k in range(len(xs)):
+            cand = np.stack((np.r_[np.inf, total[:-1]] + 0.5, total, np.r_[total[1:], np.inf] + 0.5))
+            arg = cand.argmin(0)
+            back.append(arg - 1)
+            total = cand[arg, np.arange(len(ys))] + node[k]
+        j, out = int(total.argmin()), []
+        for k in reversed(range(len(xs))):
+            out.append(pts[k, j])
+            j += back[k][j]
+        return np.array(out[::-1])
+
+    return np.concatenate((side(-1.0)[::-1], np.zeros((1, 2)), side(1.0)))
+
+
+def _relax(xy, heights, cyl, box, size, need=1.6, iters=30):
+    """Push route points away from standing obstacles closer than `need`, smooth, and resample."""
+    floor = [b for b in box if b[2] - b[5] < 0]
+    if not (cyl or floor):
+        return xy
+    t = Terrain.from_lists(size, heights[None], [cyl], [floor], dtype=torch.float64)
+    p = torch.as_tensor(xy)[None]
+    for _ in range(iters):
+        z = t.height(p) + 2.0
+        c, d = t.clearance(torch.cat((p, z[..., None]), -1), ground=False)
+        p = p - d[..., :2] * (need - c).clamp(0, 0.25)[..., None]
+        p[:, 1:-1] = 0.5 * p[:, 1:-1] + 0.25 * (p[:, :-2] + p[:, 2:])
+    return _densify(p[0].numpy())
+
+
 def _build_world(family, rng, cfg):
     half = cfg.size_m / 2
     amp = cfg.max_height_m * rng.uniform(0.4, 1.0) if family == "rolling" else _FLAT_AMPLITUDE_M[family]
     heights = amp * _value_noise(rng, cfg.cells)
     cyl, box, sph = [], [], []
+    waypoints = None
     theta = rng.uniform(0, 2 * math.pi)
     along, across = np.array((math.cos(theta), math.sin(theta))), np.array((-math.sin(theta), math.cos(theta)))
     if family == "pillars":
@@ -396,6 +508,7 @@ def _build_world(family, rng, cfg):
         top = _ground_at(heights, cfg.size_m, xy) + rng.uniform(3.0, 8.0, count)
         radius = rng.uniform(*cfg.pillar_radius_m, count)
         cyl = [(x, y, -1.0, z, r) for (x, y), z, r in zip(xy, top, radius)]
+        waypoints = _pillar_lane(cyl, along, across)
     elif family == "canyon":
         width, wall = cfg.canyon_width_m * rng.uniform(0.8, 1.25), 1.5
         swing, wavelength, phase = rng.uniform(2.0, 6.0), rng.uniform(30.0, 60.0), rng.uniform(0, 2 * math.pi)
@@ -410,9 +523,11 @@ def _build_world(family, rng, cfg):
             for side in (-1, 1):
                 c = mid + side * normal * (width / 2 + wall / 2)
                 box.append((c[0], c[1], (depth - 1) / 2, np.linalg.norm(seg) * 0.6, wall / 2, (depth + 1) / 2, yaw))
+        waypoints = path[np.abs(s) <= half - 4.0]
     elif family == "gates":
         count = int(rng.integers(2, 5))
         spacing = (half - 10.0) / count
+        waypoints = [-(half - 4.0) * along, np.zeros(2)]
         for k in range(count):
             s, lat = 8.0 + spacing * k + rng.uniform(-2, 2), rng.uniform(-3, 3)
             gap, z_gap = rng.uniform(3.0, 6.0), rng.uniform(2.5, 5.0)
@@ -421,6 +536,8 @@ def _build_world(family, rng, cfg):
                 box.append((c[0], c[1], (z_gap + 0.5 - 1) / 2, 0.3, 0.3, (z_gap + 0.5 + 1) / 2, theta))
             c = s * along + lat * across
             box.append((c[0], c[1], z_gap + 0.25, 0.3, gap / 2 + 0.6, 0.25, theta))
+            waypoints += [(s - 1.0) * along + lat * across, (s + 1.0) * along + lat * across]
+        waypoints.append((half - 4.0) * along + lat * across)
         for c in _scatter(rng, int(rng.integers(1, 4)), half - 4):
             box.append((c[0], c[1], rng.uniform(2.5, 5.0), 3.0, 0.3, 0.25, rng.uniform(0, math.pi)))
     elif family == "dynamic":
@@ -430,7 +547,10 @@ def _build_world(family, rng, cfg):
             speed, heading = rng.uniform(1.0, 4.0), rng.uniform(0, 2 * math.pi)
             turn = 0.0 if rng.random() < 0.5 else rng.choice((-1, 1)) * rng.uniform(0.1, 0.5)
             sph.append((x, y, z, rng.uniform(0.3, 0.8), speed * math.cos(heading), speed * math.sin(heading), 0.0, turn))
-    return heights, cyl, box, sph
+    if waypoints is None:
+        waypoints = np.stack((-_ROUTE_HALF_M * along, _ROUTE_HALF_M * along))
+    xy = _relax(_densify(waypoints), heights, cyl, box, cfg.size_m)
+    return heights, cyl, box, sph, _with_cap(xy, _overhead_cap(xy, box, heights, cfg.size_m))
 
 
 def mixed_family(seed):
@@ -451,6 +571,6 @@ def make_terrain(family, seeds, device="cpu", cfg=None, dtype=torch.float32, spl
     names = [family if family != "mixed" else mixed_family(s) for s in seeds]
     worlds = [_build_world(name, np.random.default_rng([int(s), _SALT, FAMILIES.index(name)]), cfg)
               for s, name in zip(seeds, names)]
-    heights, cyl, box, sph = (list(x) for x in zip(*worlds))
+    heights, cyl, box, sph, route = (list(x) for x in zip(*worlds))
     return Terrain.from_lists(cfg.size_m, np.stack(heights), cyl, box, sph, device=device, dtype=dtype,
-                              seeds=torch.as_tensor(seeds), families=names)
+                              seeds=torch.as_tensor(seeds), families=names, route=route)

@@ -1,7 +1,8 @@
 """Formation slot-tracking mission on SwarmEnv (Stage B training, Phase 3 gate, Phase 5 runners).
 
-Every world gets a formation target moving back and forth along a heading (canyon / gate axis where there is one),
-slots at target AGL above the ground under them, a mean wind, an agility alpha and a formation, all drawn from the
+Every world gets a formation target moving back and forth along the terrain's reference route (arc-length
+parameterised, speed ramped at ACCEL_MPS2 and slowed for turns, narrow sections and the route ends), slots at target
+AGL (capped under overhangs) above the ground under them, a mean wind, an agility alpha and a formation, all drawn from the
 world seed. SwarmEnv only resets all worlds at once, so finished worlds are reset here, in place, with new seeds;
 time limits are per world.
 """
@@ -16,14 +17,15 @@ from swarmv2.policy.wind_estimator import WindEstimatorConfig, WindHistory, step
 from swarmv2.seeds import training_seeds
 from swarmv2.sim import physics
 from swarmv2.sim.env import SwarmEnv
-from swarmv2.sim.terrain import FAMILIES, Terrain, make_terrain, mixed_family
+from swarmv2.sim.terrain import FAMILIES, ROUTE_STEP_M, Terrain, make_terrain, mixed_family
 from swarmv2.viewer.demo import formation_offsets
 
 # family: one of FAMILIES, "mixed", or a tuple of families (seeds are filtered to those families).
 DEFAULTS = {"family": "rolling", "flat": False, "wind_mps": (0.0, 0.0), "gusts": True, "crosswind": False,
             "moving_target": True, "formations": ("DIAMOND",), "formation_switch": False, "mode_switch": False,
             "formation_scale_m": 1.6, "target_agl_m": 3.0, "episode_s": 20.0}
-PATH_HALF_M = 25.0
+ACCEL_MPS2, LAT_ACCEL_MPS2, NARROW_GAIN, MIN_SPEED_MPS = 1.0, 1.0, 0.8, 0.5
+_BRAKE_LOOK = torch.arange(0, 41) * ROUTE_STEP_M  # look-ahead for braking (covers 6 m/s at ACCEL_MPS2)
 HOVER_U = (1 / 3, 0.5, 0.5, 0.5)
 SLOT_RATE_MPS, SHIFT_RATE_MPS, AGL_RATE_MPS = 2.0, 1.0, 0.5  # directive changes move slots, never teleport them
 _SALT = 0x5107
@@ -67,14 +69,24 @@ def splice_terrain(old, new, idx):
         out[idx] = grow(b)
         return out
 
+    def route(a, b):
+        out = a.new_empty(a.shape[0], max(a.shape[1], b.shape[1]), a.shape[2])
+        out[:, :a.shape[1]], out[:, a.shape[1]:] = a, a[:, -1:]
+        b = torch.cat((b, b[:, -1:].expand(-1, out.shape[1] - b.shape[1], -1)), 1)
+        out[idx] = b
+        return out
+
     heights = old.heights.clone()
     heights[idx] = new.heights
+    n = old.route_n.clone()
+    n[idx] = new.route_n
     seeds, families = old.seeds.clone(), list(old.families)
     for k, w in enumerate(idx.tolist()):
         seeds[w], families[w] = new.seeds[k], new.families[k]
     return Terrain(heights, old.size_m, (rows(old.cyl, new.cyl), rows(old.cyl_mask, new.cyl_mask)),
                    (rows(old.box, new.box), rows(old.box_mask, new.box_mask)),
-                   (rows(old.sph, new.sph), rows(old.sph_mask, new.sph_mask)), seeds, families)
+                   (rows(old.sph, new.sph), rows(old.sph_mask, new.sph_mask)), seeds, families,
+                   (route(old.route, new.route), n))
 
 
 def _approach(x, goal, max_step):
@@ -109,7 +121,8 @@ class SwarmMission:
         w, d, dev = self.n_worlds, self.n_drones, self.device
         z = lambda *shape: torch.zeros(*shape, device=dev, dtype=self.env.dtype)
         self.env.wind.mean = z(w, 3)
-        self.t, self.travel, self.speed, self.alpha, self.agl, self.fw = (z(w) for _ in range(6))
+        self.t, self.s, self.vel, self.speed, self.alpha, self.agl, self.fw = (z(w) for _ in range(7))
+        self.dir = torch.ones(w, device=dev, dtype=self.env.dtype)
         self.heading, self.center, self.offsets, self.integral = z(w, 2), z(w, 2), z(w, d, 3), z(w, d, 3)
         self.goal_offsets, self.shift, self.goal_shift, self.goal_agl = z(w, d, 3), z(w, 3), z(w, 3), z(w)
         self.speed_cap = torch.full((w,), math.inf, device=dev, dtype=self.env.dtype)
@@ -156,29 +169,53 @@ class SwarmMission:
             dist[i, :], dist[:, j] = math.inf, math.inf
         return offsets[order]
 
-    def _heading(self, w, rng):
+    def _speed_limits(self):
+        """Per route point speed limit (W, K): lateral acceleration in turns and free width in narrow sections."""
         t = self.env.terrain
-        boxes = t.box[w][t.box_mask[w]]
-        if t.families[w] == "gates" and len(boxes):
-            return float(boxes[0, 6])
-        if t.families[w] == "canyon" and len(boxes):
-            return float(boxes[boxes[:, :2].norm(dim=-1).argmin(), 6]) + rng.choice((0.0, math.pi))
-        return rng.uniform(-math.pi, math.pi)
+        s = torch.arange(t.route.shape[1], device=self.device, dtype=self.env.dtype).expand(self.n_worlds, -1) * ROUTE_STEP_M
+        a, b, c = (t.route_at(s + ds)[..., :2] for ds in (-2.0, 0.0, 2.0))
+        u, v = b - a, c - b
+        turn = torch.atan2(u[..., 0] * v[..., 1] - u[..., 1] * v[..., 0], (u * v).sum(-1)).abs()
+        v_turn = (LAT_ACCEL_MPS2 * 2.0 / turn.clamp_min(1e-6)).sqrt()
+        self.v_limit = torch.minimum(v_turn, NARROW_GAIN * t.route[..., 3]).clamp_min(MIN_SPEED_MPS)
+
+    def _advance(self, dt):
+        """Move the target along the route: ramp toward the cruise speed, brake ahead of slow sections and the route
+        end; at an end, turn round (slot offsets mirrored so slots do not jump)."""
+        t = self.env.terrain
+        ahead = _BRAKE_LOOK.to(self.s)
+        to_end = torch.where(self.dir > 0, t.route_len - self.s, self.s)
+        idx = ((self.s[:, None] + self.dir[:, None] * ahead) / ROUTE_STEP_M).round().long()
+        idx = torch.minimum(idx.clamp_min(0), t.route_n[:, None] - 1)
+        lim = self.v_limit.gather(1, idx).masked_fill(ahead > to_end[:, None], 0.0)
+        allow = (lim.square() + 2 * ACCEL_MPS2 * ahead).sqrt().amin(1)
+        allow = torch.minimum(allow, (2 * ACCEL_MPS2 * to_end.clamp_min(0)).sqrt() + 0.05)
+        goal = torch.minimum(self.cruise, allow)
+        self.vel = torch.minimum(goal.clamp(self.vel - 2 * ACCEL_MPS2 * dt), self.vel + ACCEL_MPS2 * dt)
+        self.s = (self.s + self.dir * self.vel * dt).clamp(torch.zeros_like(t.route_len), t.route_len)
+        turn = (torch.where(self.dir > 0, t.route_len - self.s, self.s) < 0.05) & (self.vel < 0.3)
+        if bool(turn.any()):
+            self.dir[turn] = -self.dir[turn]
+            self.vel[turn] = 0.0
+            for x in (self.offsets, self.goal_offsets, self.switch_offsets):
+                x[turn, :, :2] *= -1
 
     def _init_rows(self, idx):
         o, env = self.opts, self.env
+        self._speed_limits()
         for w in idx.tolist():
             r = np.random.default_rng([env.seeds[w], _SALT])
             u = r.random()
             alpha = 0.0 if u < 0.3 else 1.0 if u < 0.6 else r.random()
-            heading = self._heading(w, r)
+            self.s[w], self.dir[w] = env.terrain.route_start[w], 1.0 if env.terrain.families[w] == "gates" else r.choice((-1.0, 1.0))
+            tan = env.terrain.route_tangent(env.terrain.route_start)[w] * self.dir[w]
+            heading = math.atan2(float(tan[1]), float(tan[0]))
             wind_dir = heading + r.choice((-0.5, 0.5)) * math.pi if o["crosswind"] else r.uniform(-math.pi, math.pi)
             wind = r.uniform(*o["wind_mps"])
             presets = o["formations"]
             k = int(r.integers(len(presets)))
             self.alpha[w] = alpha
             self.speed[w] = r.uniform(0.3, 1.0) * ob.cruise_speed_cap(alpha) if o["moving_target"] else 0.0
-            self.heading[w] = torch.tensor((math.cos(heading), math.sin(heading)))
             env.wind.mean[w] = torch.tensor((wind * math.cos(wind_dir), wind * math.sin(wind_dir), 0.0))
             self.offsets[w] = self.formation(presets[k])
             self.home[w] = (presets[k], o["formation_scale_m"])
@@ -191,7 +228,7 @@ class SwarmMission:
                 self.switch_alpha[w] = 1.0 - alpha if o["mode_switch"] else alpha
         mask = torch.zeros(self.n_worlds, dtype=torch.bool, device=self.device)
         mask[idx] = True
-        for name in ("t", "travel"):
+        for name in ("t", "vel"):
             getattr(self, name)[idx] = 0.0
         self.agl[idx], self.fw[idx] = o["target_agl_m"], 1.0
         self.goal_agl[idx], self.speed_cap[idx] = self.agl[idx], math.inf
@@ -223,23 +260,31 @@ class SwarmMission:
         env._update_clearance()
         self._update_targets()
 
+    def route_ahead(self, w, ahead_m):
+        """Route xy (L, 2) of world w at distances ahead_m (L,) of the target along its direction of travel."""
+        s = torch.zeros(self.n_worlds, len(ahead_m), device=self.device, dtype=self.env.dtype)
+        s[w] = self.s[w] + self.dir[w] * torch.as_tensor(ahead_m).to(s)
+        return self.env.terrain.route_at(s)[w, :, :2] + self.shift[w, :2]
+
     def _update_targets(self):
-        a = PATH_HALF_M
-        phase = torch.remainder(self.travel, 4 * a)
-        s = torch.where(phase < a, phase, torch.where(phase < 3 * a, 2 * a - phase, phase - 4 * a))
-        sign = torch.where((phase >= a) & (phase < 3 * a), -1.0, 1.0)
-        h = self.heading
-        self.center = s[:, None] * h + self.shift[:, :2]
-        c, sn = h[:, :1], h[:, 1:]
-        off = self.offsets
-        xy = self.center[:, None] + torch.stack((c * off[..., 0] - sn * off[..., 1], sn * off[..., 0] + c * off[..., 1]), -1)
+        """Slots ride the route: a slot's forward offset is arc length along it (straight past the ends), its lateral
+        offset is along the local normal."""
+        t = self.env.terrain
+        here = t.route_at(self.s)
+        h = self.heading = t.route_tangent(self.s) * self.dir[:, None]
+        self.center = here[:, :2] + self.shift[:, :2]
+        s_d = self.s[:, None] + self.dir[:, None] * self.offsets[..., 0]
+        inside = torch.minimum(s_d.clamp_min(0), t.route_len[:, None])
+        row, hd = t.route_at(inside), t.route_tangent(inside) * self.dir[:, None, None]
+        normal = torch.stack((-hd[..., 1], hd[..., 0]), -1)
+        xy = (row[..., :2] + self.shift[:, None, :2] + (s_d - inside)[..., None] * self.dir[:, None, None] * hd
+              + self.offsets[..., 1:2] * normal)
         ground, gx, gy = self.env.terrain.height_and_grad(xy)
-        agl = (self.agl + self.shift[:, 2]).clamp_min(1.0)
-        self.slot = torch.cat((xy, (ground + agl[:, None]).unsqueeze(-1)), -1)
-        v = ((sign * self.cruise)[:, None] * h)[:, None].expand(-1, self.n_drones, -1)
+        agl = torch.minimum((self.agl + self.shift[:, 2])[:, None], row[..., 2]).clamp_min(1.0)
+        self.slot = torch.cat((xy, (ground + agl).unsqueeze(-1)), -1)
+        v = self.vel[:, None, None] * hd
         self.target_v = torch.cat((v, (gx * v[..., 0] + gy * v[..., 1]).unsqueeze(-1)), -1)
-        yaw = torch.atan2(h[:, 1], h[:, 0])[:, None].expand(-1, self.n_drones)
-        self.env.set_target(self.slot, self.target_v, yaw)
+        self.env.set_target(self.slot, self.target_v, torch.atan2(hd[..., 1], hd[..., 0]))
 
     cruise = property(lambda self: torch.minimum(self.speed, self.speed_cap))
 
@@ -268,7 +313,7 @@ class SwarmMission:
         self.history.push(step_features(s.q, s.v, prev_v, ctbr[..., 0], env.vehicle, env.sim))
         self.prev_v = prev_v
         self.t = self.t + env.dt
-        self.travel = self.travel + self.cruise * env.dt
+        self._advance(env.dt)
         switch = self.t >= self.switch_t
         if bool(switch.any()):
             new_alpha = self.switch_alpha[switch]

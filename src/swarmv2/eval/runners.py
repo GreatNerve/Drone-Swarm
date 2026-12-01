@@ -15,7 +15,7 @@ import torch
 from ..controllers.geometric_baseline import GeometricController, shield_backup
 from ..policy.observations import conditioning, update_integral
 from ..policy.wind_estimator import WindHistory, step_features, true_body_wind
-from ..reasoning.digest import build_digest
+from ..reasoning.digest import PROBE_AHEAD_M, build_digest
 from ..reasoning.heuristic_fallback import fit_formation
 from ..reasoning.planner import AsyncPlanner
 from ..safety.vo_shield import VOShield
@@ -53,13 +53,18 @@ def _episode(seed, pilot, drones, episode_s, planner=None, shield=None, estimato
         t = k * m.env.dt
         if (planner is not None or gap_fit) and k % DIGEST_EVERY == 0:
             rmse = float((m.slot - m.env.state.p).norm(dim=-1).pow(2).mean().sqrt())
-            ahead = m.heading[0] if float(m.target_v[0, 0, :2] @ m.heading[0]) >= 0 else -m.heading[0]
-            lead = torch.cat((m.center[0] + 6.0 * ahead, m.slot[0, :, 2].mean().view(1)))
+            lead = torch.cat((m.route_ahead(0, [6.0])[0], m.slot[0, :, 2].mean().view(1)))
             digest = build_digest(m.env.state, m.env.terrain, 0, lead, m.target_v[0, 0],
-                                  m.env.wind.mean[0] + m.env.wind.gust[0, 0], rmse, t, heading)
+                                  m.env.wind.mean[0] + m.env.wind.gust[0, 0], rmse, t, heading,
+                                  path=m.route_ahead(0, PROBE_AHEAD_M))
             if gap_fit:
-                widths.append(min(digest["terrain"]["width_ahead_m"][:2]))
+                widths.append(min(digest["terrain"]["width_ahead_m"]))
                 m.set_formation(0, *fit_formation(min(widths), *m.home[0], drones))
+                if k == 0:  # launch already in the fitted formation
+                    m.offsets[0] = m.goal_offsets[0]
+                    m._update_targets()
+                    m._spawn(torch.ones(1, dtype=torch.bool))
+                    obs = m.env.observe()
         if planner is not None:
             signals = {"width_ahead_m": min(digest["terrain"]["width_ahead_m"][:2]),
                        "wind_speed_mps": digest["wind"]["speed_mps"],
