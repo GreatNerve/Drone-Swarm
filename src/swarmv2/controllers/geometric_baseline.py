@@ -21,6 +21,7 @@ class BaselineGains:
     k_att: tuple = (7.0, 7.0, 3.0)     # attitude error to body-rate command, 1/s
     max_rate: tuple = (6.0, 6.0, 3.0)  # rad/s
     max_tilt_deg: float = 45.0
+    max_yaw_step: float = 1.0          # rad, largest yaw error fed to the attitude loop
 
 
 class GeometricController:
@@ -73,6 +74,10 @@ class GeometricController:
         rotation = quat_to_matrix(state.q)
         collective = (force * rotation[..., :, 2]).sum(-1).clamp(0.0, 4 * self.vehicle.max_motor_thrust_n)
         yaw_d = torch.zeros_like(p_d[..., 0]) if yaw_d is None else yaw_d
+        # the vee-map attitude error vanishes near a 180 deg yaw error (tilt is then ignored): cap the yaw step
+        w, x, y, z = state.q.unbind(-1)
+        yaw = torch.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+        yaw_d = yaw + torch.remainder(yaw_d - yaw + math.pi, 2 * math.pi).sub(math.pi).clamp(-g.max_yaw_step, g.max_yaw_step)
         b3 = force / force.norm(dim=-1, keepdim=True)
         b1c = torch.stack((torch.cos(yaw_d), torch.sin(yaw_d), torch.zeros_like(yaw_d)), -1)
         b2 = torch.cross(b3, b1c, dim=-1)

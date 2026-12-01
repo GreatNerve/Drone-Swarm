@@ -157,16 +157,19 @@ class SwarmMission:
         return env.observe()
 
     def _assign(self, w, offsets):
-        """offsets reordered so each drone takes a near slot (greedy closest pairs), which avoids crossing paths."""
-        c, sn = self.heading[w]
-        xy = self.center[w] + torch.stack((c * offsets[:, 0] - sn * offsets[:, 1], sn * offsets[:, 0] + c * offsets[:, 1]), -1)
-        dist = torch.cdist(self.env.state.p[w, :, :2], xy)
-        order = torch.empty(self.n_drones, dtype=torch.long)
-        for _ in range(self.n_drones):
-            k = int(dist.argmin())
-            i, j = divmod(k, self.n_drones)
-            order[i] = j
-            dist[i, :], dist[:, j] = math.inf, math.inf
+        """offsets reordered so no swap of two drones' new slots lowers the summed squared slot moves; with the
+        synchronised straight-line moves of step() this keeps slot paths from crossing (CAPT, Turpin et al. 2014)."""
+        cur = self.offsets[w, :, :2]
+        order = list(range(self.n_drones))
+        cost = lambda i, j: float((cur[i] - offsets[j, :2]).square().sum())
+        improved = True
+        while improved:
+            improved = False
+            for i in range(self.n_drones):
+                for k in range(i + 1, self.n_drones):
+                    a, b = order[i], order[k]
+                    if cost(i, b) + cost(k, a) < cost(i, a) + cost(k, b) - 1e-9:
+                        order[i], order[k], improved = b, a, True
         return offsets[order]
 
     def _speed_limits(self):
@@ -252,7 +255,8 @@ class SwarmMission:
         p, todo = env.state.p.clone(), mask.clone()
         for f in (1.0, 0.75, 0.5):
             xy = self.center[:, None] + f * (self.slot[..., :2] - self.center[:, None])
-            cand = torch.cat((xy, (env.terrain.height(xy) + self.agl[:, None]).unsqueeze(-1)), -1)
+            agl = self.slot[..., 2] - env.terrain.height(self.slot[..., :2])  # slot AGL, capped under overhangs
+            cand = torch.cat((xy, (env.terrain.height(xy) + agl).unsqueeze(-1)), -1)
             ok = todo & (env.terrain.clearance(cand)[0].amin(-1) > env.radius + 0.5)
             p[ok], todo = cand[ok], todo & ~ok
             self.offsets[ok] *= f
@@ -322,7 +326,9 @@ class SwarmMission:
             for w in switch.nonzero().flatten().tolist():
                 self.goal_offsets[w] = self._assign(w, self.switch_offsets[w])
             self.switch_t[switch] = math.inf
-        self.offsets = _approach(self.offsets, self.goal_offsets, SLOT_RATE_MPS * env.dt)
+        d = self.goal_offsets - self.offsets  # every slot of a world arrives together (the farthest at SLOT_RATE_MPS)
+        far = d.norm(dim=-1).amax(-1, keepdim=True).unsqueeze(-1)
+        self.offsets = self.offsets + d * (SLOT_RATE_MPS * env.dt / far.clamp_min(1e-9)).clamp(max=1.0)
         self.shift = _approach(self.shift, self.goal_shift, SHIFT_RATE_MPS * env.dt)
         self.agl = self.agl + (self.goal_agl - self.agl).clamp(-AGL_RATE_MPS * env.dt, AGL_RATE_MPS * env.dt)
         self._update_targets()

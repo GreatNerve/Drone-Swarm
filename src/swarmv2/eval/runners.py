@@ -1,11 +1,10 @@
 """Phase 5 episode runners (seed -> eval.metrics episode dict) on SwarmEnv + the slot mission: the classical geometric
-baseline (with Layer 3's gap rule: shrink its formation, or fly a column, where the free width ahead is short), and the
+baseline (with Layer 3's gap rule: shrink its formation, or fly a column, where the route's clearance is short), and the
 swarm policy with wind estimator, shield (geometric backup) and Layer 3 planner (heuristic backend, sync mode) toggled
 per ablation; without the planner the swarm policy keeps a fixed formation. PolicyPilot flies a checkpoint outside
 SwarmEnv (the Phase 4 gate loop).
 """
 import math
-from collections import deque
 from functools import lru_cache
 from pathlib import Path
 
@@ -28,7 +27,7 @@ DEFAULT_CHECKPOINT = Path("models/v2/curriculum/stage4/best.pt")
 EPISODE = {"family": "mixed", "wind_mps": (0.0, 8.0), "formations": ("DIAMOND", "COLUMN", "LINE")}
 DRONES = 8
 DIGEST_EVERY = 25  # control steps between Layer 3 digests (0.5 s)
-GAP_HOLD = 4  # the baseline's gap rule uses the narrowest width of the last 4 digests (2 s), so it holds past gates
+GAP_AHEAD_M = 12.0  # the baseline's gap rule checks the route from its rear slot to this far ahead of the target
 
 
 @lru_cache(maxsize=4)
@@ -40,6 +39,15 @@ def _policy(checkpoint):
     return model, estimator
 
 
+def _route_width(m, radius):
+    """Free width for a formation centred on world 0's route: twice the smallest route clearance (minus the collision
+    radius) between the rearmost slot and GAP_AHEAD_M ahead of the target."""
+    rear = float(torch.cat((m.offsets[0, :, 0], m.goal_offsets[0, :, 0])).min().clamp(max=0.0)) - 1.0
+    ahead = torch.arange(rear, GAP_AHEAD_M + 0.01, 0.5)
+    s = (m.s[0] + m.dir[0] * ahead).view(1, -1).expand(m.n_worlds, -1)
+    return 2.0 * (float(m.env.terrain.route_at(s)[0, :, 3].min()) - radius)
+
+
 def _episode(seed, pilot, drones, episode_s, planner=None, shield=None, estimator=None, gap_fit=False):
     m = SwarmMission(1, drones, {**EPISODE, "episode_s": episode_s})
     obs = m.reset([seed])
@@ -47,24 +55,22 @@ def _episode(seed, pilot, drones, episode_s, planner=None, shield=None, estimato
     tracker = RecoveryTracker(1)
     quats, steady, rmse_sq, wind_est, wind_true = [], [], [], [], []
     min_clear, collided, crashed, digest, heading = math.inf, False, False, None, None
-    widths = deque(maxlen=GAP_HOLD)
     steps = int(round(episode_s / m.env.dt))
     for k in range(steps):
         t = k * m.env.dt
-        if (planner is not None or gap_fit) and k % DIGEST_EVERY == 0:
+        if gap_fit and k % DIGEST_EVERY == 0:
+            m.set_formation(0, *fit_formation(_route_width(m, radius), *m.home[0], drones))
+            if k == 0:  # launch already in the fitted formation
+                m.offsets[0] = m.goal_offsets[0]
+                m._update_targets()
+                m._spawn(torch.ones(1, dtype=torch.bool))
+                obs = m.env.observe()
+        if planner is not None and k % DIGEST_EVERY == 0:
             rmse = float((m.slot - m.env.state.p).norm(dim=-1).pow(2).mean().sqrt())
             lead = torch.cat((m.route_ahead(0, [6.0])[0], m.slot[0, :, 2].mean().view(1)))
             digest = build_digest(m.env.state, m.env.terrain, 0, lead, m.target_v[0, 0],
                                   m.env.wind.mean[0] + m.env.wind.gust[0, 0], rmse, t, heading,
                                   path=m.route_ahead(0, PROBE_AHEAD_M))
-            if gap_fit:
-                widths.append(min(digest["terrain"]["width_ahead_m"]))
-                m.set_formation(0, *fit_formation(min(widths), *m.home[0], drones))
-                if k == 0:  # launch already in the fitted formation
-                    m.offsets[0] = m.goal_offsets[0]
-                    m._update_targets()
-                    m._spawn(torch.ones(1, dtype=torch.bool))
-                    obs = m.env.observe()
         if planner is not None:
             signals = {"width_ahead_m": min(digest["terrain"]["width_ahead_m"][:2]),
                        "wind_speed_mps": digest["wind"]["speed_mps"],
@@ -108,9 +114,13 @@ def _episode(seed, pilot, drones, episode_s, planner=None, shield=None, estimato
 def classical_episode(seed, drones=DRONES, episode_s=20.0):
     ctrl = GeometricController(1, drones)
 
-    def pilot(m, obs):
+    prev = {}
+
+    def pilot(m, obs):  # feed-forward is the slots' own velocity (route motion plus formation changes)
         yaw = torch.atan2(m.heading[:, 1], m.heading[:, 0])[:, None].expand(1, drones)
-        return ctrl(m.env.state, m.slot, m.target_v, yaw)
+        v_d = m.target_v if "slot" not in prev else (m.slot - prev["slot"]) / m.env.dt
+        prev["slot"] = m.slot.clone()
+        return ctrl(m.env.state, m.slot, v_d, yaw)
 
     return _episode(seed, pilot, drones, episode_s, gap_fit=True)
 

@@ -12,14 +12,14 @@ GAP_MARGIN_M, MIN_SCALE_M = 1.0, 1.0
 
 def fit_formation(width_m, preset, scale, n):
     """Gap rule: keep (preset, scale) while its lateral span plus margin fits the free width ahead, else shrink the
-    scale (0.1 m steps, down to MIN_SCALE_M), else fly a COLUMN."""
+    scale (0.1 m steps, down to MIN_SCALE_M), else fly a COLUMN (zero width, so it keeps the spacing)."""
     span = float(np.ptp(formation_offsets(preset, n, 1.0)[:, 1]))
     room = width_m - GAP_MARGIN_M
     if span * scale <= room:
         return preset, scale
     if span * MIN_SCALE_M <= room:
         return preset, math.floor(room / span * 10) / 10
-    return "COLUMN", min(scale, MIN_SCALE_M)
+    return "COLUMN", scale
 
 
 def plan(digest):

@@ -93,7 +93,7 @@ def test_directive_moves_target_and_slots_without_teleport():
 def test_gap_rule_shrinks_then_columns():
     assert fit_formation(20.0, "DIAMOND", 1.6, 8) == ("DIAMOND", 1.6)
     assert fit_formation(6.0, "DIAMOND", 1.6, 8) == ("DIAMOND", 1.2)
-    assert fit_formation(4.0, "DIAMOND", 1.6, 8) == ("COLUMN", 1.0)
+    assert fit_formation(4.0, "DIAMOND", 1.6, 8) == ("COLUMN", 1.6)
 
 
 def test_target_ramps_along_route():
