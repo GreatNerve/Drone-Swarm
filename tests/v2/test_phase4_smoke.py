@@ -72,3 +72,17 @@ def test_shield_hands_over_before_wall_and_toggles():
 
 def test_gate_smoke():
     assert main(["--smoke", "--only", "stalls"]) == 0
+
+
+def test_shield_uses_radio_view_of_neighbours():
+    terrain = Terrain.from_lists(40.0, n_worlds=1)
+    state = hover_state(1, 2, p=torch.tensor([[[0.0, 0.0, 3.0], [1.6, 0.0, 3.0]]]))
+    state.v[0, 0, 0], state.v[0, 1, 0] = 2.0, -2.0
+    hover = torch.tensor([0.9 * 9.81, 0.0, 0.0, 0.0]).expand(1, 2, 4)
+    truth = (state.p[:, None].expand(1, 2, 2, 3), state.v[:, None].expand(1, 2, 2, 3))
+    for mode in ("backup", "hocbf"):
+        shield = VOShield(cfg=ShieldConfig(mode=mode, horizon_s=0.4))
+        assert not torch.equal(shield(state, hover, terrain, others=truth), hover)
+    stale = (truth[0] + torch.tensor([0.0, 20.0, 0.0]) * (1 - torch.eye(2))[None, :, :, None], torch.zeros_like(truth[1]))
+    shield = VOShield(cfg=ShieldConfig(horizon_s=0.4))
+    assert torch.equal(shield(state, hover, terrain, others=stale), hover)

@@ -72,13 +72,23 @@ class VOShield:
                 "interventions": self.interventions, "triggers": self.triggers,
                 "intervention_rate": self.interventions / max(1, self.decisions)}
 
-    def __call__(self, state, action, terrain, wind=None):
+    def __call__(self, state, action, terrain, wind=None, others=None):
+        """others: optional receiver-side (p, v) of every drone, each (W, D, D, 3) (sim.comms); neighbours are
+        then predicted at constant velocity from them (decentralised). None uses the true states and actions."""
         if not self.enabled:
             return action
+        self.others = others
         with torch.no_grad():
             if self.cfg.mode == "hocbf":
                 return self._hocbf(state, action, terrain)
             return self._backup(state, action, terrain, wind)
+
+    def _neighbours(self, state):
+        """Positions and velocities of drone j as seen by drone i (W, D, D, 3)."""
+        if getattr(self, "others", None) is not None:
+            return self.others
+        n = state.p.shape[1]
+        return state.p.unsqueeze(1).expand(-1, n, -1, -1), state.v.unsqueeze(1).expand(-1, n, -1, -1)
 
     # ---------- predictive backup switch ----------
 
@@ -107,7 +117,7 @@ class VOShield:
 
     def _context(self, state, terrain):
         clear, direction = terrain.clearance(state.p)
-        delta = state.p.unsqueeze(2) - state.p.unsqueeze(1)  # i minus j
+        delta = state.p.unsqueeze(2) - self._neighbours(state)[0]  # i minus j
         return {"clear": clear, "direction": direction, "delta": delta,
                 "dist": self._self_masked(delta.norm(dim=-1))}
 
@@ -115,7 +125,13 @@ class VOShield:
         c, r = self.cfg, self.vehicle.collision_radius_m
         pts = self._rollout(state, action, wind)
         pred_t = terrain.clearance(pts)[0].min(-1).values - r
-        pair = (pts.unsqueeze(2) - pts.unsqueeze(1)).norm(dim=-1)  # (W, D, D, T)
+        if getattr(self, "others", None) is None:
+            pair = (pts.unsqueeze(2) - pts.unsqueeze(1)).norm(dim=-1)  # (W, D, D, T)
+        else:
+            op, ov = self.others
+            t = c.rollout_dt * torch.arange(1, pts.shape[2] + 1, device=pts.device, dtype=pts.dtype)
+            nb = op.unsqueeze(3) + ov.unsqueeze(3) * t.view(1, 1, 1, -1, 1)
+            pair = (pts.unsqueeze(2) - nb).norm(dim=-1)
         pred_n = self._self_masked(pair, 1).amin(dim=(2, 3)) - 2 * r
         ctx = self._context(state, terrain)
         cur_t, cur_n = ctx["clear"] - r, ctx["dist"].amin(-1) - 2 * r
@@ -159,10 +175,11 @@ class VOShield:
         k = min(c.neighbours, state.p.shape[1] - 1)
         if k > 0:
             dist, idx = ctx["dist"].topk(k, dim=-1, largest=False)
+            op, ov = self._neighbours(state)
             for j in range(k):
-                other = idx[..., j].unsqueeze(-1).expand(-1, -1, 3)
-                n = (state.p.gather(1, other) - state.p) / dist[..., j].clamp_min(1e-6).unsqueeze(-1)
-                rel_v = state.v - state.v.gather(1, other)
+                other = idx[..., j, None, None].expand(-1, -1, 1, 3)
+                n = (op.gather(2, other)[:, :, 0] - state.p) / dist[..., j].clamp_min(1e-6).unsqueeze(-1)
+                rel_v = state.v - ov.gather(2, other)[:, :, 0]
                 normals.append(n)
                 bounds.append(-gain_sum * (n * rel_v).sum(-1) + gain * (dist[..., j] - 2 * r - c.nb_margin_m))
         x, duals = a_nom.clone(), [torch.zeros_like(a_nom) for _ in normals]

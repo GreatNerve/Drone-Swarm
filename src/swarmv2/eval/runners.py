@@ -92,7 +92,7 @@ def _episode(seed, pilot, drones, episode_s, planner=None, shield=None, estimato
                 heading = digest["target"]["heading_deg"]
         ctbr = pilot(m, obs)
         if shield is not None:
-            ctbr = shield(m.env.state, ctbr, m.env.terrain, obs["wind"])
+            ctbr = shield(m.env.state, ctbr, m.env.terrain, obs["wind"], others=m.link.view())
         if estimator is not None:
             wind_est.append(wind_estimate(estimator, m)[0].numpy())
             wind_true.append(true_body_wind(m.env.state.q, obs["wind"])[0].numpy())
