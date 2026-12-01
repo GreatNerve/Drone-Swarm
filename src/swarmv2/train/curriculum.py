@@ -23,19 +23,22 @@ class Stage:
     drones: tuple = (8,)
 
 
+# neighbour radio maxima (delay steps at 50 Hz, loss prob, RTK-class GPS sigma m, m/s); drawn per world
+COMMS_MILD, COMMS_REAL = (2, 0.1, 0.05, 0.05), (5, 0.25, 0.1, 0.1)
+
 STAGES = {  # env: train.mission options
     1: Stage("Open-space formation, moving target, wind gusts",
              {"family": "rolling", "flat": True, "wind_mps": (0.0, 6.0)},
              1500, 0.95, 0.95),
     2: Stage("Rolling terrain, static pillar fields, AGL following",
-             {"family": ("rolling", "pillars"), "wind_mps": (0.0, 6.0)},
+             {"family": ("rolling", "pillars"), "wind_mps": (0.0, 6.0), "comms": COMMS_MILD},
              2000, 0.92, 0.92, lr=1e-4),
     3: Stage("Narrow canyons, dynamic obstacles, heavy crosswinds",
-             {"family": ("canyon", "dynamic", "gates"), "wind_mps": (4.0, 10.0), "crosswind": True},
+             {"family": ("canyon", "dynamic", "gates"), "wind_mps": (4.0, 10.0), "crosswind": True, "comms": COMMS_REAL},
              3000, 0.90, 0.92, lr=1e-4),
     4: Stage("Formation morphing DIAMOND/COLUMN/LINE and STEADY/AGILE switches",
              {"family": "mixed", "wind_mps": (0.0, 10.0), "formations": ("DIAMOND", "COLUMN", "LINE"),
-              "formation_switch": True, "mode_switch": True},
+              "formation_switch": True, "mode_switch": True, "comms": COMMS_REAL},
              3000, 0.92, 0.95, lr=1e-4),
 }
 

@@ -16,6 +16,7 @@ from swarmv2.policy import observations as ob
 from swarmv2.policy.wind_estimator import WindEstimatorConfig, WindHistory, step_features
 from swarmv2.seeds import training_seeds
 from swarmv2.sim import physics
+from swarmv2.sim.comms import NeighbourLink
 from swarmv2.sim.env import SwarmEnv
 from swarmv2.sim.terrain import FAMILIES, ROUTE_STEP_M, Terrain, make_terrain, mixed_family
 from swarmv2.viewer.demo import formation_offsets
@@ -23,7 +24,9 @@ from swarmv2.viewer.demo import formation_offsets
 # family: one of FAMILIES, "mixed", or a tuple of families (seeds are filtered to those families).
 DEFAULTS = {"family": "rolling", "flat": False, "wind_mps": (0.0, 0.0), "gusts": True, "crosswind": False,
             "moving_target": True, "formations": ("DIAMOND",), "formation_switch": False, "mode_switch": False,
-            "formation_scale_m": 1.6, "target_agl_m": 3.0, "episode_s": 20.0}
+            "formation_scale_m": 1.6, "target_agl_m": 3.0, "episode_s": 20.0,
+            "comms": (0, 0.0, 0.0, 0.0), "comms_random": True}
+# comms: neighbour link delay (control steps), loss prob, GPS pos/vel sigma; comms_random draws each in [0, value]
 ACCEL_MPS2, LAT_ACCEL_MPS2, NARROW_GAIN, MIN_SPEED_MPS = 1.0, 1.0, 0.8, 0.5
 _BRAKE_LOOK = torch.arange(0, 41) * ROUTE_STEP_M  # look-ahead for braking (covers 6 m/s at ACCEL_MPS2)
 HOVER_U = (1 / 3, 0.5, 0.5, 0.5)
@@ -105,6 +108,7 @@ class SwarmMission:
                             terrain_cfg=TerrainConfig(max_height_m=0.0) if o["flat"] else None, episode_s=math.inf)
         self.n_worlds, self.n_drones, self.device, self.window = n_worlds, n_drones, self.env.device, window
         self.episode_s = o["episode_s"]
+        self.link = NeighbourLink(n_worlds, n_drones, o["comms"][0], self.env.dt, self.env.device, self.env.dtype)
 
     # per-drone views of the per-world conditioning
     alpha_d = property(lambda self: self.alpha[:, None].expand(self.n_worlds, self.n_drones))
@@ -205,6 +209,14 @@ class SwarmMission:
 
     def _init_rows(self, idx):
         o, env = self.opts, self.env
+        mask = torch.zeros(self.n_worlds, dtype=torch.bool, device=self.device)
+        mask[idx] = True
+        for w in idx.tolist():
+            c = np.asarray(o["comms"], dtype=float)
+            if o["comms_random"]:
+                c = c * np.random.default_rng([env.seeds[w], _SALT, 1]).random(4)
+            self.link.configure(w, round(c[0]), *c[1:])
+        self.link.reset(mask, env.state.p, env.state.v)
         self._speed_limits()
         for w in idx.tolist():
             r = np.random.default_rng([env.seeds[w], _SALT])
@@ -315,6 +327,7 @@ class SwarmMission:
         obs, collided, done = env.step(ctbr)
         s = env.state
         self.history.push(step_features(s.q, s.v, prev_v, ctbr[..., 0], env.vehicle, env.sim))
+        self.link.step(s.p, s.v)
         self.prev_v = prev_v
         self.t = self.t + env.dt
         self._advance(env.dt)

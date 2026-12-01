@@ -76,10 +76,10 @@ def wind_estimate(estimator, mission):
         return estimator(mission.history.buffer)
 
 
-def policy_inputs(state, slot, integral, wind_body, cond, patch, rays):
+def policy_inputs(state, slot, integral, wind_body, cond, patch, rays, others=None):
     from ..policy.observations import ego_features
     from ..sim.sensors import yaw_from_quat
-    nbr, w = neighbour_features(state.p, state.v, yaw_from_quat(state.q))
+    nbr, w = neighbour_features(state.p, state.v, yaw_from_quat(state.q), others=others)
     x = {"ego": ego_features(state.q, state.v, state.omega, slot - state.p, integral, wind_body, cond),
          "nbr": nbr, "nbr_w": w, "patch": patch, "rays": rays.flatten(2)}
     return {k: torch.nan_to_num(v) for k, v in x.items()}
@@ -89,7 +89,7 @@ def observe(mission, obs, wind_body):
     from ..policy.observations import conditioning
     m = mission
     return policy_inputs(m.env.state, m.slot, m.integral, wind_body, conditioning(m.alpha_d, m.agl_d, m.fw_d),
-                         obs["height_patch"], obs["rays"])
+                         obs["height_patch"], obs["rays"], m.link.view())
 
 
 def reward(mission, obs, u, u_prev, collided):

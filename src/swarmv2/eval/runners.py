@@ -48,8 +48,9 @@ def _route_width(m, radius):
     return 2.0 * (float(m.env.terrain.route_at(s)[0, :, 3].min()) - radius)
 
 
-def _episode(seed, pilot, drones, episode_s, planner=None, shield=None, estimator=None, gap_fit=False):
-    m = SwarmMission(1, drones, {**EPISODE, "episode_s": episode_s})
+def _episode(seed, pilot, drones, episode_s, planner=None, shield=None, estimator=None, gap_fit=False, comms=None):
+    m = SwarmMission(1, drones, {**EPISODE, "episode_s": episode_s,
+                                 **({"comms": comms, "comms_random": False} if comms else {})})
     obs = m.reset([seed])
     radius = m.env.radius
     tracker = RecoveryTracker(1)
@@ -111,7 +112,7 @@ def _episode(seed, pilot, drones, episode_s, planner=None, shield=None, estimato
             "shield_share": shield.stats()["intervention_rate"] if shield is not None else None}
 
 
-def classical_episode(seed, drones=DRONES, episode_s=20.0):
+def classical_episode(seed, drones=DRONES, episode_s=20.0, comms=None):
     ctrl = GeometricController(1, drones)
 
     prev = {}
@@ -122,12 +123,12 @@ def classical_episode(seed, drones=DRONES, episode_s=20.0):
         prev["slot"] = m.slot.clone()
         return ctrl(m.env.state, m.slot, v_d, yaw)
 
-    return _episode(seed, pilot, drones, episode_s, gap_fit=True)
+    return _episode(seed, pilot, drones, episode_s, gap_fit=True, comms=comms)
 
 
 @torch.no_grad()
 def swarm_episode(seed, wind_estimator=True, shield=True, reasoning=True, checkpoint=DEFAULT_CHECKPOINT,
-                  drones=DRONES, episode_s=20.0):
+                  drones=DRONES, episode_s=20.0, comms=None):
     model, estimator = _policy(str(checkpoint))
     estimator = estimator if wind_estimator else None
 
@@ -136,7 +137,7 @@ def swarm_episode(seed, wind_estimator=True, shield=True, reasoning=True, checkp
 
     return _episode(seed, pilot, drones, episode_s,
                     planner=AsyncPlanner(sync=True) if reasoning else None,
-                    shield=VOShield(backup=shield_backup()) if shield else None, estimator=estimator)
+                    shield=VOShield(backup=shield_backup()) if shield else None, estimator=estimator, comms=comms)
 
 
 class PolicyPilot:

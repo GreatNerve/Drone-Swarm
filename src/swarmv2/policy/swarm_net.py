@@ -28,10 +28,12 @@ def to_ctbr(u01):
 
 
 def neighbour_features(pos, vel, yaw=None, k=K_NEIGHBOURS, radius=SENSE_RADIUS_M, softness=MASK_SOFTNESS_M,
-                       alive=None):
-    """Top-k nearest neighbours' relative states (W, D, k, 7) in the heading frame and smooth weights (W, D, k)."""
+                       alive=None, others=None):
+    """Top-k nearest neighbours' relative states (W, D, k, 7) in the heading frame and smooth weights (W, D, k).
+    others: optional receiver-side (p, v) estimates of every drone, each (W, D, D, 3) (see sim.comms)."""
     n_w, n_d = pos.shape[:2]
-    dp = pos[:, None, :, :] - pos[:, :, None, :]
+    op, ov = others if others is not None else (pos[:, None].expand(n_w, n_d, n_d, 3), vel[:, None].expand(n_w, n_d, n_d, 3))
+    dp = op - pos[:, :, None, :]
     dist = dp.norm(dim=-1)
     invalid = torch.eye(n_d, dtype=torch.bool, device=pos.device).expand(n_w, n_d, n_d)
     if alive is not None:
@@ -45,7 +47,7 @@ def neighbour_features(pos, vel, yaw=None, k=K_NEIGHBOURS, radius=SENSE_RADIUS_M
     d_k, idx = dist.topk(k_eff, dim=-1, largest=False)
     gather = idx[..., None].expand(-1, -1, -1, 3)
     rel_p = dp.gather(2, gather)
-    rel_v = (vel[:, None, :, :] - vel[:, :, None, :]).gather(2, gather)
+    rel_v = (ov - vel[:, :, None, :]).gather(2, gather)
     if yaw is not None:
         c, s = torch.cos(yaw)[..., None], torch.sin(yaw)[..., None]
 
