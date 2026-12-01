@@ -2,6 +2,8 @@
 import torch
 
 from swarmv2.gates import phase3
+from swarmv2.reasoning.heuristic_fallback import fit_formation
+from swarmv2.reasoning.verifier import STEADY_DEFAULT
 from swarmv2.policy.swarm_net import K_NEIGHBOURS, SwarmNet, neighbour_features, to_ctbr
 from swarmv2.train import curriculum
 from swarmv2.train import train_bptt
@@ -69,3 +71,26 @@ def test_bptt_checkpoint_warm_starts_branch_a(tmp_path):
     assert torch.equal(net.actor_enc.ego[2].weight, policy.actor[2].weight)
     assert torch.equal(net.critic_enc.ego[0].weight, policy.critic[0][0].weight)
     assert all(torch.equal(a, b) for a, b in zip(est.parameters(), estimator.parameters()))
+
+
+def test_directive_moves_target_and_slots_without_teleport():
+    m = SwarmMission(1, 4, {"flat": True, "gusts": False, "episode_s": 10.0})
+    m.reset([7])
+    d = {**STEADY_DEFAULT, "formation_preset": "LINE", "formation_scale_m": 1.0, "target_agl_m": 4.0,
+         "cruise_speed_cap_mps": 0.5, "waypoint_offset_world": [3.0, -1.0, 0.0]}
+    hover = torch.tensor([0.9 * 9.81, 0.0, 0.0, 0.0]).expand(1, 4, 4)
+    prev = m.slot.clone()
+    for _ in range(200):
+        m.apply_directive(0, d)
+        m.step(hover)
+        assert (m.slot - prev).norm(dim=-1).max() < 0.1
+        prev = m.slot.clone()
+    assert torch.allclose(m.shift[0], torch.tensor([3.0, -1.0, 0.0])) and float(m.cruise[0]) <= 0.5
+    assert torch.allclose(m.offsets[0, :, 1].sort().values, torch.tensor([-1.5, -0.5, 0.5, 1.5]), atol=1e-4)
+    assert torch.allclose(m.slot[0, :, 2] - m.env.terrain.height(m.slot[..., :2])[0], torch.tensor(4.0))
+
+
+def test_gap_rule_shrinks_then_columns():
+    assert fit_formation(20.0, "DIAMOND", 1.6, 8) == ("DIAMOND", 1.6)
+    assert fit_formation(6.0, "DIAMOND", 1.6, 8) == ("DIAMOND", 1.2)
+    assert fit_formation(4.0, "DIAMOND", 1.6, 8) == ("COLUMN", 1.0)

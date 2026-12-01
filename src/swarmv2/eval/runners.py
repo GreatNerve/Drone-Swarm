@@ -1,8 +1,11 @@
 """Phase 5 episode runners (seed -> eval.metrics episode dict) on SwarmEnv + the slot mission: the classical geometric
-baseline, and the swarm policy with wind estimator, shield (geometric backup) and Layer 3 planner (heuristic backend,
-sync mode) toggled per ablation. PolicyPilot flies a checkpoint outside SwarmEnv (the Phase 4 gate loop).
+baseline (with Layer 3's gap rule: shrink its formation, or fly a column, where the free width ahead is short), and the
+swarm policy with wind estimator, shield (geometric backup) and Layer 3 planner (heuristic backend, sync mode) toggled
+per ablation; without the planner the swarm policy keeps a fixed formation. PolicyPilot flies a checkpoint outside
+SwarmEnv (the Phase 4 gate loop).
 """
 import math
+from collections import deque
 from functools import lru_cache
 from pathlib import Path
 
@@ -13,6 +16,7 @@ from ..controllers.geometric_baseline import GeometricController, shield_backup
 from ..policy.observations import conditioning, update_integral
 from ..policy.wind_estimator import WindHistory, step_features, true_body_wind
 from ..reasoning.digest import build_digest
+from ..reasoning.heuristic_fallback import fit_formation
 from ..reasoning.planner import AsyncPlanner
 from ..safety.vo_shield import VOShield
 from ..sim import sensors
@@ -24,6 +28,7 @@ DEFAULT_CHECKPOINT = Path("models/v2/curriculum/stage4/best.pt")
 EPISODE = {"family": "mixed", "wind_mps": (0.0, 8.0), "formations": ("DIAMOND", "COLUMN", "LINE")}
 DRONES = 8
 DIGEST_EVERY = 25  # control steps between Layer 3 digests (0.5 s)
+GAP_HOLD = 4  # the baseline's gap rule uses the narrowest width of the last 4 digests (2 s), so it holds past gates
 
 
 @lru_cache(maxsize=4)
@@ -35,22 +40,27 @@ def _policy(checkpoint):
     return model, estimator
 
 
-def _episode(seed, pilot, drones, episode_s, planner=None, shield=None, estimator=None):
+def _episode(seed, pilot, drones, episode_s, planner=None, shield=None, estimator=None, gap_fit=False):
     m = SwarmMission(1, drones, {**EPISODE, "episode_s": episode_s})
     obs = m.reset([seed])
     radius = m.env.radius
     tracker = RecoveryTracker(1)
     quats, steady, rmse_sq, wind_est, wind_true = [], [], [], [], []
     min_clear, collided, crashed, digest, heading = math.inf, False, False, None, None
+    widths = deque(maxlen=GAP_HOLD)
     steps = int(round(episode_s / m.env.dt))
     for k in range(steps):
         t = k * m.env.dt
+        if (planner is not None or gap_fit) and k % DIGEST_EVERY == 0:
+            rmse = float((m.slot - m.env.state.p).norm(dim=-1).pow(2).mean().sqrt())
+            ahead = m.heading[0] if float(m.target_v[0, 0, :2] @ m.heading[0]) >= 0 else -m.heading[0]
+            lead = torch.cat((m.center[0] + 6.0 * ahead, m.slot[0, :, 2].mean().view(1)))
+            digest = build_digest(m.env.state, m.env.terrain, 0, lead, m.target_v[0, 0],
+                                  m.env.wind.mean[0] + m.env.wind.gust[0, 0], rmse, t, heading)
+            if gap_fit:
+                widths.append(min(digest["terrain"]["width_ahead_m"][:2]))
+                m.set_formation(0, *fit_formation(min(widths), *m.home[0], drones))
         if planner is not None:
-            if k % DIGEST_EVERY == 0:
-                rmse = float((m.slot - m.env.state.p).norm(dim=-1).pow(2).mean().sqrt())
-                lead = torch.cat((m.center[0] + 6.0 * m.heading[0], m.slot[0, :, 2].mean().view(1)))
-                digest = build_digest(m.env.state, m.env.terrain, 0, lead, m.target_v[0, 0],
-                                      m.env.wind.mean[0] + m.env.wind.gust[0, 0], rmse, t, heading)
             signals = {"width_ahead_m": min(digest["terrain"]["width_ahead_m"][:2]),
                        "wind_speed_mps": digest["wind"]["speed_mps"],
                        "heading_change_deg": digest["target"]["heading_change_deg"],
@@ -97,7 +107,7 @@ def classical_episode(seed, drones=DRONES, episode_s=20.0):
         yaw = torch.atan2(m.heading[:, 1], m.heading[:, 0])[:, None].expand(1, drones)
         return ctrl(m.env.state, m.slot, m.target_v, yaw)
 
-    return _episode(seed, pilot, drones, episode_s)
+    return _episode(seed, pilot, drones, episode_s, gap_fit=True)
 
 
 @torch.no_grad()

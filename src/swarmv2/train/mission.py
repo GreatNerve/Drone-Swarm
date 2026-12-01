@@ -25,6 +25,7 @@ DEFAULTS = {"family": "rolling", "flat": False, "wind_mps": (0.0, 0.0), "gusts":
             "formation_scale_m": 1.6, "target_agl_m": 3.0, "episode_s": 20.0}
 PATH_HALF_M = 25.0
 HOVER_U = (1 / 3, 0.5, 0.5, 0.5)
+SLOT_RATE_MPS, SHIFT_RATE_MPS, AGL_RATE_MPS = 2.0, 1.0, 0.5  # directive changes move slots, never teleport them
 _SALT = 0x5107
 
 
@@ -76,6 +77,12 @@ def splice_terrain(old, new, idx):
                    (rows(old.sph, new.sph), rows(old.sph_mask, new.sph_mask)), seeds, families)
 
 
+def _approach(x, goal, max_step):
+    """x moved toward goal by at most max_step (euclidean, last dim)."""
+    d = goal - x
+    return x + d * (max_step / d.norm(dim=-1, keepdim=True).clamp_min(1e-9)).clamp(max=1.0)
+
+
 class SwarmMission:
     def __init__(self, n_worlds, n_drones, env=None, device="cpu", window=WindEstimatorConfig().window):
         o = self.opts = options(env)
@@ -104,7 +111,9 @@ class SwarmMission:
         self.env.wind.mean = z(w, 3)
         self.t, self.travel, self.speed, self.alpha, self.agl, self.fw = (z(w) for _ in range(6))
         self.heading, self.center, self.offsets, self.integral = z(w, 2), z(w, 2), z(w, d, 3), z(w, d, 3)
-        self.directive_formation = {}
+        self.goal_offsets, self.shift, self.goal_shift, self.goal_agl = z(w, d, 3), z(w, 3), z(w, 3), z(w)
+        self.speed_cap = torch.full((w,), math.inf, device=dev, dtype=self.env.dtype)
+        self.directive_formation, self.home = {}, {}
         self.switch_t, self.switch_alpha, self.switch_offsets = z(w), z(w), z(w, d, 3)
         self.u_prev, self.prev_v = z(w, d, 4), z(w, d, 3)
         self.history = WindHistory((w, d), self.window, dev, self.env.dtype)
@@ -172,6 +181,7 @@ class SwarmMission:
             self.heading[w] = torch.tensor((math.cos(heading), math.sin(heading)))
             env.wind.mean[w] = torch.tensor((wind * math.cos(wind_dir), wind * math.sin(wind_dir), 0.0))
             self.offsets[w] = self.formation(presets[k])
+            self.home[w] = (presets[k], o["formation_scale_m"])
             self.switch_t[w] = math.inf
             if o["formation_switch"] or o["mode_switch"]:
                 self.switch_t[w] = r.uniform(0.3, 0.7) * self.episode_s
@@ -184,6 +194,8 @@ class SwarmMission:
         for name in ("t", "travel"):
             getattr(self, name)[idx] = 0.0
         self.agl[idx], self.fw[idx] = o["target_agl_m"], 1.0
+        self.goal_agl[idx], self.speed_cap[idx] = self.agl[idx], math.inf
+        self.shift[idx], self.goal_shift[idx] = 0.0, 0.0
         self.integral[idx] = 0.0
         self.u_prev[idx] = torch.tensor(HOVER_U, device=self.device, dtype=self.env.dtype)
         self.prev_v[idx] = env.state.v[idx]
@@ -192,11 +204,13 @@ class SwarmMission:
             self.directive_formation.pop(w, None)
         self.history.reset(mask[:, None].expand(-1, self.n_drones))
         self._update_targets()
+        self.goal_offsets[idx] = self.offsets[idx]
         self._spawn(mask)
 
     def _spawn(self, mask):
         """Put the drones of worlds in mask on their slots, shrinking the formation toward its centre (down to half)
-        while a slot is within 0.5 m of a surface; otherwise they keep SwarmEnv's spawn grid."""
+        while a slot is within 0.5 m of a surface; otherwise they keep SwarmEnv's spawn grid. A shrunk formation
+        grows back to full size at SLOT_RATE_MPS."""
         env = self.env
         p, todo = env.state.p.clone(), mask.clone()
         for f in (1.0, 0.75, 0.5):
@@ -204,8 +218,10 @@ class SwarmMission:
             cand = torch.cat((xy, (env.terrain.height(xy) + self.agl[:, None]).unsqueeze(-1)), -1)
             ok = todo & (env.terrain.clearance(cand)[0].amin(-1) > env.radius + 0.5)
             p[ok], todo = cand[ok], todo & ~ok
+            self.offsets[ok] *= f
         env.state.p = p
         env._update_clearance()
+        self._update_targets()
 
     def _update_targets(self):
         a = PATH_HALF_M
@@ -213,26 +229,35 @@ class SwarmMission:
         s = torch.where(phase < a, phase, torch.where(phase < 3 * a, 2 * a - phase, phase - 4 * a))
         sign = torch.where((phase >= a) & (phase < 3 * a), -1.0, 1.0)
         h = self.heading
-        self.center = s[:, None] * h
+        self.center = s[:, None] * h + self.shift[:, :2]
         c, sn = h[:, :1], h[:, 1:]
         off = self.offsets
         xy = self.center[:, None] + torch.stack((c * off[..., 0] - sn * off[..., 1], sn * off[..., 0] + c * off[..., 1]), -1)
         ground, gx, gy = self.env.terrain.height_and_grad(xy)
-        self.slot = torch.cat((xy, (ground + self.agl[:, None]).unsqueeze(-1)), -1)
-        v = ((sign * self.speed)[:, None] * h)[:, None].expand(-1, self.n_drones, -1)
+        agl = (self.agl + self.shift[:, 2]).clamp_min(1.0)
+        self.slot = torch.cat((xy, (ground + agl[:, None]).unsqueeze(-1)), -1)
+        v = ((sign * self.cruise)[:, None] * h)[:, None].expand(-1, self.n_drones, -1)
         self.target_v = torch.cat((v, (gx * v[..., 0] + gy * v[..., 1]).unsqueeze(-1)), -1)
         yaw = torch.atan2(h[:, 1], h[:, 0])[:, None].expand(-1, self.n_drones)
         self.env.set_target(self.slot, self.target_v, yaw)
 
-    def apply_directive(self, w, d):
-        """Install a verified Layer 3 directive in world w (waypoint offsets are not used by this mission)."""
-        self.alpha[w] = d["agility_alpha"]
-        self.speed[w] = d["cruise_speed_cap_mps"] if self.opts["moving_target"] else 0.0
-        self.agl[w] = d["target_agl_m"]
-        key = (d["formation_preset"], d["formation_scale_m"])
+    cruise = property(lambda self: torch.minimum(self.speed, self.speed_cap))
+
+    def set_formation(self, w, preset, scale):
+        """Move world w's slots (at SLOT_RATE_MPS) to a new formation; repeated calls with the same one are no-ops."""
+        key = (preset, float(scale))
         if key != self.directive_formation.get(w):
             self.directive_formation[w] = key
-            self.offsets[w] = self._assign(w, self.formation(*key))
+            self.goal_offsets[w] = self._assign(w, self.formation(*key))
+
+    def apply_directive(self, w, d):
+        """Install a verified Layer 3 directive in world w: the target moves to the path point plus
+        waypoint_offset_world, AGL and formation change smoothly, the target speed is capped at the cruise cap."""
+        self.alpha[w] = d["agility_alpha"]
+        self.speed_cap[w] = d["cruise_speed_cap_mps"]
+        self.goal_agl[w] = d["target_agl_m"]
+        self.goal_shift[w] = torch.as_tensor(d["waypoint_offset_world"], device=self.device, dtype=self.env.dtype)
+        self.set_formation(w, d["formation_preset"], d["formation_scale_m"])
 
     def step(self, ctbr):
         """CTBR (W, D, 4) -> (obs, collided (W, D), done (W,)); done includes the per-world time limit."""
@@ -243,15 +268,18 @@ class SwarmMission:
         self.history.push(step_features(s.q, s.v, prev_v, ctbr[..., 0], env.vehicle, env.sim))
         self.prev_v = prev_v
         self.t = self.t + env.dt
-        self.travel = self.travel + self.speed * env.dt
+        self.travel = self.travel + self.cruise * env.dt
         switch = self.t >= self.switch_t
         if bool(switch.any()):
             new_alpha = self.switch_alpha[switch]
             self.speed[switch] *= ob.cruise_speed_cap(new_alpha) / ob.cruise_speed_cap(self.alpha[switch])
             self.alpha[switch] = new_alpha
             for w in switch.nonzero().flatten().tolist():
-                self.offsets[w] = self._assign(w, self.switch_offsets[w])
+                self.goal_offsets[w] = self._assign(w, self.switch_offsets[w])
             self.switch_t[switch] = math.inf
+        self.offsets = _approach(self.offsets, self.goal_offsets, SLOT_RATE_MPS * env.dt)
+        self.shift = _approach(self.shift, self.goal_shift, SHIFT_RATE_MPS * env.dt)
+        self.agl = self.agl + (self.goal_agl - self.agl).clamp(-AGL_RATE_MPS * env.dt, AGL_RATE_MPS * env.dt)
         self._update_targets()
         self.integral = ob.update_integral(self.integral, self.slot - s.p, self.alpha_d, env.dt)
         self.timed_out = self.t >= self.episode_s - 1e-6
