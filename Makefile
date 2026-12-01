@@ -2,7 +2,7 @@
 .PHONY: help install run view view-best view-baseline test tests test-list eval train training run-train \
 	train-full train-full-multi train-smoke eval-smoke eval-stage1 eval-stage2 eval-stage3 \
 	showcase view-learned eval-heldout eval-noisy eval-dense status quantize eval-filter view-filter eval-robust \
-	v2-test v2-view v2-info v2-bench v2-gate1 v2-gate2 v2-gate3 v2-gate4 v2-gate5 v2-train-bptt v2-train \
+	v2-test v2-view v2-info v2-bench v2-gate1 v2-gate2 v2-gate3 v2-gate4 v2-gate5 v2-train-bptt v2-train v2-train-rl-only \
 	v2-benchmark v2-quantize v2-preflight train-session train-noteacher benchmark preflight
 
 PYTHON := $(shell if [ -x .venv/bin/python ]; then echo .venv/bin/python; \
@@ -201,6 +201,9 @@ v2-train-bptt:
 
 v2-train:
 	$(PYTHON) -m swarmv2 train-ppo $(if $(wildcard $(V2_BPTT)),--init-from $(V2_BPTT))
+
+v2-train-rl-only:
+	$(PYTHON) -m swarmv2 train-ppo --rl-only --root models/v2/curriculum_rl_only $(if $(wildcard $(V2_BPTT)),--init-from $(V2_BPTT))
 
 v2-gate2:
 	$(PYTHON) -m swarmv2 gate2

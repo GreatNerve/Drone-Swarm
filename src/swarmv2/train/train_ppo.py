@@ -300,7 +300,7 @@ def _set_device_rng(device, state):
         torch.mps.set_rng_state(state.cpu())
 
 
-def warm_start(model, path, estimator=None):
+def warm_start(model, path, estimator=None, policy=True):
     """Copy name- and shape-matching tensors of a PPO checkpoint, or Branch A of a BPTT checkpoint (EgoPolicy actor /
     critic trunks -> actor / critic ego encoders, needs width 128) and its wind estimator; returns the count."""
     data = load_torch(path)
@@ -313,7 +313,7 @@ def warm_start(model, path, estimator=None):
         pairs, est = list(data.get("model", data).items()), data.get("wind_estimator")
     own = model.state_dict()
     copied = 0
-    for name, tensor in pairs:
+    for name, tensor in pairs if policy else []:
         if name in own and own[name].shape == tensor.shape:
             own[name] = tensor
             copied += 1
@@ -348,7 +348,7 @@ def score_of(result):
 
 
 def train(out, cfg=None, env_kwargs=None, seed=0, device="cpu", init_from=None, fresh=False,
-          promote=None, log_every=1):
+          promote=None, log_every=1, estimator_only=False):
     """Train into `out` and return a summary. promote(summary_row) -> True stops early (curriculum promotion)."""
     cfg = cfg or PPOConfig()
     env_kwargs = env_kwargs or {}
@@ -389,9 +389,11 @@ def train(out, cfg=None, env_kwargs=None, seed=0, device="cpu", init_from=None, 
         for name in ("training.jsonl", "evaluations.jsonl"):
             _trim_log(out / name, progress["updates"])
     elif init_from:
-        print(f"Warm start from {init_from}: {warm_start(model, init_from, estimator)} tensors copied", flush=True)
+        n = warm_start(model, init_from, estimator, policy=not estimator_only)
+        print(f"Warm start from {init_from}: {n} policy tensors copied, wind estimator loaded", flush=True)
     write_json_atomic(out / "config.json", {"ppo": asdict(cfg), "env": env_kwargs, "seed": seed,
-                                            "init_from": str(init_from) if init_from else None})
+                                            "init_from": str(init_from) if init_from else None,
+                                            "estimator_only": estimator_only})
     best = progress.get("best_score")
     best = -math.inf if best is None else best
     recent = []

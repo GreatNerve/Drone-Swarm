@@ -71,6 +71,11 @@ def test_bptt_checkpoint_warm_starts_branch_a(tmp_path):
     assert torch.equal(net.actor_enc.ego[2].weight, policy.actor[2].weight)
     assert torch.equal(net.critic_enc.ego[0].weight, policy.critic[0][0].weight)
     assert all(torch.equal(a, b) for a, b in zip(est.parameters(), estimator.parameters()))
+    fresh, est2 = SwarmNet(policy.cfg.obs_dim, width=policy.cfg.hidden), make_wind_estimator("cpu")
+    before = fresh.actor_enc.ego[2].weight.clone()
+    assert warm_start(fresh, ckpt, est2, policy=False) == 0
+    assert torch.equal(fresh.actor_enc.ego[2].weight, before)
+    assert all(torch.equal(a, b) for a, b in zip(est2.parameters(), estimator.parameters()))
 
 
 def test_directive_moves_target_and_slots_without_teleport():

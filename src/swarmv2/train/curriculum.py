@@ -71,7 +71,9 @@ def promotion_check(stage):
     return check
 
 
-def run(stages=(1, 2, 3, 4), root=ROOT, seed=0, device="auto", init_from=None, smoke=False, updates=None):
+def run(stages=(1, 2, 3, 4), root=ROOT, seed=0, device="auto", init_from=None, smoke=False, updates=None,
+        rl_only=False):
+    """rl_only: take only the wind estimator from init_from; the policy starts from random weights (pure PPO)."""
     from .train_ppo import SMOKE, PPOConfig, train
     root = Path(root)
     status = read_status(root)
@@ -95,7 +97,7 @@ def run(stages=(1, 2, 3, 4), root=ROOT, seed=0, device="auto", init_from=None, s
         write_status(status, root)
         try:
             summary = train(folder, cfg, stage.env, seed, device, previous if previous else None,
-                            promote=promotion_check(stage))
+                            promote=promotion_check(stage), estimator_only=rl_only and previous == init_from)
         except KeyboardInterrupt:
             entry["state"] = "interrupted"
             write_status(status, root)
@@ -119,13 +121,14 @@ def main(argv=None):
     p.add_argument("--status", action="store_true", help="print status.json and exit")
     p.add_argument("--updates", type=int, help="per-stage update budget (default: each stage's own)")
     p.add_argument("--smoke", action="store_true")
+    p.add_argument("--rl-only", action="store_true", help="no BPTT policy warm start (wind estimator only)")
     a = p.parse_args(argv)
     if a.status:
         print(dumps(read_status(a.root), indent=2))
         return 0
     try:
         status = run(tuple(int(s) for s in a.stages.split(",")), a.root, a.seed, a.device, a.init_from, a.smoke,
-                     a.updates)
+                     a.updates, a.rl_only)
     except KeyboardInterrupt:
         print("Stopped; run the same command to resume.", flush=True)
         return 130
