@@ -39,6 +39,14 @@ def _policy(checkpoint):
     return model, estimator
 
 
+@lru_cache(maxsize=2)
+def _int8_actor(checkpoint):
+    from ..deploy.quantize import Actor, collect, quantize
+    from ..seeds import VALIDATION
+    model, calib = collect(checkpoint, list(VALIDATION)[:4], 250)
+    return quantize(Actor(model).eval(), calib)
+
+
 def _route_width(m, radius):
     """Free width for a formation centred on world 0's route: twice the smallest route clearance (minus the collision
     radius) between the rearmost slot and GAP_AHEAD_M ahead of the target."""
@@ -128,12 +136,13 @@ def classical_episode(seed, drones=DRONES, episode_s=20.0, comms=None):
 
 @torch.no_grad()
 def swarm_episode(seed, wind_estimator=True, shield=True, reasoning=True, checkpoint=DEFAULT_CHECKPOINT,
-                  drones=DRONES, episode_s=20.0, comms=None):
+                  drones=DRONES, episode_s=20.0, comms=None, int8=False):
     model, estimator = _policy(str(checkpoint))
     estimator = estimator if wind_estimator else None
+    actor = _int8_actor(str(checkpoint)) if int8 else (lambda x: model.act(x, deterministic=True)[0])
 
     def pilot(m, obs):
-        return to_ctbr(model.act(observe(m, obs, wind_estimate(estimator, m)), deterministic=True)[0])
+        return to_ctbr(actor(observe(m, obs, wind_estimate(estimator, m))))
 
     return _episode(seed, pilot, drones, episode_s,
                     planner=AsyncPlanner(sync=True) if reasoning else None,

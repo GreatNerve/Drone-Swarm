@@ -22,6 +22,7 @@ PASSTHROUGH = {
     "gate4": ("swarmv2.gates.phase4", "Phase 4 exit gate: shield, planner stalls, mixed-terrain mission"),
     "gate5": ("swarmv2.gates.phase5", "Phase 5 exit gate: ablation benchmark checks"),
     "benchmark": ("swarmv2.eval.benchmark_suite", "Phase 5 ablation benchmark (JSON + Markdown, 95%% CIs)"),
+    "quantize": ("swarmv2.deploy.quantize", "Int8 actor: size, MACs, action error, latency"),
 }
 
 

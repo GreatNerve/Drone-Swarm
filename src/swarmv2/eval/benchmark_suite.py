@@ -13,9 +13,9 @@ from ..io.files import read_json, write_json_atomic, write_text_atomic
 from .metrics import learning_checks, mean_ci95
 from .report import build_report, markdown
 
-VARIANTS = ("classical", "rl_no_wind_estimator", "rl_no_shield", "rl_no_layer3", "full")
+VARIANTS = ("classical", "rl_no_wind_estimator", "rl_no_shield", "rl_no_layer3", "full", "full_int8")
 FLAGS = {"rl_no_wind_estimator": {"wind_estimator": False}, "rl_no_shield": {"shield": False},
-         "rl_no_layer3": {"reasoning": False}, "full": {}}
+         "rl_no_layer3": {"reasoning": False}, "full": {}, "full_int8": {"int8": True}}
 FIRST_SEED = seed_rules.TEST_START
 
 
@@ -38,7 +38,7 @@ def real_runners(variants=VARIANTS, **options):
 
 
 def fake_runners(variants=VARIANTS):
-    quality = {"classical": 0.6, "rl_no_wind_estimator": 0.8, "rl_no_shield": 0.75, "rl_no_layer3": 0.85, "full": 1.0}
+    quality = {"classical": 0.6, "rl_no_wind_estimator": 0.8, "rl_no_shield": 0.75, "rl_no_layer3": 0.85, "full": 1.0, "full_int8": 0.98}
 
     def make(variant, index):
         def run(seed):

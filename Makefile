@@ -3,7 +3,7 @@
 	train-full train-full-multi train-smoke eval-smoke eval-stage1 eval-stage2 eval-stage3 \
 	showcase view-learned eval-heldout eval-noisy eval-dense status quantize eval-filter view-filter eval-robust \
 	v2-test v2-view v2-info v2-bench v2-gate1 v2-gate2 v2-gate3 v2-gate4 v2-gate5 v2-train-bptt v2-train \
-	v2-benchmark v2-preflight train-session train-noteacher benchmark preflight
+	v2-benchmark v2-quantize v2-preflight train-session train-noteacher benchmark preflight
 
 PYTHON := $(shell if [ -x .venv/bin/python ]; then echo .venv/bin/python; \
 	elif [ -x .venv/Scripts/python.exe ]; then echo .venv/Scripts/python.exe; \
@@ -217,6 +217,9 @@ v2-gate5:
 v2-benchmark:
 	$(PYTHON) -m swarmv2 benchmark
 
+v2-quantize:
+	$(PYTHON) -m swarmv2 quantize
+
 v2-preflight:
 	$(PYTHON) -m pytest -q tests/v2
 	$(PYTHON) -m swarmv2 gate1 --smoke
@@ -231,6 +234,7 @@ v2-preflight:
 	$(PYTHON) -m swarmv2 gate5 --smoke --out $(V2_SMOKE)/phase5
 	$(PYTHON) -m swarmv2 benchmark --episodes 2 --episode-s 1 --checkpoint $(V2_SMOKE)/curriculum/stage4/best.pt \
 		--out $(V2_SMOKE)/benchmark
+	$(PYTHON) -m swarmv2 quantize --steps 20 --checkpoint $(V2_SMOKE)/curriculum/stage4/best.pt --out $(V2_SMOKE)/quant.json
 	@echo "v2 preflight: PASS"
 
 train-smoke:
