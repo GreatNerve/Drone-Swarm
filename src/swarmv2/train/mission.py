@@ -25,7 +25,7 @@ from swarmv2.viewer.demo import formation_offsets
 DEFAULTS = {"family": "rolling", "flat": False, "wind_mps": (0.0, 0.0), "gusts": True, "crosswind": False,
             "moving_target": True, "formations": ("DIAMOND",), "formation_switch": False, "mode_switch": False,
             "formation_scale_m": 1.6, "target_agl_m": 3.0, "episode_s": 20.0,
-            "comms": (0, 0.0, 0.0, 0.0), "comms_random": True}
+            "comms": (0, 0.0, 0.0, 0.0), "comms_random": True, "actuator_noise": (0.0, 0.0, 0.0)}
 # comms: neighbour link delay (control steps), loss prob, GPS pos/vel sigma; comms_random draws each in [0, value]
 ACCEL_MPS2, LAT_ACCEL_MPS2, NARROW_GAIN, MIN_SPEED_MPS = 1.0, 1.0, 0.8, 0.5
 _BRAKE_LOOK = torch.arange(0, 41) * ROUTE_STEP_M  # look-ahead for braking (covers 6 m/s at ACCEL_MPS2)
@@ -105,7 +105,8 @@ class SwarmMission:
             raise ValueError(f"families must be among {FAMILIES}")
         self.env = SwarmEnv(n_worlds, n_drones, o["family"] if isinstance(o["family"], str) else "mixed", device,
                             aero=AeroConfig() if o["gusts"] else AeroConfig(sigma_g_mps=0.0),
-                            terrain_cfg=TerrainConfig(max_height_m=0.0) if o["flat"] else None, episode_s=math.inf)
+                            terrain_cfg=TerrainConfig(max_height_m=0.0) if o["flat"] else None, episode_s=math.inf,
+                            actuator_noise=o["actuator_noise"])
         self.n_worlds, self.n_drones, self.device, self.window = n_worlds, n_drones, self.env.device, window
         self.episode_s = o["episode_s"]
         self.link = NeighbourLink(n_worlds, n_drones, o["comms"][0], self.env.dt, self.env.device, self.env.dtype)
@@ -156,6 +157,7 @@ class SwarmMission:
         env.wind.gust[idx] = env.aero.sigma_g_mps * env.wind._noise(len(idx), 1)
         env.wind.turb[idx] = env.aero.sigma_turb_mps * env.wind._noise(len(idx), self.n_drones)
         env.collided = env.collided & ~mask[:, None]
+        env.resample_actuators(mask)
         env._update_clearance()
         self._init_rows(idx)
         return env.observe()
