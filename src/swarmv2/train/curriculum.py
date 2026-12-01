@@ -35,11 +35,13 @@ STAGES = {  # env: train.mission options
              {"family": ("rolling", "pillars"), "wind_mps": (0.0, 6.0), "comms": COMMS_MILD, "actuator_noise": ACTUATOR},
              2000, 0.92, 0.92, lr=1e-4),
     3: Stage("Narrow canyons, dynamic obstacles, heavy crosswinds",
-             {"family": ("canyon", "dynamic", "gates"), "wind_mps": (4.0, 10.0), "crosswind": True, "comms": COMMS_REAL, "actuator_noise": ACTUATOR},
+             {"family": ("canyon", "dynamic", "gates"), "wind_mps": (4.0, 10.0), "crosswind": True, "comms": COMMS_REAL, "actuator_noise": ACTUATOR,
+              "popups": 0.5},
              3000, 0.90, 0.92, lr=1e-4),
     4: Stage("Formation morphing DIAMOND/COLUMN/LINE and STEADY/AGILE switches",
              {"family": "mixed", "wind_mps": (0.0, 10.0), "formations": ("DIAMOND", "COLUMN", "LINE"),
-              "formation_switch": True, "mode_switch": True, "comms": COMMS_REAL, "actuator_noise": ACTUATOR},
+              "formation_switch": True, "mode_switch": True, "comms": COMMS_REAL, "actuator_noise": ACTUATOR,
+              "popups": 0.5},
              3000, 0.92, 0.95, lr=1e-4),
 }
 

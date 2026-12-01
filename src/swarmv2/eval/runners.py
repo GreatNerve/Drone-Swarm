@@ -56,8 +56,9 @@ def _route_width(m, radius):
     return 2.0 * (float(m.env.terrain.route_at(s)[0, :, 3].min()) - radius)
 
 
-def _episode(seed, pilot, drones, episode_s, planner=None, shield=None, estimator=None, gap_fit=False, comms=None):
-    m = SwarmMission(1, drones, {**EPISODE, "episode_s": episode_s,
+def _episode(seed, pilot, drones, episode_s, planner=None, shield=None, estimator=None, gap_fit=False, comms=None,
+             popups=0.0):
+    m = SwarmMission(1, drones, {**EPISODE, "episode_s": episode_s, "popups": popups,
                                  **({"comms": comms, "comms_random": False} if comms else {})})
     obs = m.reset([seed])
     radius = m.env.radius
@@ -120,7 +121,7 @@ def _episode(seed, pilot, drones, episode_s, planner=None, shield=None, estimato
             "shield_share": shield.stats()["intervention_rate"] if shield is not None else None}
 
 
-def classical_episode(seed, drones=DRONES, episode_s=20.0, comms=None):
+def classical_episode(seed, drones=DRONES, episode_s=20.0, comms=None, popups=0.0):
     ctrl = GeometricController(1, drones)
 
     prev = {}
@@ -131,12 +132,12 @@ def classical_episode(seed, drones=DRONES, episode_s=20.0, comms=None):
         prev["slot"] = m.slot.clone()
         return ctrl(m.env.state, m.slot, v_d, yaw)
 
-    return _episode(seed, pilot, drones, episode_s, gap_fit=True, comms=comms)
+    return _episode(seed, pilot, drones, episode_s, gap_fit=True, comms=comms, popups=popups)
 
 
 @torch.no_grad()
 def swarm_episode(seed, wind_estimator=True, shield=True, reasoning=True, checkpoint=DEFAULT_CHECKPOINT,
-                  drones=DRONES, episode_s=20.0, comms=None, int8=False):
+                  drones=DRONES, episode_s=20.0, comms=None, int8=False, popups=0.0):
     model, estimator = _policy(str(checkpoint))
     estimator = estimator if wind_estimator else None
     actor = _int8_actor(str(checkpoint)) if int8 else (lambda x: model.act(x, deterministic=True)[0])
@@ -146,7 +147,8 @@ def swarm_episode(seed, wind_estimator=True, shield=True, reasoning=True, checkp
 
     return _episode(seed, pilot, drones, episode_s,
                     planner=AsyncPlanner(sync=True) if reasoning else None,
-                    shield=VOShield(backup=shield_backup()) if shield else None, estimator=estimator, comms=comms)
+                    shield=VOShield(backup=shield_backup()) if shield else None, estimator=estimator, comms=comms,
+                    popups=popups)
 
 
 class PolicyPilot:

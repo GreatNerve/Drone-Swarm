@@ -19,13 +19,17 @@ from swarmv2.sim import physics
 from swarmv2.sim.comms import NeighbourLink
 from swarmv2.sim.env import SwarmEnv
 from swarmv2.sim.terrain import FAMILIES, ROUTE_STEP_M, Terrain, make_terrain, mixed_family
+
+POPUPS = 2
 from swarmv2.viewer.demo import formation_offsets
 
 # family: one of FAMILIES, "mixed", or a tuple of families (seeds are filtered to those families).
 DEFAULTS = {"family": "rolling", "flat": False, "wind_mps": (0.0, 0.0), "gusts": True, "crosswind": False,
             "moving_target": True, "formations": ("DIAMOND",), "formation_switch": False, "mode_switch": False,
             "formation_scale_m": 1.6, "target_agl_m": 3.0, "episode_s": 20.0,
-            "comms": (0, 0.0, 0.0, 0.0), "comms_random": True, "actuator_noise": (0.0, 0.0, 0.0)}
+            "comms": (0, 0.0, 0.0, 0.0), "comms_random": True, "actuator_noise": (0.0, 0.0, 0.0),
+            "popups": 0.0}
+# popups: probability per episode of a sudden obstacle pair appearing ahead of the formation (second one on the dodge side)
 # comms: neighbour link delay (control steps), loss prob, GPS pos/vel sigma; comms_random draws each in [0, value]
 ACCEL_MPS2, LAT_ACCEL_MPS2, NARROW_GAIN, MIN_SPEED_MPS = 1.0, 1.0, 0.8, 0.5
 _BRAKE_LOOK = torch.arange(0, 41) * ROUTE_STEP_M  # look-ahead for braking (covers 6 m/s at ACCEL_MPS2)
@@ -121,8 +125,21 @@ class SwarmMission:
         return torch.as_tensor(formation_offsets(preset, self.n_drones, scale), device=self.device,
                                dtype=self.env.dtype)
 
+    def _attach_popups(self, rows=None):
+        t = self.env.terrain
+        self.popup_base = t.sph.shape[1]
+        sph, mask = rows or (t.sph.new_zeros(self.n_worlds, POPUPS, 8), t.sph_mask.new_zeros(self.n_worlds, POPUPS))
+        t.sph, t.sph_mask = torch.cat((t.sph, sph), 1), torch.cat((t.sph_mask, mask), 1)
+
+    def _detach_popups(self):
+        t, b = self.env.terrain, self.popup_base
+        rows = t.sph[:, b:].clone(), t.sph_mask[:, b:].clone()
+        t.sph, t.sph_mask = t.sph[:, :b], t.sph_mask[:, :b]
+        return rows
+
     def reset(self, seeds):
         self.env.reset(seeds)
+        self._attach_popups()
         w, d, dev = self.n_worlds, self.n_drones, self.device
         z = lambda *shape: torch.zeros(*shape, device=dev, dtype=self.env.dtype)
         self.env.wind.mean = z(w, 3)
@@ -136,6 +153,8 @@ class SwarmMission:
         self.u_prev, self.prev_v = z(w, d, 4), z(w, d, 3)
         self.history = WindHistory((w, d), self.window, dev, self.env.dtype)
         self.timed_out = torch.zeros(w, dtype=torch.bool, device=dev)
+        self.popup_t = torch.full((w, POPUPS), math.inf, device=dev, dtype=self.env.dtype)
+        self.popup_spec = z(w, POPUPS, 5)  # ahead m, lateral m, dz m, radius m, approach speed m/s
         self._init_rows(torch.arange(w, device=dev))
         return self.env.observe()
 
@@ -143,7 +162,9 @@ class SwarmMission:
         """Reset worlds where mask (W,) is true with new seeds (one per reset world); returns fresh observations."""
         env, idx = self.env, mask.nonzero().flatten()
         sub = make_terrain(env.family, seeds, env.device, env.terrain_cfg, env.dtype)
+        rows = self._detach_popups()
         env.terrain = splice_terrain(env.terrain, sub, idx)
+        self._attach_popups(rows)
         for k, w in enumerate(idx.tolist()):
             env.seeds[w] = int(seeds[k])
         p = env.offsets.expand(len(idx), -1, -1).clone()
@@ -219,6 +240,20 @@ class SwarmMission:
                 c = c * np.random.default_rng([env.seeds[w], _SALT, 1]).random(4)
             self.link.configure(w, round(c[0]), *c[1:])
         self.link.reset(mask, env.state.p, env.state.v)
+        for w in idx.tolist():
+            r = np.random.default_rng([env.seeds[w], _SALT, 2])
+            self.popup_t[w] = math.inf
+            if r.random() < o["popups"]:
+                t1 = r.uniform(3.0, max(3.5, self.episode_s - 6.0))
+                side = r.choice((-1.0, 1.0))
+                self.popup_t[w] = torch.tensor((t1, t1 + r.uniform(0.4, 1.5)))
+                self.popup_spec[w, 0] = torch.tensor((r.uniform(5.0, 8.0), side * r.uniform(0.0, 1.0), r.uniform(-0.5, 0.5),
+                                                      r.uniform(0.5, 1.0), r.uniform(0.0, 1.5)))
+                self.popup_spec[w, 1] = torch.tensor((r.uniform(4.0, 7.0), -side * r.uniform(0.5, 2.0), r.uniform(-0.5, 0.5),
+                                                      r.uniform(0.5, 1.0), r.uniform(0.0, 1.5)))
+        t = env.terrain
+        t.sph_mask = t.sph_mask.clone()
+        t.sph_mask[idx, self.popup_base:] = False
         self._speed_limits()
         for w in idx.tolist():
             r = np.random.default_rng([env.seeds[w], _SALT])
@@ -348,5 +383,29 @@ class SwarmMission:
         self.agl = self.agl + (self.goal_agl - self.agl).clamp(-AGL_RATE_MPS * env.dt, AGL_RATE_MPS * env.dt)
         self._update_targets()
         self.integral = ob.update_integral(self.integral, self.slot - s.p, self.alpha_d, env.dt)
+        self._spawn_popups()
         self.timed_out = self.t >= self.episode_s - 1e-6
         return obs, collided, done | self.timed_out
+
+    def _spawn_popups(self):
+        """Obstacles that appear ahead of the formation centre (pushed further out if they would land on a drone)."""
+        due = (self.popup_t <= self.t[:, None]).nonzero().tolist()
+        if not due:
+            return
+        t, p = self.env.terrain, self.env.state.p
+        for w, j in due:
+            self.popup_t[w, j] = math.inf
+            ahead, lat, dz, rad, speed = self.popup_spec[w, j].tolist()
+            h = self.heading[w]
+            normal = torch.stack((-h[1], h[0]))
+            centre = torch.cat((p[w].mean(0)[:2], self.slot[w, :, 2].mean().view(1)))
+            for _ in range(5):
+                xy = centre[:2] + ahead * h + lat * normal
+                c = torch.cat((xy, centre[2:] + dz))
+                if float((p[w] - c).norm(dim=-1).min()) > rad + self.env.radius + 1.0:
+                    break
+                ahead += 2.0
+            row = torch.cat((c, c.new_tensor([rad]), -speed * h, c.new_zeros(2)))
+            k = self.popup_base + j
+            t.sph[w, k] = row
+            t.sph_mask[w, k] = True
