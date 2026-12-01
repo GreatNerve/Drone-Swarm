@@ -28,7 +28,9 @@ DEFAULTS = {"family": "rolling", "flat": False, "wind_mps": (0.0, 0.0), "gusts":
             "moving_target": True, "formations": ("DIAMOND",), "formation_switch": False, "mode_switch": False,
             "formation_scale_m": 1.6, "target_agl_m": 3.0, "episode_s": 20.0,
             "comms": (0, 0.0, 0.0, 0.0), "comms_random": True, "actuator_noise": (0.0, 0.0, 0.0),
-            "popups": 0.0}
+            "popups": 0.0, "leader": 0.0}
+# leader: probability per episode that the target manoeuvres: random speed changes at up to 2.5 m/s^2 and sharp
+# sideways jinks (bounded by route clearance) every 1.5-4 s
 # popups: probability per episode of a sudden obstacle pair appearing ahead of the formation (second one on the dodge side)
 # comms: neighbour link delay (control steps), loss prob, GPS pos/vel sigma; comms_random draws each in [0, value]
 ACCEL_MPS2, LAT_ACCEL_MPS2, NARROW_GAIN, MIN_SPEED_MPS = 1.0, 1.0, 0.8, 0.5
@@ -154,7 +156,10 @@ class SwarmMission:
         self.history = WindHistory((w, d), self.window, dev, self.env.dtype)
         self.timed_out = torch.zeros(w, dtype=torch.bool, device=dev)
         self.popup_t = torch.full((w, POPUPS), math.inf, device=dev, dtype=self.env.dtype)
-        self.popup_spec = z(w, POPUPS, 5)  # ahead m, lateral m, dz m, radius m, approach speed m/s
+        self.popup_spec = z(w, POPUPS, 5)
+        self.accel = torch.full((w,), ACCEL_MPS2, device=dev, dtype=self.env.dtype)
+        self.shift_rate = torch.full((w,), SHIFT_RATE_MPS, device=dev, dtype=self.env.dtype)
+        self.jink, self.man_t, self.man_rng = z(w, 3), torch.full((w,), math.inf, device=dev), [None] * w  # ahead m, lateral m, dz m, radius m, approach speed m/s
         self._init_rows(torch.arange(w, device=dev))
         return self.env.observe()
 
@@ -218,10 +223,11 @@ class SwarmMission:
         idx = ((self.s[:, None] + self.dir[:, None] * ahead) / ROUTE_STEP_M).round().long()
         idx = torch.minimum(idx.clamp_min(0), t.route_n[:, None] - 1)
         lim = self.v_limit.gather(1, idx).masked_fill(ahead > to_end[:, None], 0.0)
-        allow = (lim.square() + 2 * ACCEL_MPS2 * ahead).sqrt().amin(1)
-        allow = torch.minimum(allow, (2 * ACCEL_MPS2 * to_end.clamp_min(0)).sqrt() + 0.05)
+        acc = self.accel
+        allow = (lim.square() + 2 * acc[:, None] * ahead).sqrt().amin(1)
+        allow = torch.minimum(allow, (2 * acc * to_end.clamp_min(0)).sqrt() + 0.05)
         goal = torch.minimum(self.cruise, allow)
-        self.vel = torch.minimum(goal.clamp(self.vel - 2 * ACCEL_MPS2 * dt), self.vel + ACCEL_MPS2 * dt)
+        self.vel = torch.minimum(torch.maximum(goal, self.vel - 2 * acc * dt), self.vel + acc * dt)
         self.s = (self.s + self.dir * self.vel * dt).clamp(torch.zeros_like(t.route_len), t.route_len)
         turn = (torch.where(self.dir > 0, t.route_len - self.s, self.s) < 0.05) & (self.vel < 0.3)
         if bool(turn.any()):
@@ -251,6 +257,14 @@ class SwarmMission:
                                                       r.uniform(0.5, 1.0), r.uniform(0.0, 1.5)))
                 self.popup_spec[w, 1] = torch.tensor((r.uniform(4.0, 7.0), -side * r.uniform(0.5, 2.0), r.uniform(-0.5, 0.5),
                                                       r.uniform(0.5, 1.0), r.uniform(0.0, 1.5)))
+        for w in idx.tolist():
+            r = np.random.default_rng([env.seeds[w], _SALT, 3])
+            on = r.random() < o["leader"]
+            self.man_rng[w] = r if on else None
+            self.man_t[w] = r.uniform(1.5, 4.0) if on else math.inf
+            self.accel[w] = r.uniform(1.5, 2.5) if on else ACCEL_MPS2
+            self.shift_rate[w] = r.uniform(2.0, 3.0) if on else SHIFT_RATE_MPS
+            self.jink[w] = 0.0
         t = env.terrain
         t.sph_mask = t.sph_mask.clone()
         t.sph_mask[idx, self.popup_base:] = False
@@ -379,13 +393,29 @@ class SwarmMission:
         d = self.goal_offsets - self.offsets  # every slot of a world arrives together (the farthest at SLOT_RATE_MPS)
         far = d.norm(dim=-1).amax(-1, keepdim=True).unsqueeze(-1)
         self.offsets = self.offsets + d * (SLOT_RATE_MPS * env.dt / far.clamp_min(1e-9)).clamp(max=1.0)
-        self.shift = _approach(self.shift, self.goal_shift, SHIFT_RATE_MPS * env.dt)
+        self._manoeuvre()
+        self.shift = _approach(self.shift, self.goal_shift + self.jink, (self.shift_rate * env.dt)[:, None])
         self.agl = self.agl + (self.goal_agl - self.agl).clamp(-AGL_RATE_MPS * env.dt, AGL_RATE_MPS * env.dt)
         self._update_targets()
         self.integral = ob.update_integral(self.integral, self.slot - s.p, self.alpha_d, env.dt)
         self._spawn_popups()
         self.timed_out = self.t >= self.episode_s - 1e-6
         return obs, collided, done | self.timed_out
+
+    def _manoeuvre(self):
+        """Leader manoeuvres: a new cruise speed, a sideways jink, or a return to the route centre."""
+        for w in (self.man_t <= self.t.to(self.man_t)).nonzero().flatten().tolist():
+            r = self.man_rng[w]
+            self.man_t[w] = float(self.t[w]) + r.uniform(1.5, 4.0)
+            kind = r.integers(3)
+            if kind == 0:
+                self.speed[w] = r.uniform(0.2, 1.0) * float(ob.cruise_speed_cap(self.alpha[w]))
+            else:
+                room = float(self.env.terrain.route_at(self.s)[w, 3]) - float(self.offsets[w, :, 1].abs().max()) - 1.5
+                side = r.uniform(1.5, 3.0) * r.choice((-1.0, 1.0)) if kind == 1 else 0.0
+                side = max(-room, min(room, side)) if room > 0 else 0.0
+                h = self.heading[w]
+                self.jink[w] = torch.cat((torch.stack((-h[1], h[0])) * side, h.new_zeros(1)))
 
     def _spawn_popups(self):
         """Obstacles that appear ahead of the formation centre (pushed further out if they would land on a drone)."""

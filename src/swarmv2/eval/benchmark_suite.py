@@ -113,6 +113,7 @@ def main(argv=None):
     parser.add_argument("--variants", default=",".join(VARIANTS))
     parser.add_argument("--drones", type=int, help="swarm size (default 8; scaling runs use 16, 32)")
     parser.add_argument("--popups", type=float, help="probability of a sudden obstacle pair per episode (1 = every)")
+    parser.add_argument("--leader", type=float, help="probability of leader speed changes and sharp jinks per episode")
     parser.add_argument("--comms", help="neighbour link: delay_steps,loss,pos_sigma_m,vel_sigma_mps (default perfect)")
     parser.add_argument("--smoke", action="store_true", help="fake runner, 8 seeds")
     args = parser.parse_args(argv)
@@ -122,10 +123,11 @@ def main(argv=None):
     comms = tuple(float(x) for x in args.comms.split(",")) if args.comms else None
     runners = fake_runners(variants) if args.smoke else real_runners(variants, checkpoint=args.checkpoint,
                                                                       episode_s=args.episode_s, comms=comms,
-                                                                      drones=args.drones, popups=args.popups)
+                                                                      drones=args.drones, popups=args.popups,
+                                                                      leader=args.leader)
     out = Path(args.out)
     config = None if args.smoke else {"checkpoint": args.checkpoint, "episode_s": args.episode_s, "comms": comms,
-                                        "drones": args.drones, "popups": args.popups}
+                                        "drones": args.drones, "popups": args.popups, "leader": args.leader}
     report = run_suite(runners, seeds, out, config)
     write_json_atomic(out / "benchmark.json", report)
     write_text_atomic(out / "benchmark.md", markdown_with_recovery(report))
