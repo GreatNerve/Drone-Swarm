@@ -2,7 +2,7 @@
 
 The gradient through the state transition decays by gamma_grad per control step; smooth penalties only.
 The wind estimator is trained jointly by supervised loss against the true body-frame wind. Checkpoints are saved
-every log_every iterations and on Ctrl+C; rerunning resumes weights, optimizer and RNG (the worlds restart).
+every log_every iterations and on Ctrl+C; rerunning resumes weights, optimizer, RNG and worlds exactly.
 """
 import argparse
 import json
@@ -76,13 +76,17 @@ def train(cfg=BPTTConfig(), fresh=False):
             opt.load_state_dict(data["optimizer"])
             rng.bit_generator.state = json.loads(data["numpy_rng"])
             torch.set_rng_state(data["torch_rng"].cpu())
+        if "env" in data:
+            env.load_state_dict(data["env"])
+            gen.set_state(data["gen_rng"].cpu())
         first, history = data["iteration"], data.get("history", [])
         print(f"Resuming {cfg.checkpoint} at iteration {first}", flush=True)
 
     def save(iteration):
         save_checkpoint(cfg.checkpoint, policy, estimator, cfg, iteration,
                         {"history": history, "optimizer": opt.state_dict(),
-                         "numpy_rng": json.dumps(rng.bit_generator.state), "torch_rng": torch.get_rng_state()})
+                         "numpy_rng": json.dumps(rng.bit_generator.state), "torch_rng": torch.get_rng_state(),
+                         "env": env.state_dict(), "gen_rng": gen.get_state()})
 
     completed = first
     try:

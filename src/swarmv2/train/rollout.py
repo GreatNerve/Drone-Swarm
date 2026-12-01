@@ -149,3 +149,19 @@ class FlightSim:
     def detach(self):
         s = self.state
         self.state = QuadState(s.p.detach(), s.v.detach(), s.q.detach(), s.omega.detach(), s.thrust.detach())
+
+    _FIELDS = ("alpha", "target_agl", "formation_weight", "target", "integral", "gust", "u_prev", "t")
+
+    def state_dict(self):
+        d = {k: getattr(self, k).detach().clone() for k in self._FIELDS}
+        d.update(state={k: v.detach().clone() for k, v in vars(self.state).items()}, params=vars(self.params).copy(),
+                 history=self.history.buffer.clone(), generator=self.generator.get_state())
+        return d
+
+    def load_state_dict(self, d):
+        for k in self._FIELDS:
+            setattr(self, k, d[k].to(self.device))
+        self.state = QuadState(**{k: v.to(self.device) for k, v in d["state"].items()})
+        self.params = type(self.params)(**{k: v.to(self.device) for k, v in d["params"].items()})
+        self.history.buffer = d["history"].to(self.device)
+        self.generator.set_state(d["generator"].cpu())
