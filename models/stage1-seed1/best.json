@@ -1,0 +1,96 @@
+{
+  "type": "evaluation",
+  "reason": "periodic",
+  "environment_steps": 600064,
+  "score": 0.9891334477158307,
+  "best": true,
+  "bc_coef": 0.0,
+  "plain_score": 0.9891334477158307,
+  "min_obstacle_clearance_m": null,
+  "success_rate": 1.0,
+  "mean_slot_rmse_m": 0.04346620913667748,
+  "events": 0,
+  "recovered_events": 0,
+  "scenarios": [
+    "hold",
+    "follow",
+    "turn",
+    "agile_leader"
+  ],
+  "seeds": [
+    5000,
+    5019
+  ],
+  "seconds": 9.0,
+  "summary": {
+    "hold": {
+      "episodes": 20,
+      "failures": 0,
+      "collisions": 0,
+      "success_rate": 1.0,
+      "mean_slot_rmse_m": 0.03027752465643684,
+      "slot_rmse_std_m": 0.0006689181809779543,
+      "slot_rmse_ci95_m": {
+        "low": 0.029984358337722606,
+        "high": 0.030570690975151072
+      },
+      "min_surface_clearance_m": 0.7625426039928794,
+      "events": 0,
+      "recovered_events": 0,
+      "mean_recovery_s_conditional": null,
+      "max_recovery_s_conditional": null
+    },
+    "follow": {
+      "episodes": 20,
+      "failures": 0,
+      "collisions": 0,
+      "success_rate": 1.0,
+      "mean_slot_rmse_m": 0.028167836016666448,
+      "slot_rmse_std_m": 0.0006777545334944237,
+      "slot_rmse_ci95_m": {
+        "low": 0.02787079699571182,
+        "high": 0.028464875037621077
+      },
+      "min_surface_clearance_m": 0.7625426039928794,
+      "events": 0,
+      "recovered_events": 0,
+      "mean_recovery_s_conditional": null,
+      "max_recovery_s_conditional": null
+    },
+    "turn": {
+      "episodes": 20,
+      "failures": 0,
+      "collisions": 0,
+      "success_rate": 1.0,
+      "mean_slot_rmse_m": 0.04075643467891267,
+      "slot_rmse_std_m": 0.00044321266825652646,
+      "slot_rmse_ci95_m": {
+        "low": 0.04056218816258938,
+        "high": 0.04095068119523596
+      },
+      "min_surface_clearance_m": 0.7625426039928794,
+      "events": 0,
+      "recovered_events": 0,
+      "mean_recovery_s_conditional": null,
+      "max_recovery_s_conditional": null
+    },
+    "agile_leader": {
+      "episodes": 20,
+      "failures": 0,
+      "collisions": 0,
+      "success_rate": 1.0,
+      "mean_slot_rmse_m": 0.07466304119469397,
+      "slot_rmse_std_m": 0.0005039551914599043,
+      "slot_rmse_ci95_m": {
+        "low": 0.0744421730938132,
+        "high": 0.07488390929557474
+      },
+      "min_surface_clearance_m": 0.7625426039928794,
+      "events": 0,
+      "recovered_events": 0,
+      "mean_recovery_s_conditional": null,
+      "max_recovery_s_conditional": null
+    }
+  },
+  "checkpoint": "best.pt"
+}

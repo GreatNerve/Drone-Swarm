@@ -1,0 +1,41 @@
+SwarmFlow preflight: checks this machine before the long training run
+
+System:  Windows 11 (AMD64), Python 3.12.4+meta, PyTorch 2.14.0+cu130
+CPU:     AMD64 Family 25 Model 24 Stepping 1, AuthenticAMD, 64 logical cores
+GPU:     NVIDIA GeForce RTX 4080
+Device:  cuda (NVIDIA GeForce RTX 4080) (--device auto)
+Workers: 16 (--workers auto: CPU count - 1, at most 16)
+
+[unit tests] -m pytest -q
+  log: C:\Users\rmayank\AppData\Local\Packages\metamxc\AC\Temp\swarmflow-preflight-ib_6e0ir\pytest.log
+  ok in 2 min
+
+[pipeline] -m swarmflow pipeline --smoke --models C:\Users\rmayank\AppData\Local\Packages\metamxc\AC\Temp\swarmflow-preflight-ib_6e0ir\smoke-models --allow-sleep --device cuda
+  log: C:\Users\rmayank\AppData\Local\Packages\metamxc\AC\Temp\swarmflow-preflight-ib_6e0ir\pipeline.log
+  ok in 5 min
+
+[status] -m swarmflow status --models C:\Users\rmayank\AppData\Local\Packages\metamxc\AC\Temp\swarmflow-preflight-ib_6e0ir\smoke-models
+  log: C:\Users\rmayank\AppData\Local\Packages\metamxc\AC\Temp\swarmflow-preflight-ib_6e0ir\status.log
+  ok in 0 min
+
+[benchmark] -m swarmflow benchmark --models C:\Users\rmayank\AppData\Local\Packages\metamxc\AC\Temp\swarmflow-preflight-ib_6e0ir\smoke-models --output C:\Users\rmayank\AppData\Local\Packages\metamxc\AC\Temp\swarmflow-preflight-ib_6e0ir\benchmark --seeds 1
+  log: C:\Users\rmayank\AppData\Local\Packages\metamxc\AC\Temp\swarmflow-preflight-ib_6e0ir\benchmark.log
+  ok in 2 min
+
+Preflight took 8 min.
+
+Estimated time on this machine (cuda, 16 workers; rough, +-30%):
+  stage 1                  23 min
+  stage 2                  28 min
+  stage 3                  1 h 12 min
+  showcase + quantization  16 min
+  make training            2 h 18 min  (stages + showcase + quantization, one seed)
+  make train-noteacher     1 h 51 min
+  make benchmark           15 min
+  [PASS] unit tests
+  [PASS] pipeline
+  [PASS] status
+  [PASS] benchmark
+  [PASS] outputs
+
+PREFLIGHT PASS: start the long run (make training, or make train-session HOURS=...)
