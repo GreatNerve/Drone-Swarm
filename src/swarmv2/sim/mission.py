@@ -19,11 +19,16 @@ MISSION_WIND = {"rolling": 6.0, "pillars": 6.0, "canyon": 8.0, "gates": 8.0, "he
                 "crossing": 8.0, "mixed": 10.0}
 POLICY_INPUTS = ("ego", "neighbors", "height_patch", "ray_clearances", "reference_velocity", "privileged")
 STATE_FIELDS = ("position", "velocity", "quaternion", "angular_velocity", "motor_thrust")
+REFERENCE_FIELDS = ("targets", "slots", "slot_velocity", "target_velocity")
+INJECTION_VELOCITIES = {"head_on": (-3.2, 0.0), "crossing_left": (0.0, -3.2), "crossing_right": (0.0, 3.2)}
+INJECTION_LEAD_S = 3.0
+INJECTION_HOLD_S = 8.0
 _TRAFFIC_COURSES = {
     "head_on": Course("rolling", "COLUMN", 24.0, -15.0, 22.0),
     "crossing": Course("rolling", "DIAMOND", 24.0, -15.0, 22.0),
     "mixed": Course("canyon", "COLUMN", 32.0, -16.0, 37.0),
 }
+TRAFFIC_CASES = tuple(_TRAFFIC_COURSES)
 
 
 @dataclass(frozen=True)
@@ -96,6 +101,8 @@ class MissionEnv:
             case, seed, formation)
         self.slot_velocity = np.gradient(self.slots, CONTROL_DT_S, axis=0)
         self.target_velocity = np.gradient(self.targets, CONTROL_DT_S, axis=0)
+        self.original_samples = len(self.times)
+        self.injections = []
         self.vehicle = VehicleConfig()
         self.tick = 0
         self.active = np.ones(worlds, dtype=bool)
@@ -138,6 +145,35 @@ class MissionEnv:
         return self.terrain.clearance(self.state.position.reshape(-1, 3), self.vehicle.radius_m,
                                       self.time_s).reshape(self.worlds, DRONES)
 
+    def inject_traffic(self, direction):
+        """Send an obstacle toward the lead slot and give it time to pass."""
+        if direction not in INJECTION_VELOCITIES:
+            raise ValueError(f"choose a traffic direction from {', '.join(INJECTION_VELOCITIES)}")
+        if self.finished:
+            raise ValueError("Reset the flight to add traffic.")
+        self._schedule_traffic(self.tick, direction)
+        return dict(self.injections[-1])
+
+    def _schedule_traffic(self, tick, direction):
+        intercept = tick + round(INJECTION_LEAD_S / CONTROL_DT_S)
+        slots = self.slots[min(intercept, len(self.slots) - 1)]
+        x, y, z = slots[int(np.argmax(slots[:, 0]))]
+        altitude = z - self.terrain.sample(x, y)
+        self.terrain.traffic.append(PassingSphere((float(x), float(y)), INJECTION_VELOCITIES[direction],
+                                                 intercept * CONTROL_DT_S, 0.75, float(altitude)))
+        kind = "head_on" if direction == "head_on" else "crossing"
+        passing_s = 4.0 if kind == "head_on" else 1.0
+        self.encounters += (Encounter(kind, intercept, intercept + round(passing_s / CONTROL_DT_S)),)
+        self.injections.append({"tick": tick, "direction": direction})
+        # Hold the final reference long enough to see traffic and formation recovery.
+        last_tick = intercept + round(INJECTION_HOLD_S / CONTROL_DT_S)
+        extra = last_tick + 1 - len(self.times)
+        if extra > 0:
+            self.times = CONTROL_DT_S * np.arange(last_tick + 1)
+            for name in REFERENCE_FIELDS:
+                field = getattr(self, name)
+                setattr(self, name, np.concatenate((field, np.repeat(field[-1:], extra, axis=0))))
+
     def snapshot(self):
         """Save only mutable state. The reference and terrain regenerate from the seed."""
         import torch
@@ -145,10 +181,19 @@ class MissionEnv:
         fields = {name: torch.from_numpy(getattr(self.state, name).copy()) for name in STATE_FIELDS}
         arrays = {name: torch.from_numpy(getattr(self, name).copy())
                   for name in ("active", "integral", "previous_action", "clearance", "peer")}
-        return {"tick": self.tick, "state": fields, "arrays": arrays,
+        return {"tick": self.tick, "state": fields, "arrays": arrays, "injections": [dict(row) for row in self.injections],
                 "gust": torch.from_numpy(self.wind.gust.copy()), "wind_rng": self.wind.rng.bit_generator.state}
 
     def restore(self, snapshot):
+        if self.injections:
+            count = len(self.injections)
+            del self.terrain.traffic[-count:]
+            self.encounters = self.encounters[:-count]
+            self.injections.clear()
+            for name in (*REFERENCE_FIELDS, "times"):
+                setattr(self, name, getattr(self, name)[:self.original_samples])
+        for row in snapshot.get("injections", ()):
+            self._schedule_traffic(row["tick"], row["direction"])
         self.tick = snapshot["tick"]
         # The constructor normalizes quaternions. Assign the saved state afterward to avoid rounding on resume.
         for name, value in snapshot["state"].items():

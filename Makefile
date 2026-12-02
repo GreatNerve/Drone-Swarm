@@ -1,5 +1,6 @@
 # train-stageN, continue-stageN and test-N are pattern rules; listing them in .PHONY would disable them.
 .PHONY: help install run view view-best view-baseline test tests test-list eval train train-ego train-swarm eval-swarm training run-train v1-run \
+	train-traffic eval-traffic view-traffic \
 	train-full train-full-multi train-smoke eval-smoke eval-stage1 eval-stage2 eval-stage3 \
 	showcase view-learned eval-heldout eval-noisy eval-dense status quantize eval-filter view-filter eval-robust \
 	v2-test v2-view v2-view-baseline v2-demo v2-smoke v2-info v2-benchmark v2-train-bptt \
@@ -36,6 +37,7 @@ V2_SCENARIO ?= rolling
 V2_BPTT_CHECKPOINT = $(V2_MODEL_DIR)/bptt.pt
 V2_PPO_CHECKPOINT = $(V2_MODEL_DIR)/ppo.pt
 V2_SWARM_CHECKPOINT ?= $(V2_MODEL_DIR)/swarm.pt
+V2_TRAFFIC_CHECKPOINT ?= $(V2_MODEL_DIR)/traffic-planner.pt
 V2_TRAIN_ARGS = --seed $(SEED) --device $(V2_DEVICE) --threads $(V2_THREADS)
 
 help:
@@ -45,6 +47,9 @@ help:
 	@echo "  make train                Run or resume eight-drone PPO for SEED=$(SEED)"
 	@echo "  make train-ego            Run or resume single-drone warm-up and PPO"
 	@echo "  make eval-swarm           Evaluate the eight-drone checkpoint on validation seeds"
+	@echo "  make train-traffic        Train the slot-offset planner from traffic demonstrations"
+	@echo "  make eval-traffic         Evaluate the planner on the three traffic courses"
+	@echo "  make view-traffic         Fly the learned traffic planner on the mixed course"
 	@echo "  make v2-train-smoke       Check training and resume with temporary checkpoints"
 	@echo "  make v2-test              Run the Swarm-V2 tests"
 	@echo ""
@@ -245,6 +250,17 @@ v2-train-ppo:
 
 eval-swarm:
 	$(PYTHON) -m swarmv2.eval.swarm "$(V2_SWARM_CHECKPOINT)" --device $(V2_DEVICE) --threads $(V2_THREADS) $(V2_EVAL_ARGS)
+
+train-traffic:
+	$(PYTHON) -m swarmv2.train.train_traffic $(V2_TRAIN_ARGS) --output "$(V2_TRAFFIC_CHECKPOINT)" $(V2_TRAFFIC_TRAIN_ARGS)
+
+eval-traffic:
+	$(PYTHON) -m swarmv2.eval.swarm "$(V2_TRAFFIC_CHECKPOINT)" --controller traffic-planner \
+		--device $(V2_DEVICE) --threads $(V2_THREADS) $(V2_EVAL_ARGS)
+
+view-traffic: V2_SCENARIO = mixed
+view-traffic:
+	$(PYTHON) -m swarmv2 view --traffic-planner "$(V2_TRAFFIC_CHECKPOINT)" --terrain $(V2_SCENARIO) $(V2_VIEW_ARGS)
 
 train-smoke:
 	$(PYTHON) -m swarmflow train \

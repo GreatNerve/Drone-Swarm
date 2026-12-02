@@ -9,6 +9,7 @@ import pytest
 
 from swarmv2.config import ViewerConfig
 from swarmv2.viewer.demo import DemoScene
+from swarmv2.viewer.mission_scene import MissionScene
 from swarmv2.viewer.scene import validate_frame
 from swarmv2.viewer.server import ASSETS, make_server
 
@@ -16,9 +17,10 @@ urlopen = build_opener(ProxyHandler({})).open
 
 
 @pytest.fixture()
-def base():
+def base(request):
     try:
-        server = make_server(DemoScene(seed=1000), ViewerConfig(port=0))
+        scene = getattr(request, "param", DemoScene)(seed=1000)
+        server = make_server(scene, ViewerConfig(port=0))
     except PermissionError as error:
         pytest.skip(f"local socket binding is disabled in this sandbox: {error}")
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -78,3 +80,25 @@ def test_reset_pause_and_rejected_requests(base):
         with pytest.raises(HTTPError) as error:
             post(base + "/api/reset", body, headers)
         assert error.value.code == code
+
+
+def traffic_scene(seed):
+    return MissionScene("rolling", seed=seed, controller_kind="traffic-teacher")
+
+
+@pytest.mark.parametrize("base", [traffic_scene], indirect=True)
+def test_inject_traffic_while_paused_and_download_recording(base):
+    assert get(base + "/api/terrain")["traffic_injection"]
+    post(base + "/api/pause", {"paused": True})
+    for count, direction in enumerate(("head_on", "crossing_right"), 1):
+        result = post(base + "/api/inject", {"direction": direction})
+        assert result == {"direction": direction, "tick": 0, "time_s": 0.0, "count": count}
+    frame = validate_frame(get(base + "/api/frame"))
+    assert frame["paused"] and len(frame["obstacles"]) == 2
+    recording = get(base + "/api/injections")
+    assert recording["case"] == "rolling"
+    assert recording["injections"] == [
+        {"tick": 0, "direction": "head_on"}, {"tick": 0, "direction": "crossing_right"},
+    ]
+    post(base + "/api/reset", {})
+    assert get(base + "/api/injections")["injections"] == []

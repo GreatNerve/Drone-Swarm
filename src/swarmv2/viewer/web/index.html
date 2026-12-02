@@ -50,6 +50,20 @@
         <label class="check" data-live><input id="rays" type="checkbox" checked> Raycast hits</label>
         <label class="check"><input id="ghosts" type="checkbox" checked> Slot ghosts</label>
       </div>
+      <section class="controls" id="traffic-controls" hidden>
+        <h2>Inject traffic</h2>
+        <label for="traffic-direction">Approach direction</label>
+        <select id="traffic-direction">
+          <option value="head_on">Head-on</option>
+          <option value="crossing_left">Crossing from left</option>
+          <option value="crossing_right">Crossing from right</option>
+        </select>
+        <div class="buttons">
+          <button id="inject-traffic" type="button" disabled>Add object</button>
+          <button id="save-traffic" type="button" disabled>Save for training</button>
+        </div>
+        <p class="hint" id="traffic-status" role="status"></p>
+      </section>
       <section class="trace" data-live>
         <h2>Layer 3 reasoning trace</h2>
         <p class="hint">Mock planner decisions every 1.5 s, after the deterministic verifier. Clamped fields and faults are marked.</p>

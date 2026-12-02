@@ -21,6 +21,7 @@ class PassingSphere:
     velocity: tuple
     encounter_s: float
     radius: float
+    altitude_agl: float = 2.0
 
     def xy(self, time_s):
         return np.asarray(self.point) + (np.asarray(time_s) - self.encounter_s)[..., None] * self.velocity
@@ -147,7 +148,7 @@ class TerrainField:
         centers = np.stack((x, y, self.sample(x, y) + 2.5), axis=-1)
         if self.traffic:
             xy = np.stack([sphere.xy(time_s) for sphere in self.traffic], axis=-2)
-            height = self.sample(xy[..., 0], xy[..., 1]) + 2.0
+            height = self.sample(xy[..., 0], xy[..., 1]) + [sphere.altitude_agl for sphere in self.traffic]
             centers = np.concatenate((centers, np.concatenate((xy, height[..., None]), axis=-1)), axis=-2)
         return centers
 

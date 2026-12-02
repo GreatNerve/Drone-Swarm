@@ -351,14 +351,27 @@ async function loadWorld() {
   }
   for (const node of document.querySelectorAll('[data-live]')) node.hidden = Boolean(terrain.replay);
   for (const node of document.querySelectorAll('[data-replay]')) node.hidden = !terrain.replay;
+  trafficControls.hidden = !terrain.traffic_injection;
+  trafficCount = terrain.traffic_injection ? (await api('/api/injections')).injections.length : 0;
+  trafficStatus.textContent = trafficCount ? `${trafficCount} injection(s) in this flight.` : '';
   $('trace').replaceChildren(); traceSeen = -1;
   addTrace((await api('/api/trace')).trace.slice(-8));
   previous = current = null;
+  syncTrafficControls();
   for (const t of trails) { t.count = 0; t.line.geometry.setDrawRange(0, 0); }
 }
 
 const resetButton = $('reset'), pauseButton = $('pause');
+const trafficControls = $('traffic-controls'), trafficStatus = $('traffic-status');
+const injectButton = $('inject-traffic'), saveTrafficButton = $('save-traffic');
 let controlVersion = 0, paused = false;
+let trafficCount = 0;
+
+function syncTrafficControls() {
+  const busy = resetButton.disabled;
+  injectButton.disabled = trafficControls.hidden || busy || Boolean(current?.metrics.finished);
+  saveTrafficButton.disabled = trafficControls.hidden || busy || trafficCount === 0;
+}
 
 function syncPause(value) {
   paused = value;
@@ -382,6 +395,7 @@ async function poll() {
     if (!frame.paused && (!previous || frame.time > previous.time)) pushTrails();
     updateHud(frame);
     syncPause(frame.paused);
+    syncTrafficControls();
     if (frame.decision && frame.decision.index > traceSeen) addTrace([frame.decision]);
   } catch (error) {
     showError(error);
@@ -393,6 +407,7 @@ async function poll() {
 resetButton.onclick = async () => {
   controlVersion++;
   resetButton.disabled = pauseButton.disabled = true;
+  syncTrafficControls();
   try {
     await api('/api/reset', {seed: parseInt($('seed').value, 10) || 0, formation: $('formation-select').value});
     syncPause(false);
@@ -401,11 +416,13 @@ resetButton.onclick = async () => {
     showError(error);
   } finally {
     resetButton.disabled = pauseButton.disabled = false;
+    syncTrafficControls();
   }
 };
 pauseButton.onclick = async () => {
   controlVersion++;
   resetButton.disabled = pauseButton.disabled = true;
+  syncTrafficControls();
   try {
     const state = await api('/api/pause', {paused: !paused});
     syncPause(state.paused);
@@ -413,6 +430,44 @@ pauseButton.onclick = async () => {
     showError(error);
   } finally {
     resetButton.disabled = pauseButton.disabled = false;
+    syncTrafficControls();
+  }
+};
+
+injectButton.onclick = async () => {
+  resetButton.disabled = pauseButton.disabled = true;
+  syncTrafficControls();
+  try {
+    const direction = $('traffic-direction');
+    const label = direction.selectedOptions[0].textContent;
+    const result = await api('/api/inject', {direction: direction.value});
+    trafficCount = result.count;
+    trafficStatus.textContent = `${label} object added at ${fmt(result.time_s)} s.`;
+  } catch (error) {
+    trafficStatus.textContent = error.message;
+  } finally {
+    resetButton.disabled = pauseButton.disabled = false;
+    syncTrafficControls();
+  }
+};
+
+saveTrafficButton.onclick = async () => {
+  resetButton.disabled = pauseButton.disabled = true;
+  syncTrafficControls();
+  try {
+    const recording = await api('/api/injections');
+    const url = URL.createObjectURL(new Blob([JSON.stringify(recording, null, 2)], {type: 'application/json'}));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `traffic-${recording.case}-${recording.seed}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    trafficStatus.textContent = `${recording.injections.length} injection(s) exported.`;
+  } catch (error) {
+    trafficStatus.textContent = error.message;
+  } finally {
+    resetButton.disabled = pauseButton.disabled = false;
+    syncTrafficControls();
   }
 };
 

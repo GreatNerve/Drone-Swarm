@@ -143,4 +143,46 @@ course.
 All 77 V2 tests passed. A temporary run using the saved single-drone PPO checkpoint completed
 one update in each of the four stages with eight parallel worlds. The smoke test also resumed the
 same mixed mission at the saved tick. The two-update smoke checkpoint produced a validation
-report and completed zero of three traffic flights. Full training and learned validation remain open.
+report and completed zero of three traffic flights.
+
+### Full run and moving-traffic validation
+
+The seed-0 checkpoint completed 960 PPO updates across all four stages. It completed 12 of 12 flights
+on rolling hills, pillars, canyon and gates on validation seeds 1000–1002. It completed zero of 36
+head-on, crossing and mixed flights on seeds 1000–1011. Replays of seeds 1000 and 1003 showed the
+lead drone colliding with the first sphere about 0.10–0.24 s before the scheduled intercept in all
+six flights. The learned validation reports are in `models/v2/seed-0/`.
+
+The geometric baseline plans a lateral pass for head-on traffic and a climb for crossing traffic
+using the simulator's scripted trajectories. It completed all 36 traffic flights on the same seeds,
+with 192 of 192 required gate crossings and 48 of 48 encounter recoveries. The minimum course and
+peer clearances were 0.256 m and 1.021 m. The report is
+`models/v2/seed-0/swarm-baseline-traffic-validation.json`.
+
+Two imitation trials trained a traffic-conditioned action correction for the saved PPO actor using
+geometric controller labels on training seeds 31–35 and 41–43. The second trial added labels on
+states visited by the first learner. Each completed zero of nine traffic flights on validation
+seeds 1000–1002. The direct-control checkpoint's traffic-avoidance gate remains open.
+
+### Learned slot-offset planner
+
+The observation-based teacher passed one full flight of each traffic course on seed 1000. The
+planner learned lateral and vertical offset magnitudes from 30,551 labels across eight training
+seeds and two worlds per course. The geometric controller tracks those offsets. The simulator
+provides idealized traffic tracks within 12 m and wind for the geometric controller.
+
+The planner completed all 36 regression flights on seeds 1000–1011 and all 30 fresh flights on
+seeds 1012–1021. Across both groups it recovered after 88 of 88 encounters and made 352 of 352
+required gate crossings. On the fresh seeds the minimum course clearance was 0.292 m and the
+longest measured recovery was 1.32 s. The scripted baseline passed the same 30 fresh flights
+with 0.215 m minimum course clearance and a 1.22 s longest recovery. Reports are
+`traffic-planner-regression.json`, `traffic-planner-validation.json` and
+`traffic-baseline-validation.json` under `models/v2/seed-0/`.
+
+The live injection pilot added head-on traffic at 3 s, a left-side crossing at 10 s and a
+right-side crossing at 20 s on rolling terrain. The last injection extended the flight from
+22 s to 31 s. The viewer recording was replayed during training on four training seeds with
+two worlds each. That planner finished all three recorded replays on validation seeds 1022–1024
+and recovered after all nine encounters. The recording, checkpoint, and report are
+`traffic-injection-pilot.json`, `traffic-injection-pilot.pt`, and
+`traffic-injection-pilot-validation.json` under `models/v2/seed-0/`.

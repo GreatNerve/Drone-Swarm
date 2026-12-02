@@ -22,11 +22,42 @@ The trainer writes `models/v2/seed-0/swarm.pt` after each update. Run `make trai
 ```sh
 make run V2_SCENARIO=mixed
 make eval-swarm V2_EVAL_ARGS='--cases head_on crossing mixed --seeds 1000 1001 1002'
+make eval-swarm V2_EVAL_ARGS='--controller baseline --cases head_on crossing mixed'
 make v2-train-smoke  # Exercise training and resume with temporary checkpoints
 make v2-test         # Run the Swarm-V2 tests
 ```
 
+The geometric baseline uses the scripted traffic trajectories to plan bypasses. Use
+`make v2-view-baseline V2_VIEW_ARGS='--terrain mixed'` to watch it fly the combined course. Its
+evaluation uses the same mission, gate checks, and formation recovery metrics as the neural policy.
+
 See [PROGRESS.md](PROGRESS.md) for the measured baseline and phase-gate status.
+
+### Learned traffic planner
+
+```sh
+make train-traffic  # Train a slot-offset planner from geometric demonstrations
+make eval-traffic   # Fly head-on, crossing and mixed validation courses
+make view-traffic   # Open the learned planner on the mixed course
+```
+
+In the viewer, choose **Head-on**, **Crossing from left**, or **Crossing from right** under
+**Inject traffic** and click **Add object**. You can inject while flying or paused. Use
+`make view-traffic V2_SCENARIO=rolling` for a course with no scheduled traffic. Click
+**Save for training** to download the injection timings from the current flight.
+A late injection extends the flight at the final formation slots so the traffic can pass.
+
+```sh
+make train-traffic V2_TRAFFIC_CHECKPOINT=models/v2/seed-0/traffic-custom.pt \
+  V2_TRAFFIC_TRAIN_ARGS='--injections "/path/to/traffic-rolling-1000.json"'
+make eval-traffic V2_TRAFFIC_CHECKPOINT=models/v2/seed-0/traffic-custom.pt \
+  V2_EVAL_ARGS='--injections "/path/to/traffic-rolling-1000.json"'
+make view-traffic V2_TRAFFIC_CHECKPOINT=models/v2/seed-0/traffic-custom.pt
+```
+
+Training replays the recording's course, formation, traffic directions and insertion times on
+training terrain and wind seeds. Evaluation replays the same timings on validation seeds. The
+planner uses simulated traffic tracks within 12 m and the geometric controller tracks its offsets.
 
 ## SwarmFlow v1
 

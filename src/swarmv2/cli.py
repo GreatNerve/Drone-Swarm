@@ -21,10 +21,11 @@ def main(argv=None):
     source = view.add_mutually_exclusive_group(required=True)
     source.add_argument("--demo", action="store_true",
                         help="Scripted swarm over procedural terrain with mock reasoning")
-    source.add_argument("--controller", choices=("baseline",),
-                        help="Run the 6-DoF simulator with the classical geometric baseline")
+    source.add_argument("--controller", choices=("baseline", "traffic-teacher"),
+                        help="Run the 6-DoF simulator with a geometric baseline or the traffic teacher")
     source.add_argument("--replay", type=Path, help="Play a recorded crosswind-hover run")
     source.add_argument("--checkpoint", type=Path, help="Fly the learned eight-drone swarm checkpoint")
+    source.add_argument("--traffic-planner", type=Path, help="Fly a learned slot-offset planner")
     view.add_argument("--port", type=int, default=ViewerConfig.port)
     view.add_argument("--seed", type=int, default=1000, help="Terrain and wind seed (default: validation seed 1000)")
     view.add_argument("--drones", type=int, default=DemoConfig.drones)
@@ -46,7 +47,9 @@ def main(argv=None):
             from .smoke import run
             raise SystemExit(0 if run() else 1)
         from .viewer.server import serve
-        if args.checkpoint or (args.controller and args.terrain in ("head_on", "crossing", "mixed")):
+        traffic_mission = args.terrain in ("head_on", "crossing", "mixed")
+        if args.checkpoint or args.traffic_planner or args.controller == "traffic-teacher" or (
+                args.controller == "baseline" and traffic_mission):
             import torch
             from .sim.mission import CASES, DRONES
             from .viewer.mission_scene import MissionScene
@@ -54,7 +57,9 @@ def main(argv=None):
             if args.terrain not in CASES or args.drones != DRONES:
                 raise ValueError(f"swarm missions require {DRONES} drones and a terrain from {', '.join(CASES)}")
             torch.set_num_threads(2)
-            scene = MissionScene(args.terrain, seed=args.seed, checkpoint=args.checkpoint, formation=args.formation)
+            scene = MissionScene(args.terrain, seed=args.seed, checkpoint=args.traffic_planner or args.checkpoint,
+                                 formation=args.formation,
+                                 controller_kind="traffic-planner" if args.traffic_planner else args.controller)
         elif args.controller:
             from .viewer.sim_scene import SimulationScene
             scene = SimulationScene(DemoConfig(drones=args.drones), seed=args.seed,

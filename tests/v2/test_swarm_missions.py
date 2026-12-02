@@ -3,6 +3,9 @@ import pytest
 import torch
 
 from swarmv2.config import VehicleConfig
+from swarmv2.controllers.mission_baseline import MissionBaseline
+from swarmv2.controllers.traffic import TrafficFollower, TrafficSensor
+from swarmv2.eval.swarm import evaluate_case
 from swarmv2.policy.ego_policy import EgoPolicy
 from swarmv2.policy.swarm_net import SwarmPolicy
 from swarmv2.sim.mission import CASES, DRONES, MissionEnv, build_mission, pair_clearance
@@ -80,3 +83,51 @@ def test_mission_viewer_uses_same_traffic_and_eight_slots_after_restart():
     reset = scene.restart(1001, DRONES, scene.formation)
     assert reset.seed == 1001
     assert validate_frame(reset.frame(0.0))["time"] == 0.0
+
+
+@pytest.mark.parametrize("controller", (MissionBaseline, TrafficFollower))
+def test_baseline_and_traffic_teacher_recover_through_both_mixed_mission_gates(controller):
+    row = evaluate_case("mixed", 1000, controller)
+    assert row["completed"]
+    assert row["min_terrain_clearance_m"] > 0.0
+    assert row["min_peer_clearance_m"] > 0.0
+    assert row["gate_crossings"] == row["gate_crossings_required"] == 16
+    assert [event["kind"] for event in row["events"]] == ["crossing", "head_on"]
+    assert all(event["recovered"] for event in row["events"])
+
+
+def test_adding_traffic_preserves_existing_tracks():
+    env = MissionEnv("rolling", 1000)
+    sensor = TrafficSensor()
+    sensor.observe(env)
+    env.inject_traffic("crossing_left")
+    assert not sensor.observe(env)[1].any()
+    env.tick += 1
+    assert sensor.observe(env)[1][..., 0].any()
+    env.inject_traffic("crossing_right")
+    env.tick += 1
+    tracked = sensor.observe(env)[1]
+    assert tracked[..., 0].any()
+    assert not tracked[..., 1].any()
+    env.tick += 1
+    assert sensor.observe(env)[1][..., 1].any()
+
+
+def test_snapshot_restores_a_late_injection_and_the_extended_flight():
+    env = MissionEnv("rolling", 1000)
+    env.tick = len(env.times) - 2
+    original_finish = env.times[-1]
+    record = env.inject_traffic("head_on")
+    assert env.times[-1] > original_finish
+    encounter = env.encounters[-1]
+    center = env.terrain.sphere_centers(env.times[encounter.tick])[0]
+    lead = np.argmax(env.slots[encounter.tick, :, 0])
+    np.testing.assert_allclose(center, env.slots[encounter.tick, lead])
+
+    snapshot = env.snapshot()
+    for restored in (MissionEnv("rolling", 1000), env):
+        restored.restore(snapshot)
+        assert restored.injections == [record]
+        assert restored.encounters[-1] == encounter
+        assert len(restored.terrain.traffic) == 1
+        np.testing.assert_array_equal(restored.times, env.times)

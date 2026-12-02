@@ -5,6 +5,8 @@ GET  /api/frame     the current frame of the scene source
 GET  /api/trace     every Layer 3 decision made so far
 POST /api/reset     {"seed", "drones", "formation"} -> restart the scene
 POST /api/pause     {"paused": bool}
+POST /api/inject    {"direction": str} -> add traffic in the current scene
+GET  /api/injections recorded timings for training
 """
 import json
 import threading
@@ -100,6 +102,9 @@ def make_server(scene, config=None, scene_factory=None):
                     now = 0.0 if clock.origin is None else clock.now()
                     self.respond({"time": round(now, 3), "trace": scene.trace(now)})
                     return
+                if route == "/api/injections" and getattr(scene, "traffic_injection", False):
+                    self.respond(scene.traffic_recording())
+                    return
             if route not in STATIC:
                 self.respond({"error": "Not found"}, 404)
                 return
@@ -136,6 +141,8 @@ def make_server(scene, config=None, scene_factory=None):
                     elif route == "/api/pause":
                         state["clock"].pause(bool(data.get("paused", True)))
                         self.respond({"ok": True, "paused": state["clock"].paused_at is not None})
+                    elif route == "/api/inject" and getattr(state["scene"], "traffic_injection", False):
+                        self.respond(state["scene"].inject_traffic(state["clock"].now(), data.get("direction")))
                     else:
                         self.respond({"error": "Not found"}, 404)
             except (ValueError, TypeError) as error:
