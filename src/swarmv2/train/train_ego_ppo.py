@@ -8,8 +8,8 @@ import torch
 from ..device import DEVICES
 from ..io.files import load_torch
 from ..policy.ego_policy import EgoPolicy
-from ..policy.wind_estimator import FLIGHT_HISTORY_FEATURES, WindEstimator
-from .common import checkpoint_save, checkpoint_start, collect_rollout, observer, ppo_update, seed_update, setup
+from ..policy.inference import ObservationEncoder, load_wind
+from .common import checkpoint_save, checkpoint_start, collect_rollout, ppo_update, seed_update, setup
 from .swarm_env import SwarmEnv, SwarmEnvConfig
 
 DEFAULT_OUTPUT = "models/v2/phase2/ppo.pt"
@@ -22,10 +22,7 @@ def run(updates=100, worlds=32, rollout=128, seed=0, checkpoint=None, output=DEF
         raise ValueError("choose either --checkpoint to warm-start or --resume to continue")
     policy = EgoPolicy().to(target_device)
     source = load_torch(checkpoint or resume) if checkpoint or resume else {}
-    estimator = None
-    if "wind" in source:
-        estimator = WindEstimator(features=FLIGHT_HISTORY_FEATURES).to(target_device).eval()
-        estimator.load_state_dict(source["wind"])
+    estimator = load_wind(source, target_device)
     if checkpoint:
         policy.load_state_dict(source["model"])
     optimizer = torch.optim.AdamW(policy.parameters(), lr=3e-4)
@@ -42,7 +39,7 @@ def run(updates=100, worlds=32, rollout=128, seed=0, checkpoint=None, output=DEF
         agility = (0.0, 0.5, 1.0)[update % 3]
         env.mode = replace(env.mode, agility_alpha=agility, flight_mode="AGILE" if agility > 0.5 else "STEADY",
                            cruise_speed_cap_mps=1.2 + 2.8 * agility)
-        inputs = observer(target_device, ("ego",), estimator)
+        inputs = ObservationEncoder(target_device, ("ego",), estimator)
 
         def forward(ego):
             return policy.distribution(ego)

@@ -1,5 +1,5 @@
 # train-stageN, continue-stageN and test-N are pattern rules; listing them in .PHONY would disable them.
-.PHONY: help install run view view-best view-baseline test tests test-list eval train training run-train v1-run \
+.PHONY: help install run view view-best view-baseline test tests test-list eval train train-ego train-swarm eval-swarm training run-train v1-run \
 	train-full train-full-multi train-smoke eval-smoke eval-stage1 eval-stage2 eval-stage3 \
 	showcase view-learned eval-heldout eval-noisy eval-dense status quantize eval-filter view-filter eval-robust \
 	v2-test v2-view v2-view-baseline v2-demo v2-smoke v2-info v2-benchmark v2-train-bptt \
@@ -27,15 +27,24 @@ V2_BPTT_UPDATES ?= 200
 V2_PPO_WORLDS ?= 32
 V2_PPO_ROLLOUT ?= 128
 V2_PPO_UPDATES ?= 500
+V2_SWARM_WORLDS ?= 8
+V2_SWARM_ROLLOUT ?= 96
+V2_SWARM_UPDATES ?= 240
+V2_SWARM_MINIBATCH ?= 64
+V2_SWARM_STAGES ?= 3.1 3.2 3.3 3.4
+V2_SCENARIO ?= rolling
 V2_BPTT_CHECKPOINT = $(V2_MODEL_DIR)/bptt.pt
 V2_PPO_CHECKPOINT = $(V2_MODEL_DIR)/ppo.pt
+V2_SWARM_CHECKPOINT ?= $(V2_MODEL_DIR)/swarm.pt
 V2_TRAIN_ARGS = --seed $(SEED) --device $(V2_DEVICE) --threads $(V2_THREADS)
 
 help:
 	@echo "Swarm-V2 commands:"
 	@echo "  make install              Install the Python environment with uv"
-	@echo "  make run                  Start the live 6-DoF baseline viewer (port 8770)"
-	@echo "  make train                Run or resume BPTT and single-drone PPO for SEED=$(SEED)"
+	@echo "  make run                  Fly the trained swarm or baseline (port 8770)"
+	@echo "  make train                Run or resume eight-drone PPO for SEED=$(SEED)"
+	@echo "  make train-ego            Run or resume single-drone warm-up and PPO"
+	@echo "  make eval-swarm           Evaluate the eight-drone checkpoint on validation seeds"
 	@echo "  make v2-train-smoke       Check training and resume with temporary checkpoints"
 	@echo "  make v2-test              Run the Swarm-V2 tests"
 	@echo ""
@@ -86,11 +95,15 @@ help:
 install:
 	uv sync --python $(PY_VERSION) --extra dev --extra report --cache-dir .uv-cache
 
-run: v2-view-baseline
+run:
+	$(PYTHON) -m swarmv2 view --terrain $(V2_SCENARIO) \
+		$(if $(wildcard $(V2_SWARM_CHECKPOINT)),--checkpoint "$(V2_SWARM_CHECKPOINT)",--controller baseline) $(V2_VIEW_ARGS)
 
 v1-run: view
 
-train: v2-train-ego-ppo
+train train-swarm: v2-train-ppo
+
+train-ego: v2-train-ego-ppo
 
 training:
 	$(PYTHON) -m swarmflow pipeline --seeds $(SEED) $(PARALLEL)
@@ -224,7 +237,14 @@ v2-train-smoke:
 	$(PYTHON) -m swarmv2.train.preflight
 
 v2-train-ppo:
-	$(PYTHON) -m swarmv2.train.train_ppo
+	@if [ ! -f "$(V2_SWARM_CHECKPOINT)" ] && [ ! -f "$(V2_PPO_CHECKPOINT)" ]; then $(MAKE) v2-train-ego-ppo; fi
+	$(PYTHON) -m swarmv2.train.train_ppo $(V2_TRAIN_ARGS) --stages $(V2_SWARM_STAGES) \
+		--worlds $(V2_SWARM_WORLDS) --rollout $(V2_SWARM_ROLLOUT) --minibatch $(V2_SWARM_MINIBATCH) \
+		--updates-per-stage $(V2_SWARM_UPDATES) --output "$(V2_SWARM_CHECKPOINT)" \
+		$(if $(wildcard $(V2_SWARM_CHECKPOINT)),--resume "$(V2_SWARM_CHECKPOINT)",--ego-checkpoint "$(V2_PPO_CHECKPOINT)")
+
+eval-swarm:
+	$(PYTHON) -m swarmv2.eval.swarm "$(V2_SWARM_CHECKPOINT)" --device $(V2_DEVICE) --threads $(V2_THREADS) $(V2_EVAL_ARGS)
 
 train-smoke:
 	$(PYTHON) -m swarmflow train \

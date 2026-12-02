@@ -6,18 +6,27 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run 
 
 ```sh
 make install       # Set up Python 3.12 and project dependencies
-make run           # Open the live 6-DoF baseline at http://127.0.0.1:8770
-make train         # Warm up the single-drone policy, then train it with Beta-PPO
+make train         # Train the eight-drone 6-DoF swarm with Beta-PPO
+make run           # Fly the saved checkpoint at http://127.0.0.1:8770
+make eval-swarm    # Evaluate learned flights on validation seeds
 ```
 
-Run the viewer and training in separate terminals if you want both open. `make train` saves `bptt.pt` and `ppo.pt` under `models/v2/seed-0/`. After Ctrl+C, run `make train` again with the same settings to continue from the last completed update. Use `SEED=1` for another run, `V2_DEVICE=cuda` on a CUDA training machine, or `V2_THREADS=4` to change the CPU thread count. The update budgets are `V2_BPTT_UPDATES` and `V2_PPO_UPDATES`.
+`make train` uses the single-drone PPO checkpoint in `models/v2/seed-0/ppo.pt` to initialize the swarm actor and wind estimator. If the checkpoint is missing, Make runs the single-drone warm-up and PPO first. `make train-ego` runs those single-drone stages on their own.
+
+The swarm learns to follow a moving reference and keep its eight assigned slots. The curriculum starts on hills, adds pillar fields and gates, then adds canyon routes, head-on objects, and crossing traffic. Its final stage includes a single mission combining hills, a canyon, pillars, gates, head-on traffic, crossing traffic, and wind. Earlier courses stay in the rotation. Training includes downwash and detects terrain, obstacle, and peer collisions between control samples.
+
+The trainer writes `models/v2/seed-0/swarm.pt` after each update. Run `make train` again with the same settings after Ctrl+C to continue from that update, including an active mission. The defaults are eight parallel worlds and 240 updates per stage. Set `SEED=1` for another run, `V2_DEVICE=cuda` on a CUDA machine, or `V2_THREADS=4` to change the CPU thread count. `V2_SWARM_UPDATES` changes the per-stage budget. Increasing it after all stages complete extends the final stage.
+
+`make run` loads the swarm checkpoint if it exists and uses the geometric baseline otherwise. Restart `make run` after the first checkpoint is written. In learned mode, use Reset to load the most recent saved checkpoint. Set `V2_SCENARIO` to `rolling`, `pillars`, `canyon`, `gates`, `head_on`, `crossing`, or `mixed` to choose a flight. `make eval-swarm` writes `swarm-validation.json` next to the checkpoint on validation seeds 1000–1002. It reports route completion, tracking error, clearance, gate crossings, and formation recovery after encounters.
 
 ```sh
+make run V2_SCENARIO=mixed
+make eval-swarm V2_EVAL_ARGS='--cases head_on crossing mixed --seeds 1000 1001 1002'
 make v2-train-smoke  # Exercise training and resume with temporary checkpoints
 make v2-test         # Run the Swarm-V2 tests
 ```
 
-`make train` covers the single-drone stage. See [PROGRESS.md](PROGRESS.md) for the measured baseline and phase-gate status.
+See [PROGRESS.md](PROGRESS.md) for the measured baseline and phase-gate status.
 
 ## SwarmFlow v1
 

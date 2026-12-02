@@ -38,7 +38,7 @@ COURSE_DEFINITIONS = {
 }
 
 
-def _positions(name, course, terrain, times, offsets, target_agl):
+def reference_positions(name, course, terrain, times, offsets, target_agl):
     progress = np.clip(times / course.travel_s, 0.0, 1.0)
     x = course.start_x + (course.finish_x - course.start_x) * (0.5 - 0.5 * np.cos(np.pi * progress))
 
@@ -93,7 +93,7 @@ class BaselineFlight:
         terrain_extent = {"size_m": 110.0, "cells": 111} if name == "gates" else {}
         self.terrains = [make_terrain(course.terrain_kind, seed=seed, **terrain_extent) for seed in self.seeds]
         offsets = formation_offsets(self.formation, drones, scale)
-        references = [_positions(name, course, terrain, self.times, offsets, target_agl)
+        references = [reference_positions(name, course, terrain, self.times, offsets, target_agl)
                       for terrain in self.terrains]
         self.targets = np.stack([target for target, _ in references], axis=1)
         self.slots = np.stack([slots for _, slots in references], axis=1)

@@ -13,6 +13,19 @@ def pillar_course_y(x):
     return 2.5 * np.sin((x - 10.0) / 7.0)
 
 
+@dataclass(frozen=True)
+class PassingSphere:
+    """Traffic that passes an encounter point at a scheduled time."""
+
+    point: tuple
+    velocity: tuple
+    encounter_s: float
+    radius: float
+
+    def xy(self, time_s):
+        return np.asarray(self.point) + (np.asarray(time_s) - self.encounter_s)[..., None] * self.velocity
+
+
 def _smoothstep(edge0, edge1, value):
     t = np.clip((np.asarray(value, dtype=float) - edge0) / (edge1 - edge0), 0.0, 1.0)
     return t * t * (3.0 - 2.0 * t)
@@ -48,6 +61,7 @@ class TerrainField:
     dynamic_spheres: list = field(default_factory=list)
     canyon_x: tuple = (-6.0, 20.0)
     canyon_width_m: float = 7.0
+    traffic: list[PassingSphere] = field(default_factory=list)
 
     def __post_init__(self):
         if self.kind not in TERRAIN_KINDS:
@@ -115,9 +129,12 @@ class TerrainField:
 
     def obstacles(self, time_s=0.0):
         rows = list(self.fixed_obstacles)
-        for center, sphere in zip(self.sphere_centers(time_s), self.dynamic_spheres):
-            rows.append({"kind": "sphere", "p": center.tolist(), "radius": sphere["radius"]})
+        for center, radius in zip(self.sphere_centers(time_s), self.sphere_radii()):
+            rows.append({"kind": "sphere", "p": center.tolist(), "radius": radius})
         return rows
+
+    def sphere_radii(self):
+        return [sphere["radius"] for sphere in self.dynamic_spheres] + [sphere.radius for sphere in self.traffic]
 
     def sphere_centers(self, time_s):
         """Continuous obstacle motion with shape time.shape + (spheres, 3)."""
@@ -127,7 +144,12 @@ class TerrainField:
         # Keep the original travel speed scale while making the turnarounds continuous.
         x = -5.0 + 20.0 * np.cos(speed * times / np.pi + phase)
         y = np.broadcast_to([sphere["lane"] for sphere in self.dynamic_spheres], x.shape)
-        return np.stack((x, y, self.sample(x, y) + 2.5), axis=-1)
+        centers = np.stack((x, y, self.sample(x, y) + 2.5), axis=-1)
+        if self.traffic:
+            xy = np.stack([sphere.xy(time_s) for sphere in self.traffic], axis=-2)
+            height = self.sample(xy[..., 0], xy[..., 1]) + 2.0
+            centers = np.concatenate((centers, np.concatenate((xy, height[..., None]), axis=-1)), axis=-2)
+        return centers
 
     def collision_primitives(self, time_s=0.0):
         return primitives(self.obstacles(time_s))
@@ -180,10 +202,10 @@ class TerrainField:
         static = primitives(self.fixed_obstacles)
         if static:
             distance = np.minimum(distance, signed_distance(static, midpoint.reshape(-1, 3)).reshape(distance.shape))
-        if self.dynamic_spheres:
+        if self.dynamic_spheres or self.traffic:
             subtimes = times[:-1, None] + np.diff(times)[:, None] * fractions
             centers = self.sphere_centers(subtimes)
-            radii = np.asarray([sphere["radius"] for sphere in self.dynamic_spheres])
+            radii = np.asarray(self.sphere_radii())
             moving_dist = np.linalg.norm(midpoint[..., None, :] - centers[:, None, ...], axis=-1) - radii
             distance = np.minimum(distance, moving_dist.min(axis=-1))
         return distance.min(axis=-1) - radius

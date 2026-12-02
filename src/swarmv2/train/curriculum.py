@@ -22,6 +22,13 @@ STAGES = {
     "3.4": StageSpec("3.4", "gates", 8, 10.0, 40.0, 0.95, 0.35),
 }
 
+MISSION_CASES = {
+    "3.1": ("rolling",),
+    "3.2": ("pillars", "gates", "rolling"),
+    "3.3": ("head_on", "crossing", "canyon", "rolling", "pillars", "gates"),
+    "3.4": ("mixed", "head_on", "crossing", "canyon", "rolling", "pillars", "gates"),
+}
+
 
 def stage_spec(name):
     if name not in STAGES:

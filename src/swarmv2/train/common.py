@@ -8,7 +8,6 @@ import torch
 from ..device import resolve
 from ..io.files import load_torch, save_torch_atomic
 from ..policy.ego_policy import EgoPolicy
-from ..policy.wind_estimator import push_history
 from ..seeds import TRAIN, check
 
 
@@ -92,29 +91,8 @@ def collect_rollout(env, observe, forward, rollout):
     return observations, actions, log_probs, rewards, terminals, values, bootstrap
 
 
-def observer(device, keys, estimator=None):
-    history = None
-
-    def observe(observation, env):
-        nonlocal history
-        tensors = {key: torch.as_tensor(observation[key], dtype=torch.float32, device=device) for key in keys}
-        ego = tensors["ego"]
-        if estimator is None:
-            estimate = torch.zeros_like(ego[..., 15:18])
-        else:
-            action = torch.as_tensor(env.previous_action, dtype=ego.dtype, device=device)
-            if history is None:
-                history = ego.new_zeros((*ego.shape[:-1], 16, 13))
-            history = push_history(history, ego, action)
-            estimate = estimator(history)
-        tensors["ego"] = torch.cat((ego[..., :15], estimate, ego[..., 18:]), dim=-1)
-        return tensors
-
-    return observe
-
-
 def ppo_update(evaluate, optimizer, policy, observations, actions, log_probs, rewards, terminals, values,
-               bootstrap, entropy_weight):
+               bootstrap, entropy_weight, *, valid=None, minibatch=None):
     """Fit one clipped-PPO batch, bootstrapping at the rollout boundary."""
     values = torch.stack(values)
     rewards = torch.stack(rewards)
@@ -126,20 +104,25 @@ def ppo_update(evaluate, optimizer, policy, observations, actions, log_probs, re
         last = rewards[index] + 0.99 * bootstrap * mask - values[index] + 0.99 * 0.95 * mask * last
         advantages[index] = last
         bootstrap = values[index]
-    returns = (advantages + values).reshape(-1)
-    advantages = advantages.reshape(-1)
+    selection = slice(None) if valid is None else torch.stack(valid).reshape(-1)
+    returns = (advantages + values).flatten(0, 1)[selection]
+    advantages = advantages.flatten(0, 1)[selection]
     advantages = (advantages - advantages.mean()) / advantages.std(unbiased=False).clamp_min(1e-6)
-    inputs = {key: torch.cat([obs[key] for obs in observations]) for key in observations[0]}
-    actions = torch.cat(actions).clamp(1e-6, 1.0 - 1e-6)
-    old_log_prob = torch.cat(log_probs).reshape(-1)
-    for epoch in range(4):
-        distribution, value = evaluate(**inputs)
-        log_ratio = distribution.log_prob(actions).sum(-1).reshape(-1) - old_log_prob
-        ratio = log_ratio.exp()
-        if epoch and (ratio - 1 - log_ratio).mean().item() > 0.03:
-            break
-        policy_loss = -torch.minimum(ratio * advantages, ratio.clamp(0.8, 1.2) * advantages).mean()
-        value_loss = torch.nn.functional.mse_loss(value.reshape(-1), returns)
-        loss = policy_loss + 0.5 * value_loss - entropy_weight * distribution.entropy().sum(-1).mean()
-        optimize(loss, optimizer, policy.parameters())
+    inputs = {key: torch.cat([obs[key] for obs in observations])[selection] for key in observations[0]}
+    actions = torch.cat(actions)[selection].clamp(1e-6, 1.0 - 1e-6)
+    old_log_prob = torch.cat(log_probs)[selection]
+    loss = None
+    for _ in range(4):
+        batches = (slice(None),) if minibatch is None else torch.randperm(len(actions), device=actions.device).split(minibatch)
+        for rows in batches:
+            distribution, value = evaluate(**{key: item[rows] for key, item in inputs.items()})
+            log_ratio = distribution.log_prob(actions[rows]).sum(-1) - old_log_prob[rows]
+            ratio = log_ratio.exp()
+            if loss is not None and (ratio - 1 - log_ratio).mean().item() > 0.03:
+                return loss.item()
+            advantage = advantages[rows]
+            policy_loss = -torch.minimum(ratio * advantage, ratio.clamp(0.8, 1.2) * advantage).mean()
+            value_loss = torch.nn.functional.mse_loss(value, returns[rows])
+            loss = policy_loss + 0.5 * value_loss - entropy_weight * distribution.entropy().sum(-1).mean()
+            optimize(loss, optimizer, policy.parameters())
     return loss.item()

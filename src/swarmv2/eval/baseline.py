@@ -17,16 +17,19 @@ RMSE_TRACK_M = 0.50
 TERMINAL_ERROR_M = 0.35
 
 
-def _gate_crossings(positions, terrain, radius):
+def gate_crossings(positions, terrain, radius):
     """Count drones crossing each actual gate opening rather than going above or around it."""
     start, end = positions[:-1], positions[1:]
     dx = end[..., 0] - start[..., 0]
     crossed = 0
     for gate in terrain.fixed_obstacles:
+        if gate["kind"] != "gate":
+            continue
         fraction = (gate["x"] - start[..., 0]) / np.where(dx > 0, dx, 1.0)
         point = start + fraction[..., None] * (end - start)
         fits = ((dx > 0) & (fraction > 0) & (fraction <= 1)
                 & (np.abs(point[..., 1] - gate["y"]) + radius < (gate["width"] - gate["post"]) / 2)
+                & (point[..., 2] - radius > gate["base"])
                 & (point[..., 2] + radius < gate["base"] + gate["height"]))
         crossed += int(fits.any(axis=0).sum())
     return crossed
@@ -71,7 +74,7 @@ def run_course(name, seeds=SEEDS):
             report["route_progress"] = float(covered)
             completed &= bool(covered >= 0.95)
         if name == "gates":
-            report["gate_crossings"] = _gate_crossings(route, terrain, radius)
+            report["gate_crossings"] = gate_crossings(route, terrain, radius)
             completed &= report["gate_crossings"] == DRONES * len(terrain.fixed_obstacles)
         if name == "stacked_hover":
             report["peak_downwash_n"] = float(-downwash_force(route)[..., 2].min())

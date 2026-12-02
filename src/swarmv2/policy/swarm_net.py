@@ -49,21 +49,31 @@ if torch is not None:
             self.neighbors = TopKAttention(neighbor_features, hidden // 2)
             self.terrain = TerrainEncoder(hidden=hidden // 2)
             self.fuse = nn.Sequential(nn.Linear(hidden + hidden, hidden), nn.LayerNorm(hidden), nn.GELU())
+            self.reference = nn.Linear(3, hidden, bias=False)
             self.alpha = nn.Linear(hidden, 4)
             self.beta = nn.Linear(hidden, 4)
             self.critic = nn.Sequential(nn.Linear(hidden + 8, hidden // 2), nn.GELU(), nn.Linear(hidden // 2, 1))
 
-        def forward(self, ego, neighbors, height_patch, ray_clearances, privileged=None):
+        def warm_start(self, weights):
+            """Initialize the actor to the ego checkpoint's mean CTBR commands."""
+            self.ego.load_state_dict(weights)
+            for head in (self.alpha, self.beta):
+                nn.init.zeros_(head.weight)
+                nn.init.zeros_(head.bias)
+
+        def forward(self, ego, neighbors, height_patch, ray_clearances, privileged=None, reference_velocity=None):
             ego_hidden = self.ego.trunk(ego)
             neighbor_hidden = self.neighbors(neighbors)
             terrain_hidden = self.terrain(height_patch, ray_clearances)
             fused = self.fuse(torch.cat((ego_hidden, neighbor_hidden, terrain_hidden), dim=-1))
-            alpha = torch.nn.functional.softplus(self.alpha(fused)) + 1.01
-            beta = torch.nn.functional.softplus(self.beta(fused)) + 1.01
+            if reference_velocity is not None:
+                fused = fused + self.reference(reference_velocity)
+            alpha = torch.nn.functional.softplus(self.ego.alpha(ego_hidden) + self.alpha(fused)) + 1.01
+            beta = torch.nn.functional.softplus(self.ego.beta(ego_hidden) + self.beta(fused)) + 1.01
             if privileged is None:
                 privileged = torch.zeros(*fused.shape[:-1], 8, device=fused.device, dtype=fused.dtype)
             value = self.critic(torch.cat((fused, privileged), dim=-1)).squeeze(-1)
-            return torch.distributions.Beta(alpha, beta), value
+            return torch.distributions.Beta(4.0 * alpha, 4.0 * beta), value
 else:
     class SwarmPolicy:
         def __init__(self, *args, **kwargs):

@@ -24,12 +24,14 @@ def main(argv=None):
     source.add_argument("--controller", choices=("baseline",),
                         help="Run the 6-DoF simulator with the classical geometric baseline")
     source.add_argument("--replay", type=Path, help="Play a recorded crosswind-hover run")
+    source.add_argument("--checkpoint", type=Path, help="Fly the learned eight-drone swarm checkpoint")
     view.add_argument("--port", type=int, default=ViewerConfig.port)
     view.add_argument("--seed", type=int, default=1000, help="Terrain and wind seed (default: validation seed 1000)")
     view.add_argument("--drones", type=int, default=DemoConfig.drones)
     view.add_argument("--formation", choices=FORMATIONS)
     view.add_argument("--terrain", choices=("rolling", "canyon", "pillars", "gates", "dynamic",
-                                           "crosswind_hover", "stacked_hover"), default="rolling")
+                                           "crosswind_hover", "stacked_hover", "head_on", "crossing", "mixed"),
+                      default="rolling")
     view.add_argument("--no-browser", action="store_true")
     commands.add_parser("info", help="Show Python, PyTorch and the compute device")
     commands.add_parser("smoke", help="Run the browser-free Phase 0 gate smoke test")
@@ -44,7 +46,16 @@ def main(argv=None):
             from .smoke import run
             raise SystemExit(0 if run() else 1)
         from .viewer.server import serve
-        if args.controller:
+        if args.checkpoint or (args.controller and args.terrain in ("head_on", "crossing", "mixed")):
+            import torch
+            from .sim.mission import CASES, DRONES
+            from .viewer.mission_scene import MissionScene
+
+            if args.terrain not in CASES or args.drones != DRONES:
+                raise ValueError(f"swarm missions require {DRONES} drones and a terrain from {', '.join(CASES)}")
+            torch.set_num_threads(2)
+            scene = MissionScene(args.terrain, seed=args.seed, checkpoint=args.checkpoint, formation=args.formation)
+        elif args.controller:
             from .viewer.sim_scene import SimulationScene
             scene = SimulationScene(DemoConfig(drones=args.drones), seed=args.seed,
                                     terrain_kind=args.terrain, formation=args.formation)
@@ -56,7 +67,7 @@ def main(argv=None):
             scene = DemoScene(DemoConfig(drones=args.drones, formation=args.formation or DemoConfig.formation),
                               seed=args.seed)
         serve(scene, ViewerConfig(port=args.port), open_browser=not args.no_browser)
-    except ValueError as error:
+    except (ValueError, FileNotFoundError) as error:
         parser.error(str(error))
     except KeyboardInterrupt:
         raise SystemExit(130)

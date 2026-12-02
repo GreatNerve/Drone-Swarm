@@ -1,97 +1,155 @@
-"""Vectorized parameter-sharing Beta-PPO for the Phase 3 swarm policy."""
+"""Resumable parameter-sharing Beta-PPO for eight drones on mixed 6-DoF missions."""
 import argparse
+from collections import Counter
 from pathlib import Path
 
+import numpy as np
+import torch
 
-def run(stages=("3.1",), updates_per_stage=100, worlds=32, rollout=64, seed=0,
-        output="models/v2/phase3/best.pt", resume=None):
-    import torch
-    from ..policy.ego_policy import EgoPolicy
-    from ..policy.swarm_net import SwarmPolicy
-    from ..train.curriculum import save_state, stage_spec
-    from ..train.swarm_env import SwarmEnv, SwarmEnvConfig
+from ..device import DEVICES
+from ..io.files import load_torch, write_json_atomic
+from ..policy.ego_policy import EgoPolicy
+from ..policy.inference import ObservationEncoder, load_wind
+from ..policy.swarm_net import SwarmPolicy
+from ..seeds import TRAIN
+from ..sim.mission import DRONES, POLICY_INPUTS, MissionEnv
+from .common import checkpoint_save, checkpoint_start, ppo_update, seed_update, setup
+from .curriculum import MISSION_CASES, STAGES
 
-    torch.manual_seed(seed)
-    device = torch.device("cuda" if torch.cuda.is_available() else
-                          "mps" if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available()
-                          else "cpu")
-    policy = SwarmPolicy().to(device)
-    optimizer = torch.optim.AdamW(policy.parameters(), lr=2.5e-4)
-    stage_state = {"stage": stages[0], "completed": [], "metrics": {}}
-    for stage in stages:
-        spec = stage_spec(stage)
-        env = SwarmEnv(SwarmEnvConfig(worlds=worlds, drones=spec.drones, terrain_kind=spec.terrain,
-                                      seed=seed + int(stage.replace('.', '')), duration_s=spec.duration_s,
-                                      wind_mean_mps=(spec.wind_max_mps * 0.45, 1.0, 0.0),
-                                      wind_gust_sigma_mps=spec.wind_max_mps * 0.2))
-        for update in range(updates_per_stage):
-            observation = env.reset()
-            transitions = []
-            for _ in range(rollout):
-                tensors = {key: torch.as_tensor(observation[key], device=device).float()
-                           for key in ("ego", "neighbors", "height_patch", "ray_clearances", "privileged")}
-                distribution, value = policy(**tensors)
-                unit = distribution.rsample()
-                action = EgoPolicy.to_ctbr(unit)
-                log_prob = distribution.log_prob(torch.clamp(unit, 1e-6, 1 - 1e-6)).sum(-1)
-                next_observation, reward, done, info = env.step_actions(action.detach().cpu().numpy())
-                transitions.append({**{key: value.detach() for key, value in tensors.items()},
-                                    "unit": unit.detach(), "log_prob": log_prob.detach(),
-                                    "value": value.detach(), "reward": torch.as_tensor(reward, device=device),
-                                    "done": torch.as_tensor(done, device=device)})
-                observation = next_observation
-                if done.any():
-                    break
-            rewards = torch.stack([item["reward"] for item in transitions])
-            dones = torch.stack([item["done"] for item in transitions])
-            values = torch.stack([item["value"] for item in transitions])
-            advantages = torch.zeros_like(rewards)
-            last = torch.zeros_like(rewards[0])
-            for index in reversed(range(len(transitions))):
-                next_value = values[index + 1] if index + 1 < len(values) else torch.zeros_like(values[index])
-                mask = 1.0 - dones[index].float()
-                delta = rewards[index] + 0.99 * next_value * mask - values[index]
-                last = delta + 0.99 * 0.95 * mask * last
-                advantages[index] = last
-            returns = (advantages + values).reshape(-1).detach()
-            advantages = advantages.reshape(-1).detach()
-            advantages = (advantages - advantages.mean()) / advantages.std().clamp_min(1e-6)
-            flat = {key: torch.cat([item[key] for item in transitions], dim=0)
-                    for key in ("ego", "neighbors", "height_patch", "ray_clearances", "privileged")}
-            units = torch.cat([item["unit"] for item in transitions], dim=0)
-            old_log_prob = torch.cat([item["log_prob"] for item in transitions], dim=0).detach()
-            for _ in range(4):
-                distribution, value = policy(**flat)
-                log_prob = distribution.log_prob(torch.clamp(units, 1e-6, 1 - 1e-6)).sum(-1)
-                ratio = torch.exp(log_prob - old_log_prob)
-                policy_loss = -torch.min(ratio * advantages,
-                                         torch.clamp(ratio, 0.8, 1.2) * advantages).mean()
-                value_loss = torch.nn.functional.mse_loss(value.reshape(-1), returns)
-                loss = policy_loss + 0.5 * value_loss - 0.002 * distribution.entropy().sum(-1).mean()
-                optimizer.zero_grad(set_to_none=True)
-                loss.backward()
-                torch.nn.utils.clip_grad_norm_(policy.parameters(), 1.0)
-                optimizer.step()
-            if update % 10 == 0:
-                print(f"stage {stage} update {update:04d} loss {loss.item():.4f}", flush=True)
-            stage_state["metrics"][stage] = {"failure_rate": float(dones.float().mean().item())}
-            save_state(Path(output).parent / "curriculum.json", stage_state)
-    path = Path(output)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    torch.save({"model": policy.state_dict(), "stages": list(stages)}, path)
-    return path
+DEFAULT_OUTPUT = "models/v2/seed-0/swarm.pt"
+
+
+def new_episode(seed, stage, episode, worlds):
+    pool = MISSION_CASES[stage]
+    stage_number = int(stage.replace(".", ""))
+    draws = np.random.default_rng(np.random.SeedSequence((seed, stage_number, episode)))
+    case = pool[episode % len(pool)]
+    world_seed = int(draws.integers(TRAIN.start, TRAIN.stop))
+    cycle = episode // len(pool)
+    return MissionEnv(case, world_seed, worlds, STAGES[stage].wind_max_mps, encounter_start=cycle % 2 == 0)
+
+
+@torch.no_grad()
+def collect_mission(env, observe, policy, horizon):
+    inputs, units, log_probs, rewards, terminals, values, valid = [], [], [], [], [], [], []
+    device = observe.device
+    for _ in range(horizon):
+        active = env.active.copy()
+        tensors = observe(env.observations(), env)
+        distribution, value = policy(**tensors)
+        sampling = distribution
+        if device.type == "mps":
+            sampling = torch.distributions.Beta(distribution.concentration1.cpu(), distribution.concentration0.cpu())
+        unit = sampling.sample().to(device).clamp(1e-6, 1.0 - 1e-6)
+        reward, terminal, _ = env.step_actions(EgoPolicy.to_ctbr(unit).cpu().numpy())
+        inputs.append(tensors)
+        units.append(unit)
+        log_probs.append(distribution.log_prob(unit).sum(-1))
+        rewards.append(torch.from_numpy(reward).to(device))
+        terminals.append(torch.as_tensor(terminal | ~active, device=device)[:, None])
+        valid.append(torch.from_numpy(active).to(device))
+        values.append(value)
+        if env.finished:
+            break
+    if env.finished:
+        bootstrap = torch.zeros_like(values[-1])
+    else:
+        _, bootstrap = policy(**observe(env.observations(), env, remember=False))
+    return (inputs, units, log_probs, rewards, terminals, values, bootstrap), valid
+
+
+def run(stages=tuple(STAGES), updates_per_stage=240, worlds=8, rollout=96, seed=0, output=DEFAULT_OUTPUT,
+        resume=None, ego_checkpoint=None, device="cpu", threads=2, minibatch=64):
+    target_device = setup(seed, device, threads, worlds=worlds, rollout=rollout, minibatch=minibatch,
+                          updates_per_stage=updates_per_stage)
+    stages = tuple(stages)
+    if not stages or any(stage not in STAGES for stage in stages) or list(stages) != sorted(set(stages)):
+        raise ValueError("choose one or more unique curriculum stages in ascending order")
+    if ego_checkpoint and resume:
+        raise ValueError("choose an ego checkpoint for a fresh run or a swarm checkpoint to resume")
+    output = Path(output)
+    policy = SwarmPolicy().to(target_device)
+    saved = load_torch(resume) if resume else {}
+    source = load_torch(ego_checkpoint) if ego_checkpoint else saved
+    if ego_checkpoint:
+        if source.get("stage") not in ("bptt", "ego_ppo"):
+            raise ValueError("warm-start requires an ego PPO or BPTT checkpoint")
+        policy.warm_start(source["model"])
+    estimator = load_wind(source, target_device)
+    optimizer = torch.optim.AdamW([
+        {"params": policy.ego.parameters(), "lr": 5e-5 if estimator is not None or ego_checkpoint else 2.5e-4},
+        {"params": [param for name, param in policy.named_parameters() if not name.startswith("ego.")]}
+    ], lr=2.5e-4)
+    settings = {"stages": list(stages), "worlds": worlds, "rollout": rollout, "seed": seed, "minibatch": minibatch}
+    total_updates = checkpoint_start(output, resume, "swarm_ppo", settings, policy, optimizer, estimator)
+    start_stage = saved.get("stage_index", 0)
+    episode = saved.get("episode", 0)
+    counts = Counter(saved.get("case_steps", {}))
+    previous_updates = saved.get("stage_updates", 0)
+    if previous_updates > updates_per_stage:
+        raise ValueError("updates-per-stage is below the active stage's saved update count")
+    for stage_index in range(start_stage, len(stages)):
+        stage = stages[stage_index]
+        start_update = previous_updates if stage_index == start_stage else 0
+        if stage_index != start_stage:
+            episode = 0
+        env = None
+        encoder = ObservationEncoder(target_device, POLICY_INPUTS, estimator)
+        if stage_index == start_stage and saved.get("mission") is not None and start_update < updates_per_stage:
+            env = new_episode(seed, stage, episode, worlds)
+            env.restore(saved["mission"])
+            if saved.get("history") is not None:
+                encoder.history = saved["history"].to(target_device)
+        for update in range(start_update, updates_per_stage):
+            seed_update(seed, 100 + int(stage.replace(".", "")), update)
+            if env is None:
+                env = new_episode(seed, stage, episode, worlds)
+                encoder.history = None
+            batch, valid = collect_mission(env, encoder, policy, rollout)
+            loss = ppo_update(policy, optimizer, policy, *batch, entropy_weight=0.002,
+                              valid=valid, minibatch=minibatch)
+            steps = int(torch.stack(valid).sum().item()) * DRONES
+            counts[env.case] += steps
+            total_updates += 1
+            done = env.finished
+            print(f"swarm {stage} {update + 1}/{updates_per_stage} {env.case} seed={env.seed} "
+                  f"t={env.time_s:.2f}s agent_steps={steps} loss={loss:.5f}", flush=True)
+            if done:
+                episode += 1
+            history = None if done or encoder.history is None else encoder.history.cpu()
+            checkpoint_save(output, "swarm_ppo", settings, total_updates, policy, optimizer, estimator,
+                            stage_index=stage_index, stage_updates=update + 1, episode=episode,
+                            mission=None if done else env.snapshot(), history=history, case_steps=dict(counts))
+            if done:
+                env = None
+    if output.exists():
+        latest = load_torch(output)
+        write_json_atomic(output.with_suffix(".json"), {
+            "checkpoint": output.name, "updates": latest["updates"], "stages": list(stages),
+            "case_agent_steps": latest["case_steps"], "drones": DRONES,
+        })
+        return output
+    return Path(resume)
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--stages", nargs="+", default=["3.1", "3.2", "3.3", "3.4"])
-    parser.add_argument("--updates-per-stage", type=int, default=100)
-    parser.add_argument("--worlds", type=int, default=32)
-    parser.add_argument("--rollout", type=int, default=64)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--stages", nargs="+", choices=tuple(STAGES), default=list(STAGES))
+    parser.add_argument("--updates-per-stage", type=int, default=240)
+    parser.add_argument("--worlds", type=int, default=8)
+    parser.add_argument("--rollout", type=int, default=96)
+    parser.add_argument("--minibatch", type=int, default=64, help="world rows per optimizer minibatch")
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--output", default="models/v2/phase3/best.pt")
+    parser.add_argument("--output", type=Path, default=Path(DEFAULT_OUTPUT))
+    parser.add_argument("--ego-checkpoint", type=Path)
+    parser.add_argument("--resume", type=Path)
+    parser.add_argument("--device", choices=DEVICES, default="cpu")
+    parser.add_argument("--threads", type=int, default=2)
     args = parser.parse_args(argv)
-    print(run(args.stages, args.updates_per_stage, args.worlds, args.rollout, args.seed, args.output))
+    try:
+        print(run(**vars(args)))
+    except (ValueError, FileNotFoundError) as error:
+        parser.error(str(error))
 
 
 if __name__ == "__main__":

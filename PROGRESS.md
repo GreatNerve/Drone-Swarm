@@ -127,7 +127,20 @@ course remains pending for the Phase 1 review.
 
 ## Single-drone training setup (2026-12-02)
 
-`make train` runs the differentiable warm-up and then single-drone Beta-PPO. Both stages save model
+`make train-ego` runs the differentiable warm-up and then single-drone Beta-PPO. Both stages save model
 and optimizer state after each completed update. `make v2-train-smoke` verified warm-start and
 resume on CPU with two temporary updates per stage. Phase 2 flight metrics require a training run
 and validation before the swarm curriculum can be evaluated.
+
+## Eight-drone training setup (2026-12-02)
+
+`make train` warm-starts swarm PPO from the single-drone checkpoint and saves model, optimizer,
+active mission, and wind-observation history together. All seven training missions use the same
+reference, simulator, obstacle paths, and collision checks as `make eval-swarm` and the learned
+viewer. The final stage includes a combined canyon, hills, pillars, gates, and moving traffic
+course.
+
+All 77 V2 tests passed. A temporary run using the saved single-drone PPO checkpoint completed
+one update in each of the four stages with eight parallel worlds. The smoke test also resumed the
+same mixed mission at the saved tick. The two-update smoke checkpoint produced a validation
+report and completed zero of three traffic flights. Full training and learned validation remain open.

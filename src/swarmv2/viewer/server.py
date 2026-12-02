@@ -7,7 +7,6 @@ POST /api/reset     {"seed", "drones", "formation"} -> restart the scene
 POST /api/pause     {"paused": bool}
 """
 import json
-from dataclasses import replace
 import threading
 import time
 import webbrowser
@@ -60,20 +59,16 @@ def make_server(scene, config=None, scene_factory=None):
         if isinstance(scene, HoverReplay):
             def scene_factory(seed, drones, formation):
                 return scene
-        elif type(scene).__name__ == "SimulationScene":
-            from .sim_scene import SimulationScene
-
-            def scene_factory(seed, drones, formation):
-                return SimulationScene(replace(scene.config, drones=drones), seed=seed,
-                                       terrain_kind=scene.terrain_kind, formation=formation)
+        elif hasattr(scene, "restart"):
+            scene_factory = scene.restart
         else:
             from .demo import DemoScene
 
             def scene_factory(seed, drones, formation):
                 return DemoScene(DemoConfig(drones=drones, formation=formation), seed=seed)
 
-    is_baseline = type(scene).__name__ == "SimulationScene"
-    state = {"scene": scene, "clock": Clock(start_on_frame=is_baseline or isinstance(scene, HoverReplay)),
+    live = hasattr(scene, "controller_label")
+    state = {"scene": scene, "clock": Clock(start_on_frame=live or isinstance(scene, HoverReplay)),
              "seed": getattr(scene, "seed", None)}
     lock = threading.Lock()
 
@@ -155,8 +150,8 @@ def serve(scene, config=None, open_browser=True):
     print(f"Swarm-V2 viewer: {url}  (Ctrl+C to stop)", flush=True)
     if isinstance(scene, HoverReplay):
         print(f"Playing the recorded crosswind hover for seed {scene.seed}.", flush=True)
-    elif type(scene).__name__ == "SimulationScene":
-        print("Phase 1 live: batched 6-DoF physics with the geometric baseline controller.", flush=True)
+    elif hasattr(scene, "controller_label"):
+        print(scene.controller_label, flush=True)
     else:
         print("Phase 0 demo: scripted poses, no physics; the frame schema is the one the simulator uses.", flush=True)
     if open_browser:

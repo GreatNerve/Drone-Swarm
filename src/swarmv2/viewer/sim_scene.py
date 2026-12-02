@@ -1,4 +1,6 @@
 """Live viewer adapter for the same classical flights used by the validation suite."""
+from dataclasses import replace
+
 import numpy as np
 
 from ..config import DemoConfig
@@ -11,6 +13,8 @@ from .scene import make_frame, make_terrain, quat_rotate
 
 class SimulationScene:
     """A reproducible cooperative course driven by the baseline and shared plant."""
+
+    controller_label = "6-DoF PyTorch baseline"
 
     def __init__(self, config=None, seed=1000, terrain_kind="rolling", formation=None):
         self.config = config or DemoConfig()
@@ -26,10 +30,17 @@ class SimulationScene:
         radius = self.config.vehicle.radius_m
         self.min_terrain_clearance = float(self.terrain_field.clearance(self.state.position[0], radius).min())
         self.min_pair_distance = float(minimum_pair_distance(np.stack((self.state.position,) * 2))[0])
-        self.decision = {
+        self.decision = self.make_decision("The geometric baseline tracks the scripted course with wind feed-forward.")
+
+    def restart(self, seed, drones, formation):
+        return SimulationScene(replace(self.config, drones=drones), seed=seed,
+                               terrain_kind=self.terrain_kind, formation=formation)
+
+    def make_decision(self, thought):
+        return {
             "index": 0, "time": 0.0, "region": self.terrain_kind, "clamped": [], "fault": None,
             "decision": {
-                "thought": "The geometric baseline tracks the scripted course with wind feed-forward.",
+                "thought": thought,
                 "flight_mode": "STEADY", "agility_alpha": 0.0, "formation_preset": self.formation,
                 "formation_scale_m": self.config.formation_scale_m, "verifier_status": "OK",
                 "cruise_speed_cap_mps": 3.0, "target_agl_m": self.config.target_agl_m,
@@ -90,15 +101,16 @@ class SimulationScene:
     def trace(self, time_s=None, limit=None):
         return [self.decision]
 
+    def _frame_context(self):
+        tick = self.flight.tick
+        return (self.flight.targets[tick, 0], self.flight.slots[tick, 0],
+                self.flight.target_velocities[tick, 0], self.flight.wind()[0])
+
     def frame(self, time_s):
         self._advance(float(time_s))
-        tick = self.flight.tick
-        target = self.flight.targets[tick, 0]
-        slots = self.flight.slots[tick, 0]
-        velocity = self.flight.target_velocities[tick, 0]
+        target, slots, velocity, wind = self._frame_context()
         positions = self.state.position[0]
         quaternions = self.state.quaternion[0]
-        wind = self.flight.wind()[0]
         rays = self._raycasts(positions, quaternions)
         tilt = tilt_deg(quaternions)
         ground = self.terrain_field.sample(positions[:, 0], positions[:, 1])
@@ -109,7 +121,7 @@ class SimulationScene:
             "agl_m": float(np.mean(positions[:, 2] - ground)), "region": self.terrain_kind,
             "collision": self.collision, "finished": self.flight.finished,
             "slot_rmse_m": float(np.sqrt(np.mean(np.sum((positions - slots) ** 2, axis=-1)))),
-            "raycast_hit_count": sum(ray["hit"] for ray in rays), "physics": "6-DoF PyTorch baseline",
+            "raycast_hit_count": sum(ray["hit"] for ray in rays), "physics": self.controller_label,
             "min_terrain_clearance_m": self.min_terrain_clearance,
             "min_pair_center_distance_m": self.min_pair_distance,
         }
