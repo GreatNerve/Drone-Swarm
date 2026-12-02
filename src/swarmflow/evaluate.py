@@ -13,6 +13,8 @@ FORMATION_SCENARIOS = ("hold", "follow", "turn", "agile_leader")
 FORMATION_RMSE_M = 0.35
 RECOVERY_LIMIT_S = RECOVERY_WINDOW_S
 RECOVERY_RATE = 0.95
+# A second object arrives while drones still dodge or recover from the first.
+OVERLAP_SCENARIOS = ("double_crossing", "multi_crossing", "recover_crossing")
 # Checkpoint selection asks for a safety margin, not just survival: a model that passes the selection
 # seeds with 2 cm to spare grazes on unseen seeds (run 3), so clearance below 0.15 m costs score.
 CLEARANCE_TARGET_M = 0.15
@@ -129,6 +131,26 @@ def learning_checks(report):
                        "passed": max(formation.values()) < FORMATION_RMSE_M,
                        "detail": ", ".join(f"{name} {value:.3f} m" for name, value in formation.items())})
     return checks
+
+
+def rl_improvement_check(evaluations):
+    """Pass only if PPO without imitation beat the cloned start of its own run (rows of evaluations.jsonl)."""
+    start = next((row for row in evaluations if row["reason"] == "start"), None)
+    free = [row for row in evaluations if row["reason"] != "start" and row["bc_coef"] == 0]
+    name = "RL alone improved on its cloned start"
+    if start is None or not free:
+        return {"name": name, "passed": False, "detail": "no validation without imitation"}
+    best = max(row["score"] for row in free)
+    return {"name": name, "passed": best > start["score"],
+            "detail": f"start {start['score']:.3f}, best without imitation {best:.3f}"}
+
+
+def overlap_check(report):
+    """Zero failures in the overlapping-object scenarios of a report."""
+    rows = [e for e in report["episodes"] if e["scenario"] in OVERLAP_SCENARIOS]
+    failed = sum(bool(e["failure"]) for e in rows)
+    return {"name": "No failures with overlapping objects", "passed": bool(rows) and not failed,
+            "detail": f"{len(rows) - failed}/{len(rows)} episodes completed"}
 
 
 def filter_share(report):

@@ -103,3 +103,41 @@ def test_teacher_labels_from_clean_observations_while_the_student_data_is_noisy(
     stored = np.concatenate(data["self"])
     taught = np.concatenate([np.stack([o[a]["self"] for a in o]) for o in seen])
     assert stored.shape == taught.shape and not np.array_equal(stored, taught)
+
+
+def test_drones_sense_their_height_above_the_ground():
+    from swarmflow.scenarios import ground_height
+    for scenario in ("terrain_follow", "follow"):
+        env = SwarmEnv(Config(), scenario)
+        observations, _ = env.reset(seed=3)
+        ground = ground_height(env.positions[:, 0], env.positions[:, 1], env._terrain_world(), env.peaks)
+        seen = np.array([o["self"][15] for o in observations.values()])
+        np.testing.assert_allclose(seen, env.positions[:, 2] - ground, atol=1e-5)
+
+
+def test_safety_filter_and_reward_notice_the_ground():
+    from swarmflow.baseline import SlotController
+    from swarmflow.scenarios import ground_height
+    from swarmflow.shield import SafetyFilter
+    config = Config()
+    shield = SafetyFilter(SlotController(config), config)
+    rewards = []
+    for height in (0.02, 1.0):
+        env = SwarmEnv(config, "terrain_follow")
+        env.reset(seed=3)
+        x, y = env.positions[:, 0], env.positions[:, 1]
+        env.positions[:, 2] = ground_height(x, y, "hills", env.peaks) + config.radius + height
+        observation = env._observe()["drone_0"]
+        assert (shield.predicted_gap(observation, np.zeros(3)) < shield.margin) == (height < shield.margin)
+        rewards.append(env._ground_risk().max())
+    assert rewards[0] > 0.5 and rewards[1] == 0
+
+
+@pytest.mark.parametrize("seed", [400000, 400001, 400002])
+def test_baseline_clears_hills_with_noisy_sensors(seed):
+    from swarmflow.baseline import PredictiveController
+    from swarmflow.config import REALISTIC_SENSING
+    from swarmflow.evaluate import run_episode
+    config = Config(**REALISTIC_SENSING)
+    result, _ = run_episode(config, "terrain_follow", seed, PredictiveController(config))
+    assert result["failure"] is None

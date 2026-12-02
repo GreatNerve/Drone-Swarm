@@ -15,6 +15,7 @@ SHOWCASE_DIR = MODELS_DIR / "showcase"
 NO_TEACHER_DIR = MODELS_DIR / "noteacher"
 NO_TEACHER = {"clone_steps": 0, "dagger_rounds": 0, "bc_coef": 0.0}
 TEST_SEED_START = 100000
+OVERLAP_TEST_SEEDS = 100  # rare failures: run 4 flew 60/60 cleanly, then failed 8 of 300
 # The last five fly static obstacles or their own world (scenarios.SCENARIO_WORLDS). Static obstacles may sit on
 # formation slots, so these are judged on zero crashes; the slot-RMSE check covers evaluate.FORMATION_SCENARIOS only.
 SHOWCASE_SCENARIOS = ("hold", "follow", "crossing", "head_on", "double_crossing", "multi_crossing", "recover_crossing",
@@ -245,7 +246,8 @@ def build_showcase(runs=None, output=SHOWCASE_DIR, test_seeds=20, seed_start=TES
     are used once, after the choice, so the reported test result is not tuned to them. The policy is
     tested on its own (the verdict) and, separately, behind the opt-in safety filter.
     """
-    from .evaluate import compare_reports, evaluate, filter_share, learning_checks, selection_score
+    from .evaluate import (OVERLAP_SCENARIOS, compare_reports, evaluate, filter_share, learning_checks,
+                           overlap_check, rl_improvement_check, selection_score)
     from .policy import LearnedController
     runs = [Path(r) for r in runs] if runs else trained_runs(Path(output).parent)
     if not runs:
@@ -300,6 +302,14 @@ def build_showcase(runs=None, output=SHOWCASE_DIR, test_seeds=20, seed_start=TES
     comparison = compare_reports((output / "test_baseline.json", output / "test_learned.json"),
                                  str(output / "test_compare.json"))
     checks = learning_checks(learned)
+    overlap = [name for name in OVERLAP_SCENARIOS if name in scenarios]
+    if overlap:
+        # Fresh seeds, scaled with test_seeds so smoke runs stay small.
+        count = min(OVERLAP_TEST_SEEDS, 5 * test_seeds)
+        stress = range(seed_start + 10_000, seed_start + 10_000 + count)
+        checks.append(overlap_check(evaluate(config, overlap, stress, "learned", checkpoint,
+                                             str(output / "test_overlap.json"), quiet=True, workers=workers)))
+    checks.append(rl_improvement_check(read_jsonl(source / "evaluations.jsonl")))
     table = []
     for name in scenarios:
         entry = {"scenario": name, "baseline": _scenario_metrics(baseline["summary"][name]),

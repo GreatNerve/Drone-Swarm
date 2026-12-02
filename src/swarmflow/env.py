@@ -16,6 +16,8 @@ OBSTACLE_MARGIN_M = 1.0
 OBSTACLE_WEIGHT = 3.0
 # Risk zones grow with closing speed: margin = base + headway x closing speed (capped), so fast objects warn earlier.
 OBSTACLE_HEADWAY_S = 0.5
+GROUND_MARGIN_M = 0.2  # below the 0.22 m a slot keeps from the ground
+GROUND_HEADWAY_S = 0.25
 NEIGHBOR_MARGIN_M = 0.45
 NEIGHBOR_HEADWAY_S = 0.25
 CLOSING_SPEED_CAP_M_S = 4.0
@@ -72,6 +74,17 @@ class SwarmEnv(ParallelEnv):
 
     def _terrain_world(self):
         return scenario_world(self.scenario, self.config.world)
+
+    def _height_above_ground(self, z):
+        """Height (m) over the ground below each drone, as a downward range sensor measures it."""
+        return z - ground_height(self.positions[:, 0], self.positions[:, 1], self._terrain_world(), self.peaks)
+
+    def _ground_risk(self):
+        ahead = self.positions[:, :2] + 0.05 * self.velocities[:, :2]
+        rise = (ground_height(ahead[:, 0], ahead[:, 1], self._terrain_world(), self.peaks)
+                - ground_height(self.positions[:, 0], self.positions[:, 1], self._terrain_world(), self.peaks)) / 0.05
+        return closing_risk(self._height_above_ground(self.positions[:, 2]) - self.config.radius,
+                            rise - self.velocities[:, 2], GROUND_MARGIN_M, GROUND_HEADWAY_S)
 
     def _min_fly_z(self, x, y):
         floor = ground_height(np.asarray(x), np.asarray(y), self._terrain_world(), getattr(self, "peaks", ()))
@@ -327,10 +340,11 @@ class SwarmEnv(ParallelEnv):
             heard_velocities = np.broadcast_to(self.velocities, (c.drones, c.drones, 3))
         else:
             heard_positions, heard_velocities = self.heard_positions, self.heard_velocities
+        heights = self._height_above_ground(estimates[:, 2])
         for i, agent in enumerate(self.possible_agents):
             others = (np.arange(c.drones) != i) & ~self.disabled & fresh[i]
             own = np.concatenate((slots[i] - estimates[i], self.velocities[i], self.target()[1],
-                                  self.commands[i], self.offsets[i], [estimates[i, 2],
+                                  self.commands[i], self.offsets[i], [heights[i],
                                   max(0., 1 - self.time / c.duration)]))
             sensed = (positions, velocities, radii)
             failed = self.disabled & (np.arange(c.drones) != i)
@@ -478,7 +492,7 @@ class SwarmEnv(ParallelEnv):
         closing = closing_speed(offset, self.velocities[:, None] - self.velocities[None, :])
         proximity = NEIGHBOR_MARGIN_M ** 2 * closing_risk(pair - 2 * c.radius, closing, NEIGHBOR_MARGIN_M,
                                                           NEIGHBOR_HEADWAY_S).max(axis=1)
-        danger = np.zeros(c.drones)
+        danger = self._ground_risk()
         for obj in self.active_obstacles():
             offset = self.positions - obj.position(self.time)
             gap = np.linalg.norm(offset, axis=1) - obj.radius - c.radius
