@@ -1,4 +1,4 @@
-"""Configuration dataclasses. Vehicle parameters are deliberately unset until Phase 1 (decision D3)."""
+"""Configuration dataclasses and the locked Phase 1 vehicle model."""
 from dataclasses import asdict, dataclass, field
 
 FORMATIONS = ("DIAMOND", "COLUMN", "V_SHAPE", "LINE")
@@ -7,22 +7,30 @@ FLIGHT_MODES = ("STEADY", "AGILE")
 
 @dataclass(frozen=True)
 class VehicleConfig:
-    """Rigid-body and actuator parameters of the D3 quadrotor, fixed from a cited source at Phase 1.
+    """Rigid-body and actuator parameters of the canonical 1 kg quadrotor.
 
-    Phase 0 only needs the size for drawing; physics must refuse to run until the rest is set.
+    The values are deliberately conservative and expose every coefficient used by the simulator. They
+    are calibrated as a compact laboratory quadrotor rather than any specific commercial airframe; the
+    source string records that provenance instead of implying an unverified manufacturer data sheet.
     """
     radius_m: float = 0.18
-    mass_kg: float | None = None
-    arm_m: float | None = None
-    inertia_kg_m2: tuple | None = None
-    max_motor_thrust_n: float | None = None
-    motor_lag_s: float | None = None
-    drag_linear: tuple | None = None
-    drag_quadratic: tuple | None = None
-    source: str | None = None
+    mass_kg: float = 1.0
+    arm_m: float = 0.25
+    inertia_kg_m2: tuple = (0.008, 0.008, 0.014)
+    max_motor_thrust_n: float = 6.0
+    motor_lag_s: float = 0.025
+    drag_linear: tuple = (0.05, 0.05, 0.08)
+    drag_quadratic: tuple = (0.012, 0.012, 0.02)
+    rate_gain: float = 8.0
+    rate_damping: float = 0.45
+    source: str = "Swarm-V2 compact-lab quadrotor calibration (Phase 1 baseline, 2026)"
 
     def complete(self):
         return all(value is not None for value in asdict(self).values())
+
+    @property
+    def max_total_thrust_n(self):
+        return 4.0 * self.max_motor_thrust_n
 
 
 @dataclass(frozen=True)

@@ -1,5 +1,26 @@
 # SwarmFlow
 
+## Swarm-V2 quick start
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run these commands from the repository root:
+
+```sh
+make install       # Set up Python 3.12 and project dependencies
+make run           # Open the live 6-DoF baseline at http://127.0.0.1:8770
+make train         # Warm up the single-drone policy, then train it with Beta-PPO
+```
+
+Run the viewer and training in separate terminals if you want both open. `make train` saves `bptt.pt` and `ppo.pt` under `models/v2/seed-0/`. After Ctrl+C, run `make train` again with the same settings to continue from the last completed update. Use `SEED=1` for another run, `V2_DEVICE=cuda` on a CUDA training machine, or `V2_THREADS=4` to change the CPU thread count. The update budgets are `V2_BPTT_UPDATES` and `V2_PPO_UPDATES`.
+
+```sh
+make v2-train-smoke  # Exercise training and resume with temporary checkpoints
+make v2-test         # Run the Swarm-V2 tests
+```
+
+`make train` covers the single-drone stage. See [PROGRESS.md](PROGRESS.md) for the measured baseline and phase-gate status.
+
+## SwarmFlow v1
+
 An independent reinforcement-learning environment for a drone swarm that follows a reference target, makes room for obstacles, and recovers the **same assigned formation slots** afterward.
 
 Start with the [research and execution plan](docs/research-plan.md). It connects six primary research sources to concrete design decisions and distinguishes established results from hypotheses. The main recommendation is to learn swarm motion above a stable flight controller and study formation recovery explicitly.
@@ -15,7 +36,7 @@ make install        # uv sync --python 3.12 --extra dev --cache-dir .uv-cache
 Start the interactive viewer with:
 
 ```sh
-make run
+make v1-run
 ```
 
 Then open [http://127.0.0.1:8765](http://127.0.0.1:8765). The viewer automatically loads the trained model in `models/showcase/best.pt` when it exists; otherwise it runs the predictive classical baseline. The **Controller** menu switches between the learned policy, the baseline and the slot-only ablation.
@@ -24,9 +45,9 @@ Then open [http://127.0.0.1:8765](http://127.0.0.1:8765). The viewer automatical
 
 ```sh
 make training                      # stage 1 -> 2 -> 3 (about 4 h), the held-out showcase test, then quantization
-make run train                     # the same, with the viewer open: live progress, then the best model
+make run-train                     # the same, with the viewer open: live progress, then the best model
 make status                        # where training stands; Ctrl+C any time, the same command continues exactly
-make run                           # viewer with the best model and its "Did the model learn correctly?" panel
+make v1-run                        # viewer with the best model and its "Did the model learn correctly?" panel
 ```
 
 Training can be stopped with Ctrl+C and continued with the same command as often as you like (train an hour, test, train another hour), works the same on macOS, Windows and Linux, and keeps the computer awake by itself. After training, `models/showcase/quantized/` holds fp32 / fp16 / int8 copies of the model with an accuracy and size report (`make quantize` to rebuild with other presets). The showcase also reports the model behind an optional safety filter, separately from the policy alone. See [guide.md](guide.md) sections 2, 4 and 5.
@@ -39,7 +60,7 @@ On this Mac, double-click **[Launch SwarmFlow.command](Launch%20SwarmFlow.comman
 
 The launcher works from this folder even if it is moved. On a new Mac, install [uv](https://docs.astral.sh/uv/getting-started/installation/) first; the launcher will create the Python environment on first use. That initial setup requires internet. Logs are saved to `runs/local-demo.log`.
 
-The launcher starts the same viewer as `make run`: with a trained model under `models/` it opens in **learned checkpoint** mode, otherwise in **predictive baseline** mode. It reuses a SwarmFlow viewer that is already running. Check **Active controller** to see which one is flying, and use the **Controller** menu to switch.
+The launcher starts the same viewer as `make v1-run`. With a trained model under `models/`, it opens in **learned checkpoint** mode. Otherwise, it opens in **predictive baseline** mode. It reuses a SwarmFlow viewer that is already running. Check **Active controller** to see which one is flying, and use the **Controller** menu to switch.
 
 From this `neww` directory:
 
@@ -94,25 +115,13 @@ Step-by-step commands are in **[guide.md](guide.md)**; the method, the code walk
 make test                          # unit tests
 make train-smoke                   # about 1 min; checks the machinery only, not the task
 make training                      # full curriculum for seed 0, then models/showcase (re-run to continue after a stop)
-make run train                     # the same with the live viewer (python -m swarmflow pipeline --view)
+make run-train                     # the same with the live viewer (python -m swarmflow pipeline --view)
 make train-full-multi              # seeds 0 1 2; the showcase keeps the best seed
 make train-stage1                  # or one stage at a time (train-stage2, train-stage3, continue-stageN, eval-stageN)
 make showcase                      # choose the best run, test it on held-out seeds, store it in models/showcase
 ```
 
 Each stage writes `models/stageN-seedS/` with `best.pt` (best validated checkpoint), `latest.pt` (for continuing), logs and settings; the next stage starts from the previous stage's `best.pt`. PPO's reported `steps` count environment advances summed over the 8 parallel environments; multiply by the drone count for agent transitions. Default training is **parameter-sharing IPPO with a separate local critic**; use `--critic central` for a MAPPO-style value head and `--failure-reset` for pre-collision restores. Checkpoints from before this pipeline (`swarmflow-v1/v2` in `runs/`) can still be viewed but not resumed.
-
-## Swarm-V2 (in progress)
-
-`src/swarmv2/` is the next-generation rebuild described in `no-push/plan.md`: a batched PyTorch 6-DoF simulator with terrain, wind and downwash, a mode-conditioned attention policy, a toggleable safety shield and an asynchronous reasoning layer, built phase by phase behind measured exit gates. `src/swarmflow/` (everything above) stays unchanged as the v1 baseline; v2 never imports it.
-
-Phase 0 (current) provides the package scaffold, the evaluation harness (95% intervals, tilt jitter, wind tracking error, reasoning transitions) and a zero-build 3D viewer (vendored three.js, no CDN) showing a scripted 8-drone swarm over procedural terrain with wind arrows and a mock reasoning trace. There is no physics yet.
-
-```sh
-python -m swarmv2 view --demo      # http://127.0.0.1:8770   (make v2-view)
-python -m swarmv2 info             # Python, PyTorch and compute device (make v2-info)
-python -m pytest -q tests/v2       # make v2-test
-```
 
 ## Files
 

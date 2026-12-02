@@ -77,7 +77,7 @@ def test_verifier_clamps_numbers_and_rejects_invalid_output():
                                                 "waypoint_offset_world": [500, 0, 0]}, radius_m=0.18)
     assert fault is None
     assert decision["agility_alpha"] == 1.0 and decision["formation_scale_m"] >= 2.5 * 0.18
-    assert decision["cruise_speed_cap_mps"] == 6.0 and decision["target_agl_m"] == 1.5
+    assert decision["cruise_speed_cap_mps"] == 10.0 and decision["target_agl_m"] == 1.2
     assert decision["waypoint_offset_world"] == [50.0, 0.0, 0.0]
     assert set(clamped) == {"agility_alpha", "formation_scale_m", "cruise_speed_cap_mps", "target_agl_m",
                             "waypoint_offset_world"}

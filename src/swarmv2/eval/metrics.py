@@ -1,27 +1,37 @@
-"""Episode metrics, 95% intervals and acceptance checks (ported from swarmflow.evaluate, new schema).
+"""Episode metrics, 95% intervals and acceptance checks for Swarm-V2.
 
 An episode record is a dict with: scenario, seed, drones, duration_s, failure (None or a reason),
-collision, min_clearance_m, slot_rmse_m, events [{name, recovery_s}], and optionally
-tilt_jitter_deg, wind_tracking_error_mps, reasoning_transitions, shield_share.
+collision, min_clearance_m, slot_rmse_m, events [{name, recovery_s}], and optionally the extended
+telemetry fields below.
 """
 import math
 
 import numpy as np
 
 Z_95 = 1.959963984540054
+BOOTSTRAP_RESAMPLES = 10_000
+EXTENDED_TELEMETRY = ("tilt_std_deg", "steady_drift_m", "wind_est_mae_mps", "shield_interventions",
+                      "reasoning_switches", "tilt_jitter_deg", "wind_tracking_error_mps",
+                      "reasoning_transitions", "shield_share")
 
 
 def mean_ci95(values):
-    """Mean with a normal-approximation 95% interval (None for fewer than two values)."""
-    values = np.asarray([v for v in values if v is not None], dtype=float)
+    """Mean with a deterministic percentile bootstrap interval over episode samples."""
+    values = np.sort(np.asarray([v for v in values if v is not None and math.isfinite(v)], dtype=float))
     if values.size == 0:
         return {"mean": None, "std": None, "low": None, "high": None, "n": 0}
     mean = float(values.mean())
     if values.size < 2:
         return {"mean": mean, "std": 0.0, "low": None, "high": None, "n": 1}
     std = float(values.std(ddof=1))
-    half = Z_95 * std / math.sqrt(values.size)
-    return {"mean": mean, "std": std, "low": mean - half, "high": mean + half, "n": int(values.size)}
+    rng = np.random.default_rng(0)
+    sampled_means = np.empty(BOOTSTRAP_RESAMPLES)
+    for first in range(0, BOOTSTRAP_RESAMPLES, 256):
+        batch = sampled_means[first:first + 256]
+        indices = rng.integers(values.size, size=(len(batch), values.size))
+        batch[:] = values[indices].mean(axis=1)
+    low, high = np.quantile(sampled_means, [0.025, 0.975])
+    return {"mean": mean, "std": std, "low": float(low), "high": float(high), "n": int(values.size)}
 
 
 def proportion_ci95(successes, n):
@@ -55,10 +65,21 @@ def tilt_jitter_deg(quaternions, steady=None):
     return float(tilt.std(axis=0, ddof=1).mean())
 
 
+def tilt_std_deg(quaternions, steady=None):
+    """Explicit alias for the Phase 0/2 telemetry field `tilt_std_deg`."""
+    return tilt_jitter_deg(quaternions, steady)
+
+
 def wind_tracking_error(estimated, true):
     """RMS norm of the wind-estimate error, in m/s; arrays of shape (..., 3)."""
     error = np.asarray(estimated, dtype=float) - np.asarray(true, dtype=float)
     return float(np.sqrt(np.mean(np.sum(error ** 2, axis=-1))))
+
+
+def wind_estimation_mae(estimated, true):
+    """Mean Euclidean wind-estimation error in m/s for arrays of shape (..., 3)."""
+    error = np.asarray(estimated, dtype=float) - np.asarray(true, dtype=float)
+    return float(np.mean(np.linalg.norm(error, axis=-1)))
 
 
 def reasoning_transitions(decisions, keys=("flight_mode", "formation_preset")):
@@ -71,11 +92,13 @@ def reasoning_transitions(decisions, keys=("flight_mode", "formation_preset")):
     return counts
 
 
-def aggregate(episodes, recovery_limit_s=3.5):
-    """Per-scenario summary with 95% intervals."""
+def aggregate(episodes, recovery_limit_s=3.5, group_keys=("scenario",)):
+    """Per-group summary with 95% intervals; Phase 5 groups by scenario and variant."""
     result = {}
-    for scenario in dict.fromkeys(e["scenario"] for e in episodes):
-        rows = [e for e in episodes if e["scenario"] == scenario]
+    groups = dict.fromkeys(tuple(e.get(key) for key in group_keys) for e in episodes)
+    for group in groups:
+        rows = [e for e in episodes if tuple(e.get(key) for key in group_keys) == group]
+        name = group[0] if len(group_keys) == 1 else "/".join(str(item) for item in group)
         n = len(rows)
         failures = sum(bool(e["failure"]) for e in rows)
         events = [(event, row) for row in rows for event in row.get("events", [])]
@@ -87,10 +110,10 @@ def aggregate(episodes, recovery_limit_s=3.5):
                    "slot_rmse_m": mean_ci95(e.get("slot_rmse_m") for e in rows),
                    "min_clearance_m": min(clearances) if clearances else None,
                    "events": len(events), "recovered_within_limit": len(quick)}
-        for key in ("tilt_jitter_deg", "wind_tracking_error_mps", "reasoning_transitions", "shield_share"):
+        for key in EXTENDED_TELEMETRY:
             if any(e.get(key) is not None for e in rows):
                 summary[key] = mean_ci95(e.get(key) for e in rows)
-        result[scenario] = summary
+        result[name] = summary
     return result
 
 

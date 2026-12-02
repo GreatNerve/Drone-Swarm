@@ -17,7 +17,10 @@ urlopen = build_opener(ProxyHandler({})).open
 
 @pytest.fixture()
 def base():
-    server = make_server(DemoScene(seed=1000), ViewerConfig(port=0))
+    try:
+        server = make_server(DemoScene(seed=1000), ViewerConfig(port=0))
+    except PermissionError as error:
+        pytest.skip(f"local socket binding is disabled in this sandbox: {error}")
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{server.server_port}"
     server.shutdown()
@@ -66,7 +69,10 @@ def test_reset_pause_and_rejected_requests(base):
     time.sleep(0.15)
     second = get(base + "/api/frame")
     assert first["paused"] and first["time"] == second["time"]
-    post(base + "/api/pause", {"paused": False})
+    assert post(base + "/api/pause", {"paused": False})["paused"] is False
+    assert post(base + "/api/pause", {"paused": True})["paused"] is True
+    post(base + "/api/reset", {"seed": 1234, "formation": "LINE"})
+    assert get(base + "/api/frame")["paused"] is False
     for body, headers, code in (({"seed": 1}, {"Origin": "http://evil.example"}, 403),
                                 ({"formation": "CIRCLE"}, None, 400), ({"seed": -5}, None, 400)):
         with pytest.raises(HTTPError) as error:

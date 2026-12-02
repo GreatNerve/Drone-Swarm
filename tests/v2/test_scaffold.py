@@ -18,27 +18,30 @@ def test_v2_never_imports_v1():
     assert offenders == []
 
 
-def test_seed_ranges_are_disjoint_and_cover_everything():
+def test_seed_ranges_are_disjoint_and_training_stays_in_its_split():
     assert seeds.split_of(0) == "train" and seeds.split_of(999) == "train"
     assert seeds.split_of(1000) == "validation" and seeds.split_of(1999) == "validation"
-    assert seeds.split_of(2000) == "train" and seeds.split_of(99_999) == "train"
-    assert seeds.split_of(100_000) == "test"
+    assert seeds.split_of(2000) == "scaling" and seeds.split_of(2999) == "scaling"
+    assert seeds.split_of(100_000) == "test" and seeds.split_of(100_099) == "test"
     with pytest.raises(ValueError):
         seeds.check(1500, "train")
-    with pytest.raises(ValueError):
-        seeds.split_of(-1)
-    drawn = seeds.training_seeds(np.random.default_rng(0), 200_000)
-    assert all(seeds.split_of(s) == "train" for s in np.unique(drawn))
-    assert drawn.min() < 1000 and drawn.max() > 50_000
+    for bad_seed in (-1, True, 0.5, 3000, 99_999, 100_100):
+        with pytest.raises(ValueError):
+            seeds.split_of(bad_seed)
+    drawn = seeds.training_seeds(np.random.default_rng(0), 20_000)
+    assert np.unique(drawn).tolist() == list(seeds.TRAIN)
 
 
-def test_vehicle_parameters_are_unset_until_phase_1():
-    assert not VehicleConfig().complete()
+def test_vehicle_parameters_are_locked_for_phase_1():
+    vehicle = VehicleConfig()
+    assert vehicle.complete() and vehicle.mass_kg > 0 and vehicle.max_motor_thrust_n > 0
+    assert vehicle.inertia_kg_m2[2] >= vehicle.inertia_kg_m2[0]
     with pytest.raises(ValueError):
         DemoConfig(formation="CIRCLE")
 
 
 def test_info_command_reports_the_device(capsys):
+    pytest.importorskip("torch")
     main(["info"])
     out = capsys.readouterr().out
     assert "swarmv2" in out and "torch" in out and "auto device:" in out

@@ -75,6 +75,14 @@ function heightColor(h, maxH) {
 }
 
 function buildWorld(terrain) {
+  const materials = new Set();
+  world.traverse(object => {
+    if (object.isMesh) {
+      object.geometry.dispose();
+      materials.add(object.material);
+    }
+  });
+  for (const material of materials) material.dispose();
   world.clear();
   terrainInfo = terrain;
   const n = terrain.cells, size = terrain.size, step = size / (n - 1);
@@ -97,22 +105,51 @@ function buildWorld(terrain) {
   geometry.setIndex(index);
   geometry.computeVertexNormals();
   world.add(new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({vertexColors: true})));
-  const pillarMaterial = new THREE.MeshLambertMaterial({color: 0x7f8c96});
-  for (const p of terrain.obstacles.filter(o => o.kind === 'pillar')) {
-    const g = new THREE.CylinderGeometry(p.radius, p.radius * 1.08, p.height, 18);
-    g.rotateX(Math.PI / 2);
-    const mesh = new THREE.Mesh(g, pillarMaterial);
-    mesh.position.set(p.x, p.y, p.base + p.height / 2 - 0.3);
+  const stone = new THREE.MeshLambertMaterial({color: 0x7f8c96});
+  const bark = new THREE.MeshLambertMaterial({color: 0x5b4432});
+  const leaves = new THREE.MeshLambertMaterial({color: 0x2f6b3f});
+  const gate = new THREE.MeshLambertMaterial({color: 0xd8a94b});
+  const addBox = (x, y, z, sx, sy, sz, yaw, material) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), material);
+    mesh.position.set(x, y, z);
+    mesh.rotation.z = yaw || 0;
     world.add(mesh);
+  };
+  for (const o of terrain.obstacles) {
+    if (o.kind === 'pillar' || o.kind === 'tree') {
+      const g = new THREE.CylinderGeometry(o.radius, o.radius * 1.08, o.height, 18);
+      g.rotateX(Math.PI / 2);
+      const mesh = new THREE.Mesh(g, o.kind === 'tree' ? bark : stone);
+      mesh.position.set(o.x, o.y, o.base + o.height / 2);
+      world.add(mesh);
+      if (o.kind === 'tree') {
+        const crown = new THREE.Mesh(new THREE.ConeGeometry(o.radius * 2.4, o.height * 0.45, 12), leaves);
+        crown.position.set(o.x, o.y, o.base + o.height * 0.82);
+        crown.rotation.x = Math.PI / 2;
+        world.add(crown);
+      }
+    } else if (o.kind === 'box') {
+      addBox(o.x, o.y, o.base + o.sz / 2, o.sx, o.sy, o.sz, o.yaw, stone);
+    } else if (o.kind === 'sphere') {
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(o.radius, 20, 14), stone);
+      mesh.position.set(...o.p);
+      world.add(mesh);
+    } else if (o.kind === 'gate') {
+      const c = Math.cos(o.yaw || 0), s = Math.sin(o.yaw || 0), half = o.width / 2, t = o.post || 0.18;
+      for (const offset of [-half, half]) {
+        addBox(o.x - s * offset, o.y + c * offset, o.base + o.height / 2, t, t, o.height, o.yaw, gate);
+      }
+      addBox(o.x, o.y, o.base + o.height + t / 2, t, o.width + t, t, o.yaw, gate);
+    }
   }
 }
 
 // ---------- dynamic objects ----------
 const dynamic = new THREE.Group();
 scene.add(dynamic);
-const ghostGroup = new THREE.Group(), arrowGroup = new THREE.Group();
-dynamic.add(ghostGroup, arrowGroup);
-let drones = [], ghosts = [], arrows = [], trails = [];
+const ghostGroup = new THREE.Group(), arrowGroup = new THREE.Group(), rayGroup = new THREE.Group();
+dynamic.add(ghostGroup, arrowGroup, rayGroup);
+let drones = [], ghosts = [], arrows = [], trails = [], rayLines = [];
 const TRAIL = 90;
 
 function makeDrone(color) {
@@ -142,11 +179,12 @@ function makeDrone(color) {
 }
 
 function ensureObjects(frame) {
-  if (drones.length === frame.drones.length && arrows.length === frame.wind.length) return;
+  const rayCount = (frame.raycasts || []).length;
+  if (drones.length === frame.drones.length && arrows.length === frame.wind.length && rayLines.length === rayCount) return;
   for (const d of drones) dynamic.remove(d);
   for (const t of trails) dynamic.remove(t.line);
-  ghostGroup.clear(); arrowGroup.clear();
-  drones = []; ghosts = []; arrows = []; trails = [];
+  ghostGroup.clear(); arrowGroup.clear(); rayGroup.clear();
+  drones = []; ghosts = []; arrows = []; trails = []; rayLines = [];
   frame.drones.forEach((_, i) => {
     const color = new THREE.Color().setHSL(i / frame.drones.length, 0.75, 0.6);
     const drone = makeDrone(color);
@@ -164,13 +202,21 @@ function ensureObjects(frame) {
     const arrow = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 1, 0x7fc8ff, 0.45, 0.25);
     arrowGroup.add(arrow); arrows.push(arrow);
   }
+  for (let i = 0; i < rayCount; i++) {
+    const position = new Float32Array(6);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    const material = new THREE.LineBasicMaterial({color: 0x7fc8ff, transparent: true, opacity: 0.72});
+    const line = new THREE.Line(geometry, material);
+    rayGroup.add(line); rayLines.push(line);
+  }
 }
 
 const targetMarker = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), new THREE.MeshBasicMaterial({color: 0xf2b84b}));
 dynamic.add(targetMarker);
-const crossing = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshLambertMaterial({color: 0xd9644f}));
-crossing.visible = false;
-dynamic.add(crossing);
+const crossings = [];
+const obstacleGeometry = new THREE.SphereGeometry(1, 24, 16);
+const obstacleMaterial = new THREE.MeshLambertMaterial({color: 0xd9644f});
 
 // ---------- frames ----------
 let previous = null, current = null, arrivedAt = 0, interval = 33;
@@ -200,11 +246,26 @@ function applyFrame(alpha) {
     if (speed > 1e-6) arrows[i].setDirection(v.divideScalar(speed));
     arrows[i].setLength(0.35 + 0.55 * speed, 0.45, 0.25);
   });
-  const sphere = current.obstacles.find(o => o.kind === 'sphere');
-  crossing.visible = !!sphere;
-  if (sphere) { crossing.position.set(...sphere.p); crossing.scale.setScalar(sphere.radius); }
+  const spheres = current.obstacles.filter(o => o.kind === 'sphere');
+  while (crossings.length < spheres.length) {
+    const mesh = new THREE.Mesh(obstacleGeometry, obstacleMaterial);
+    dynamic.add(mesh);
+    crossings.push(mesh);
+  }
+  crossings.forEach((mesh, index) => {
+    const sphere = spheres[index];
+    mesh.visible = Boolean(sphere);
+    if (sphere) { mesh.position.set(...sphere.p); mesh.scale.setScalar(sphere.radius); }
+  });
+  (current.raycasts || []).forEach((r, i) => {
+    const line = rayLines[i], position = line.geometry.attributes.position.array;
+    position.set([...r.origin, ...r.end]);
+    line.geometry.attributes.position.needsUpdate = true;
+    line.material.color.setHex(r.hit ? (r.source === 'terrain' ? 0x5fd38d : 0xff7a6b) : 0x526570);
+  });
   ghostGroup.visible = $('ghosts').checked;
   arrowGroup.visible = $('arrows').checked;
+  rayGroup.visible = $('rays').checked;
 }
 
 function pushTrails() {
@@ -222,14 +283,26 @@ const fmt = (v, d = 2) => v === null || v === undefined ? '-' : Number(v).toFixe
 
 function updateHud(frame) {
   const m = frame.metrics || {}, decision = frame.decision ? frame.decision.decision : null;
-  $('clock').textContent = `${fmt(frame.time, 1)} s${frame.paused ? ' (paused)' : ''}`;
+  const playback = m.finished ? ' (finished)' : frame.paused ? ' (paused)' : '';
+  $('clock').textContent = `${fmt(frame.time, 1)} s${playback}`;
   $('region').textContent = m.region || '-';
   $('mode').textContent = decision ? decision.flight_mode : '-';
   $('formation').textContent = decision ? `${decision.formation_preset} ${fmt(decision.formation_scale_m, 1)} m` : '-';
   $('alpha').textContent = decision ? fmt(decision.agility_alpha) : '-';
+  $('verifier').textContent = decision ? decision.verifier_status : '-';
   $('wind').textContent = `${fmt(m.wind_speed_mps, 1)} m/s`;
   $('tilt').textContent = `${fmt(m.mean_tilt_deg, 1)}° / ${fmt(m.max_tilt_deg, 1)}°`;
   $('speed').textContent = `${fmt(m.speed_mps, 1)} m/s / ${fmt(m.agl_m, 1)} m`;
+  $('thought').textContent = decision ? decision.thought : '-';
+  if (m.motor_thrust_n) {
+    $('tracking-error').textContent = `${fmt(m.tracking_error_m, 3)} m`;
+    $('clearance').textContent = `${fmt(m.terrain_clearance_m)} m`;
+    $('collective').textContent = m.ctbr ? `${fmt(100 * m.ctbr[0], 1)}%` : '-';
+    $('motors').textContent = `${m.motor_thrust_n.map(value => fmt(value)).join(' / ')} · limit ${m.max_motor_thrust_n}`;
+    $('badge').textContent = m.physics;
+  } else if (m.slot_rmse_m != null) {
+    $('badge').textContent = `${m.physics} · slot RMSE ${fmt(m.slot_rmse_m, 3)} m · ${m.collision ? 'collision' : 'clear'}`;
+  }
 }
 
 // ---------- reasoning trace ----------
@@ -239,7 +312,7 @@ function traceItem(entry) {
   if (entry.fault) li.className = 'fault'; else if (entry.clamped.length) li.className = 'clamped';
   const meta = document.createElement('div'); meta.className = 'meta';
   meta.append(Object.assign(document.createElement('span'), {textContent: `#${entry.index} · t=${fmt(entry.time, 1)} s · ${entry.region}`}),
-              Object.assign(document.createElement('span'), {textContent: `${d.flight_mode} α=${fmt(d.agility_alpha)}`}));
+              Object.assign(document.createElement('span'), {textContent: `${d.flight_mode} α=${fmt(d.agility_alpha)} · ${d.verifier_status}`}));
   const thought = Object.assign(document.createElement('p'), {className: 'thought', textContent: d.thought});
   const fields = Object.assign(document.createElement('div'), {className: 'fields',
     textContent: `${d.formation_preset} ${fmt(d.formation_scale_m, 1)} m · cap ${fmt(d.cruise_speed_cap_mps, 1)} m/s · AGL ${fmt(d.target_agl_m, 1)} m`});
@@ -268,38 +341,79 @@ async function api(path, body) {
 }
 
 async function loadWorld() {
-  buildWorld(await api('/api/terrain'));
+  const terrain = await api('/api/terrain');
+  buildWorld(terrain);
+  if (terrain.seed != null) $('seed').value = terrain.seed;
+  if (terrain.formation) $('formation-select').value = terrain.formation;
+  if (terrain.replay) {
+    $('seed').readOnly = true;
+    orbit.distance = 11;
+  }
+  for (const node of document.querySelectorAll('[data-live]')) node.hidden = Boolean(terrain.replay);
+  for (const node of document.querySelectorAll('[data-replay]')) node.hidden = !terrain.replay;
   $('trace').replaceChildren(); traceSeen = -1;
   addTrace((await api('/api/trace')).trace.slice(-8));
   previous = current = null;
   for (const t of trails) { t.count = 0; t.line.geometry.setDrawRange(0, 0); }
 }
 
+const resetButton = $('reset'), pauseButton = $('pause');
+let controlVersion = 0, paused = false;
+
+function syncPause(value) {
+  paused = value;
+  pauseButton.textContent = paused ? 'Resume' : 'Pause';
+}
+
+function showError(error) {
+  $('badge').textContent = `Viewer request failed: ${error.message}`;
+}
+
 async function poll() {
+  const version = controlVersion;
   try {
+    if (resetButton.disabled) return;
     const frame = await api('/api/frame');
+    if (version !== controlVersion) return;
     const now = performance.now();
     if (current) interval = Math.min(100, Math.max(15, 0.8 * interval + 0.2 * (now - arrivedAt)));
     previous = current; current = frame; arrivedAt = now;
     ensureObjects(frame);
-    if (!frame.paused) pushTrails();
+    if (!frame.paused && (!previous || frame.time > previous.time)) pushTrails();
     updateHud(frame);
+    syncPause(frame.paused);
     if (frame.decision && frame.decision.index > traceSeen) addTrace([frame.decision]);
   } catch (error) {
-    $('badge').textContent = `Viewer server unreachable: ${error.message}`;
+    showError(error);
+  } finally {
+    setTimeout(poll, 33);
   }
-  setTimeout(poll, 33);
 }
 
-$('reset').onclick = async () => {
-  await api('/api/reset', {seed: parseInt($('seed').value, 10) || 0, formation: $('formation-select').value});
-  await loadWorld();
+resetButton.onclick = async () => {
+  controlVersion++;
+  resetButton.disabled = pauseButton.disabled = true;
+  try {
+    await api('/api/reset', {seed: parseInt($('seed').value, 10) || 0, formation: $('formation-select').value});
+    syncPause(false);
+    await loadWorld();
+  } catch (error) {
+    showError(error);
+  } finally {
+    resetButton.disabled = pauseButton.disabled = false;
+  }
 };
-let paused = false;
-$('pause').onclick = async () => {
-  paused = !paused;
-  await api('/api/pause', {paused});
-  $('pause').textContent = paused ? 'Resume' : 'Pause';
+pauseButton.onclick = async () => {
+  controlVersion++;
+  resetButton.disabled = pauseButton.disabled = true;
+  try {
+    const state = await api('/api/pause', {paused: !paused});
+    syncPause(state.paused);
+  } catch (error) {
+    showError(error);
+  } finally {
+    resetButton.disabled = pauseButton.disabled = false;
+  }
 };
 
 // ---------- render loop with an FPS counter ----------
@@ -323,4 +437,4 @@ function render(now) {
 }
 
 resize();
-loadWorld().then(() => { poll(); requestAnimationFrame(render); });
+loadWorld().then(() => { poll(); requestAnimationFrame(render); }).catch(showError);

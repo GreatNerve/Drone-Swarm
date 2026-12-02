@@ -8,7 +8,7 @@ This guide lists the exact commands to train the drone policy yourself, store th
 2. `make preflight`: run this **first on the training machine** (10–15 min). It prints the device and worker count, runs the unit tests, runs the whole pipeline (stages 1–3, showcase, quantization) and `benchmark` with tiny budgets in a temporary folder, and ends with `PREFLIGHT PASS` or `FAIL` and an estimate of the full run's time on that machine. Do not start the long run on a FAIL.
 3. `make train-session HOURS=3`, repeated until `make status` shows the showcase (each session continues exactly where the last stopped), or `make training` in one go.
 4. `make train-noteacher`: the pure-PPO comparison into `models/noteacher`, after the main run.
-5. `make status` at any time; `make run` opens the viewer with the best model so far.
+5. `make status` at any time; `make v1-run` opens the viewer with the best model so far.
 6. `make benchmark`: every report number and figure in `results/benchmark/`.
 
 Options: `WORKERS=N` and `DEVICE=cpu|mps|cuda` work with every command above (default: a GPU if present, CPU count − 1 workers).
@@ -44,7 +44,7 @@ There are two ways to start the full training. Both run the same training and st
 | Command | What it does | Python equivalent |
 | --- | --- | --- |
 | `make training` | Full training in the terminal: stage 1 → 2 → 3, then the showcase test. | `.venv/bin/python -m swarmflow pipeline` |
-| `make run train` (same as `make run-train`) | The same training, **plus the viewer** in your browser. It shows live progress, flies the best model found so far, and switches to the final best model at the end. | `.venv/bin/python -m swarmflow pipeline --view` |
+| `make run-train` | The same training, **plus the viewer** in your browser. It shows live progress, flies the best model found so far, and switches to the final best model at the end. | `.venv/bin/python -m swarmflow pipeline --view` |
 
 The training keeps the computer awake by itself while it runs (macOS, Windows and Linux), so `caffeinate` is no longer needed; pass `--allow-sleep` to turn that off. Keep a laptop on its charger.
 
@@ -77,7 +77,7 @@ Every 100,000 steps the model is validated on 20 seeds per scenario. Whenever it
   - KL and value loss.
 
   Every validation prints its score and says when a new `best.pt` was saved.
-- **Browser (`make run train`):** the section **"Did the model learn correctly?"** refreshes every 10 s:
+- **Browser (`make run-train`):** the section **"Did the model learn correctly?"** refreshes every 10 s:
   - a progress bar (stage, %, steps/s, time left in the stage, last and best validation score);
   - training curves for every stage;
   - the drones flown by the best model saved so far.
@@ -123,10 +123,10 @@ You can train for an hour, look at the model, and train another hour, as often a
    ```sh
    make status                       # python -m swarmflow status
    make eval-stage1                  # 20 development seeds; or the eval command printed by status
-   make run                          # the viewer picks the best model so far
+   make v1-run                          # the viewer picks the best model so far
    ```
 
-3. **Continue:** run the **same command** you started with (`make training`, `make run train`, `make train-stageN` or the Python equivalents). It continues exactly where it stopped:
+3. **Continue:** run the **same command** you started with (`make training`, `make run-train`, `make train-stageN` or the Python equivalents). It continues exactly where it stopped:
    - finished stages are skipped;
    - an unfinished stage continues from its `latest.pt` with its original settings, the same learning-rate and imitation schedules, its counters, its random state and its saved teacher data; a stop during behavior cloning continues at the next cloning round;
    - only the few episodes that were in flight when it stopped are started again.
@@ -170,7 +170,7 @@ models/
 ## 4. Show the result
 
 ```sh
-make run              # or double-click "Launch SwarmFlow.command"   (python -m swarmflow view)
+make v1-run              # or double-click "Launch SwarmFlow.command"   (python -m swarmflow view)
 ```
 
 Open <http://127.0.0.1:8765>. The viewer uses the best model automatically: `models/showcase/best.pt`, or, before the showcase exists, the best stage checkpoint. It keeps checking `models/`, so a newer best model is picked up without restarting.
@@ -298,5 +298,5 @@ The numbered tests `make test-9`, `test-10` and `test-11` compare each stage's `
 | `Stage 2 starts from models/stage1-seed0/best.pt; train stage 1 first` | Run the stages in order, or just use `make training`. |
 | `... is a swarmflow-v2 checkpoint trained with the old reward and network` | An old run cannot be resumed; train fresh. |
 | `Resume checkpoint has incompatible environment configuration` | The environment settings differ from the checkpoint; use the same ones in every stage. |
-| `Port 8765 is already in use` (with `make run train`) | A viewer is already running; it follows the training too. Or close it and run again. |
+| `Port 8765 is already in use` (with `make run-train`) | A viewer is already running; it follows the training too. Or close it and run again. |
 | Verdict `NOT LEARNED YET` | Read the failing check and the curves, then see section 6.3 of [training.md](training.md). |

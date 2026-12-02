@@ -5,7 +5,8 @@ import pytest
 
 from swarmv2.eval.compare import compare_reports
 from swarmv2.eval.metrics import (aggregate, learning_checks, mean_ci95, proportion_ci95, reasoning_transitions,
-                                  selection_score, tilt_deg, tilt_jitter_deg, wind_tracking_error)
+                                  selection_score, tilt_deg, tilt_jitter_deg, wind_estimation_mae,
+                                  wind_tracking_error)
 from swarmv2.eval.report import build_report, markdown, write_report
 from swarmv2.viewer.scene import quat_from_euler
 
@@ -21,7 +22,8 @@ def test_wilson_interval_stays_inside_zero_and_one():
 def test_mean_interval():
     stat = mean_ci95([1.0, 2.0, 3.0, None])
     assert stat["mean"] == 2.0 and stat["n"] == 3
-    assert stat["low"] == pytest.approx(2 - 1.96 / np.sqrt(3), abs=1e-3)
+    assert (stat["low"], stat["high"]) == (1.0, 3.0)
+    assert mean_ci95([3.0, 1.0, 2.0]) == stat
     assert mean_ci95([4.0])["low"] is None
 
 
@@ -38,6 +40,9 @@ def test_tilt_and_steady_mode_jitter():
 
 def test_wind_error_and_reasoning_transitions():
     assert wind_tracking_error(np.zeros((5, 3)), np.tile([3.0, 4.0, 0.0], (5, 1))) == pytest.approx(5.0)
+    estimated = [[0.0, 0.0, 0.0], [3.0, 4.0, 0.0]]
+    assert wind_estimation_mae(estimated, np.zeros((2, 3))) == pytest.approx(2.5)
+    assert wind_tracking_error(estimated, np.zeros((2, 3))) == pytest.approx(5.0 / np.sqrt(2))
     decisions = [{"flight_mode": "STEADY", "formation_preset": "DIAMOND"},
                  {"flight_mode": "AGILE", "formation_preset": "DIAMOND"},
                  {"flight_mode": "AGILE", "formation_preset": "COLUMN"},

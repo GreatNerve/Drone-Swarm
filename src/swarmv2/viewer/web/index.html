@@ -14,25 +14,31 @@
         <div><span>FPS</span><strong id="fps">-</strong></div>
         <div><span>Time</span><strong id="clock">-</strong></div>
         <div><span>Region</span><strong id="region">-</strong></div>
-        <div><span>Mode</span><strong id="mode">-</strong></div>
-        <div><span>Formation</span><strong id="formation">-</strong></div>
-        <div><span>Alpha</span><strong id="alpha">-</strong></div>
+        <div data-live><span>Mode</span><strong id="mode">-</strong></div>
+        <div data-live><span>Formation</span><strong id="formation">-</strong></div>
+        <div data-live><span>Alpha</span><strong id="alpha">-</strong></div>
+        <div data-live><span>Verifier</span><strong id="verifier">-</strong></div>
         <div><span>Wind</span><strong id="wind">-</strong></div>
         <div><span>Tilt mean / max</span><strong id="tilt">-</strong></div>
         <div><span>Speed / AGL</span><strong id="speed">-</strong></div>
+        <div class="wide" data-live><span>Layer 3 thought</span><strong id="thought">-</strong></div>
+        <div data-replay hidden><span>Position error</span><strong id="tracking-error">-</strong></div>
+        <div data-replay hidden><span>Terrain clearance</span><strong id="clearance">-</strong></div>
+        <div data-replay hidden><span>Collective</span><strong id="collective">-</strong></div>
+        <div class="wide" data-replay hidden><span>Motor thrust (N)</span><strong id="motors">-</strong></div>
       </div>
       <p class="badge" id="badge">Phase 0 demo: scripted poses, no physics</p>
     </section>
     <aside class="panel">
       <header>
-        <p class="eyebrow">SWARM-V2 · PHASE 0</p>
+        <p class="eyebrow">SWARM-V2</p>
         <h1>6-DoF swarm viewer</h1>
       </header>
       <div class="controls">
         <label for="seed">Seed</label>
         <input id="seed" type="number" min="0" value="1000">
-        <label for="formation-select">Start formation</label>
-        <select id="formation-select">
+        <label for="formation-select" data-live>Start formation</label>
+        <select id="formation-select" data-live>
           <option>DIAMOND</option><option>COLUMN</option><option>V_SHAPE</option><option>LINE</option>
         </select>
         <div class="buttons">
@@ -41,9 +47,10 @@
         </div>
         <label class="check"><input id="follow" type="checkbox" checked> Follow the swarm</label>
         <label class="check"><input id="arrows" type="checkbox" checked> Wind arrows</label>
+        <label class="check" data-live><input id="rays" type="checkbox" checked> Raycast hits</label>
         <label class="check"><input id="ghosts" type="checkbox" checked> Slot ghosts</label>
       </div>
-      <section class="trace">
+      <section class="trace" data-live>
         <h2>Layer 3 reasoning trace</h2>
         <p class="hint">Mock planner decisions every 1.5 s, after the deterministic verifier. Clamped fields and faults are marked.</p>
         <ol id="trace" reversed></ol>

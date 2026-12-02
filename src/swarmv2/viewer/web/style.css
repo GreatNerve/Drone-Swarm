@@ -7,8 +7,10 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
 #view:active{cursor:grabbing}
 .hud{position:absolute;top:12px;left:12px;display:grid;grid-template-columns:repeat(3,auto);gap:6px 18px;padding:10px 14px;background:rgba(11,17,22,.78);border:1px solid var(--line);border-radius:8px}
 .hud div{display:flex;flex-direction:column}
+.hud .wide{grid-column:1/-1;max-width:660px}
 .hud span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
 .hud strong{font-variant-numeric:tabular-nums}
+.hud .wide strong{font-weight:500;white-space:normal}
 .badge{position:absolute;bottom:12px;left:12px;margin:0;padding:6px 10px;background:rgba(242,184,75,.14);color:var(--accent);border:1px solid rgba(242,184,75,.4);border-radius:6px;font-size:12px}
 .panel{display:flex;flex-direction:column;gap:16px;padding:18px;background:var(--panel);border-left:1px solid var(--line);overflow:auto}
 .eyebrow{margin:0;color:var(--accent);font-size:11px;letter-spacing:.14em}
@@ -33,3 +35,4 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .trace .note{font-size:12px;color:var(--warn)}
 .trace li.fault .note{color:var(--bad)}
 @media (max-width:900px){.layout{grid-template-columns:1fr;grid-template-rows:60vh auto;height:auto}.panel{border-left:0;border-top:1px solid var(--line)}}
+[hidden]{display:none !important}

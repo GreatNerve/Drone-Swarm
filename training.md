@@ -29,9 +29,9 @@ This document explains what the training does, why the old training finished in 
 ```sh
 make preflight                     # once per training machine: unit tests, tiny end-to-end run, time estimate
 make training                      # full training in the terminal (python -m swarmflow pipeline)
-make run train                     # the same training, plus the viewer with live progress (python -m swarmflow pipeline --view)
+make run-train                     # the same training, plus the viewer with live progress (python -m swarmflow pipeline --view)
 make status                        # how far each stage got, and how to test it (python -m swarmflow status)
-make run                           # afterwards: viewer with the best model (python -m swarmflow view)
+make v1-run                           # afterwards: viewer with the best model (python -m swarmflow view)
 ```
 
 - **Order**: both training commands run stage 1 → 2 → 3, then the showcase test and the quantization.
@@ -235,7 +235,7 @@ Because stage 2 also validates at its start, the policy it inherits from stage 1
 - `STAGES` and `COMMON` hold the settings in section 4, and `stage_arguments(n, seed)` turns them into `train()` arguments. Curriculum learning, easy tasks first (Bengio et al., 2009; Narvekar et al., 2020), helps here because obstacle avoidance is useless until the formation itself is stable.
 - `train_stage` trains one stage. It **skips** a stage that has `finished.json` and **continues** one that has `latest.pt` but no `finished.json`. So `run_pipeline`, which is `make training` and `swarmflow pipeline`, can simply be re-run after an interruption.
 - `--continue` (`train(..., continue_run=True)`) reloads weights, optimizer, reward scale and the original settings, then trains only the remaining steps of the stage.
-- With `--view` (`make run train`), `start_viewer` runs the viewer as a separate process, so it does not slow the training down. The viewer's live progress comes from `training_status`, which reads the newest stage folder's logs.
+- With `--view` (`make run-train`), `start_viewer` runs the viewer as a separate process, so it does not slow the training down. The viewer's live progress comes from `training_status`, which reads the newest stage folder's logs.
 
 ### 5.10 Showcase and the held-out test: `build_showcase`, `evaluate.learning_checks`
 
@@ -250,7 +250,7 @@ Because stage 2 also validates at its start, the policy it inherits from stage 1
 
 ### 5.11 Viewer: `server.py`, `web/`
 
-- `python -m swarmflow view` (or `make run`, or the launcher) automatically loads `models/showcase/best.pt`. If there is no showcase yet, it loads the best stage checkpoint. It re-checks `models/` every 5 s and switches to a newer best model by itself. During training it therefore always flies the best model so far, and afterwards the final showcase model.
+- `python -m swarmflow view` (or `make v1-run`, or the launcher) automatically loads `models/showcase/best.pt`. If there is no showcase yet, it loads the best stage checkpoint. It re-checks `models/` every 5 s and switches to a newer best model by itself. During training it therefore always flies the best model so far, and afterwards the final showcase model.
 - The **Controller** menu switches between the learned policy, the predictive baseline and the slot-only ablation on the same scenario and seed, so they can be compared live.
 - The **"Did the model learn correctly?"** panel (`/api/model`) shows:
   - while training runs, a progress bar with the stage, percentage, steps/s, time left and last validation score (it refreshes every 10 s);
@@ -601,7 +601,7 @@ This is the same idea as a train / validation / test split in ordinary machine l
 
 ## 12. One full training run, step by step
 
-What actually happens when you type `caffeinate -i make run train`:
+What actually happens when you type `caffeinate -i make run-train`:
 
 1. The Makefile runs `python -m swarmflow pipeline --seeds 0 --view`.
 2. `start_viewer` starts the viewer as a separate process on port 8765 and opens the browser. The viewer watches `models/` from then on.
@@ -890,7 +890,7 @@ With the 128-wide network and the imitation loss, rollouts run at about 1,000 en
 ## 25. How to run version 2
 
 ```sh
-caffeinate -i make run train      # or: make training (without the viewer)
+caffeinate -i make run-train      # or: make training (without the viewer)
 ```
 
 - The first-run folders (`models/stage1-seed0` … `models/showcase`) are moved to `models/<name>-old-<date>` automatically when the pipeline starts, and all three stages train again. Nothing is deleted.

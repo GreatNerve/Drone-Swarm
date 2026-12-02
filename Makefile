@@ -1,8 +1,9 @@
 # train-stageN, continue-stageN and test-N are pattern rules; listing them in .PHONY would disable them.
-.PHONY: help install run view view-best view-baseline test tests test-list eval train training run-train \
+.PHONY: help install run view view-best view-baseline test tests test-list eval train training run-train v1-run \
 	train-full train-full-multi train-smoke eval-smoke eval-stage1 eval-stage2 eval-stage3 \
 	showcase view-learned eval-heldout eval-noisy eval-dense status quantize eval-filter view-filter eval-robust \
-	v2-test v2-view v2-info train-session train-noteacher benchmark preflight
+	v2-test v2-view v2-view-baseline v2-demo v2-smoke v2-info v2-benchmark v2-train-bptt \
+	v2-train-ego-ppo v2-train-ppo v2-train-smoke train-session train-noteacher benchmark preflight
 
 PYTHON := $(shell if [ -x .venv/bin/python ]; then echo .venv/bin/python; \
 	elif [ -x .venv/Scripts/python.exe ]; then echo .venv/Scripts/python.exe; \
@@ -17,8 +18,27 @@ PY_VERSION ?= 3.12
 VARIANTS ?= fp32 fp16 int8 int8-dynamic
 # Optional: WORKERS=N (worker processes; default CPU count - 1) and DEVICE=auto|cpu|mps|cuda (default auto).
 PARALLEL = $(if $(WORKERS),--workers $(WORKERS)) $(if $(DEVICE),--device $(DEVICE))
+V2_MODEL_DIR ?= models/v2/seed-$(SEED)
+V2_DEVICE ?= cpu
+V2_THREADS ?= 2
+V2_BPTT_WORLDS ?= 128
+V2_BPTT_HORIZON ?= 40
+V2_BPTT_UPDATES ?= 200
+V2_PPO_WORLDS ?= 32
+V2_PPO_ROLLOUT ?= 128
+V2_PPO_UPDATES ?= 500
+V2_BPTT_CHECKPOINT = $(V2_MODEL_DIR)/bptt.pt
+V2_PPO_CHECKPOINT = $(V2_MODEL_DIR)/ppo.pt
+V2_TRAIN_ARGS = --seed $(SEED) --device $(V2_DEVICE) --threads $(V2_THREADS)
 
 help:
+	@echo "Swarm-V2 commands:"
+	@echo "  make install              Install the Python environment with uv"
+	@echo "  make run                  Start the live 6-DoF baseline viewer (port 8770)"
+	@echo "  make train                Run or resume BPTT and single-drone PPO for SEED=$(SEED)"
+	@echo "  make v2-train-smoke       Check training and resume with temporary checkpoints"
+	@echo "  make v2-test              Run the Swarm-V2 tests"
+	@echo ""
 	@echo "SwarmFlow commands (see the run book at the top of guide.md):"
 	@echo "  make preflight            Run FIRST on a new training machine (10-15 min): device and workers, unit"
 	@echo "                            tests, the whole pipeline + benchmark with tiny budgets, PASS/FAIL and an"
@@ -26,8 +46,7 @@ help:
 	@echo "  make training             Full training: stage 1 -> 2 -> 3 for SEED=$(SEED), the best model in"
 	@echo "                            models/showcase, then its quantized copies. Ctrl+C stops after the"
 	@echo "                            current update; run the same command again to continue exactly there"
-	@echo "  make run train            Same training, plus the viewer: live progress, then the best model"
-	@echo "                            (same as make run-train)"
+	@echo "  make run-train            Same training, plus the viewer: live progress, then the best model"
 	@echo "  make train-session HOURS=2 Train for HOURS (any length), then save and stop; make status shows how to"
 	@echo "                            test the saved model; run it again to continue exactly where it stopped"
 	@echo "                            Training uses a GPU when present and CPU-1 worker processes; override with"
@@ -35,7 +54,7 @@ help:
 	@echo "  make status               Where every training run stands, and how to continue or test it"
 	@echo "  make train-noteacher      Comparison run: the same curriculum with pure PPO (no teacher) in"
 	@echo "                            models/noteacher; its status: python -m swarmflow status --models models/noteacher"
-	@echo "  make run                  Start the viewer (uses the best model under models/ automatically)"
+	@echo "  make v1-run               Start the SwarmFlow viewer with the best available model"
 	@echo ""
 	@echo "  make quantize             Small actor-only models of models/showcase/best.pt (VARIANTS=\"$(VARIANTS)\")"
 	@echo "  make eval-filter          Showcase model behind the safety filter on 20 development seeds"
@@ -67,20 +86,14 @@ help:
 install:
 	uv sync --python $(PY_VERSION) --extra dev --extra report --cache-dir .uv-cache
 
-# `make run train` must train with the viewer open instead of starting the viewer and then training.
-RUN_AND_TRAIN := $(and $(filter run,$(MAKECMDGOALS)),$(filter train training,$(MAKECMDGOALS)))
+run: v2-view-baseline
 
-ifdef RUN_AND_TRAIN
-run train training: run-train
-	@:
-else
-run: view
+v1-run: view
 
-train: training
+train: v2-train-ego-ppo
 
 training:
 	$(PYTHON) -m swarmflow pipeline --seeds $(SEED) $(PARALLEL)
-endif
 
 preflight:
 	$(PYTHON) -m swarmflow preflight $(PARALLEL)
@@ -175,15 +188,43 @@ benchmark:
 view-filter:
 	$(PYTHON) -m swarmflow view --safety-filter --checkpoint $(MODELS)/showcase/best.pt
 
-# Swarm-V2 (no-push/plan.md); phase 0: scaffold, 3D viewer demo and evaluation harness.
+V2_TESTS ?= tests/v2
+
 v2-test:
-	$(PYTHON) -m pytest -q tests/v2
+	$(PYTHON) -m pytest -q $(V2_TESTS)
 
 v2-view:
-	$(PYTHON) -m swarmv2 view --demo
+	$(PYTHON) -m swarmv2 view --demo $(V2_VIEW_ARGS)
+
+v2-view-baseline:
+	$(PYTHON) -m swarmv2 view --controller baseline $(V2_VIEW_ARGS)
+
+v2-demo: v2-view-baseline
+
+v2-smoke:
+	$(PYTHON) -m swarmv2 smoke
 
 v2-info:
 	$(PYTHON) -m swarmv2 info
+
+v2-benchmark:
+	$(PYTHON) -m swarmv2.eval benchmark --seed-start 100000 --count 100
+
+v2-train-bptt:
+	$(PYTHON) -m swarmv2.train.train_bptt $(V2_TRAIN_ARGS) --worlds $(V2_BPTT_WORLDS) \
+		--horizon $(V2_BPTT_HORIZON) --updates $(V2_BPTT_UPDATES) --output "$(V2_BPTT_CHECKPOINT)" \
+		$(if $(wildcard $(V2_BPTT_CHECKPOINT)),--resume "$(V2_BPTT_CHECKPOINT)")
+
+v2-train-ego-ppo: v2-train-bptt
+	$(PYTHON) -m swarmv2.train.train_ego_ppo $(V2_TRAIN_ARGS) --worlds $(V2_PPO_WORLDS) \
+		--rollout $(V2_PPO_ROLLOUT) --updates $(V2_PPO_UPDATES) --output "$(V2_PPO_CHECKPOINT)" \
+		$(if $(wildcard $(V2_PPO_CHECKPOINT)),--resume "$(V2_PPO_CHECKPOINT)",--checkpoint "$(V2_BPTT_CHECKPOINT)")
+
+v2-train-smoke:
+	$(PYTHON) -m swarmv2.train.preflight
+
+v2-train-ppo:
+	$(PYTHON) -m swarmv2.train.train_ppo
 
 train-smoke:
 	$(PYTHON) -m swarmflow train \

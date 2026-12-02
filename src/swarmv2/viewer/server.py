@@ -1,4 +1,4 @@
-"""Local viewer server (ported from swarmflow.server): localhost only, a fixed set of static files, JSON API.
+"""Local viewer server with a fixed set of static files and a JSON API.
 
 GET  /api/terrain   static heightfield and fixed obstacles (sent once)
 GET  /api/frame     the current frame of the scene source
@@ -7,6 +7,7 @@ POST /api/reset     {"seed", "drones", "formation"} -> restart the scene
 POST /api/pause     {"paused": bool}
 """
 import json
+from dataclasses import replace
 import threading
 import time
 import webbrowser
@@ -16,6 +17,7 @@ from urllib.parse import urlparse
 
 from ..config import FORMATIONS, DemoConfig, ViewerConfig
 from ..io.files import dumps
+from .replay import HoverReplay
 
 ASSETS = Path(__file__).parent / "web"
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -27,20 +29,26 @@ STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
 class Clock:
     """Scene time that can be paused and restarted."""
 
-    def __init__(self):
+    def __init__(self, start_on_frame=False):
+        self.start_on_frame = start_on_frame
         self.reset()
 
     def reset(self):
-        self.origin, self.paused_at = time.monotonic(), None
+        self.origin = None if self.start_on_frame else time.monotonic()
+        self.paused_at = None
 
     def now(self):
-        return (self.paused_at or time.monotonic()) - self.origin
+        now = self.paused_at if self.paused_at is not None else time.monotonic()
+        if self.origin is None:
+            self.origin = now
+        return now - self.origin
 
     def pause(self, paused):
         if paused and self.paused_at is None:
             self.paused_at = time.monotonic()
         elif not paused and self.paused_at is not None:
-            self.origin += time.monotonic() - self.paused_at
+            if self.origin is not None:
+                self.origin += time.monotonic() - self.paused_at
             self.paused_at = None
 
 
@@ -49,12 +57,24 @@ def make_server(scene, config=None, scene_factory=None):
     builds a new one for /api/reset (default: the Phase 0 demo)."""
     config = config or ViewerConfig()
     if scene_factory is None:
-        from .demo import DemoScene
+        if isinstance(scene, HoverReplay):
+            def scene_factory(seed, drones, formation):
+                return scene
+        elif type(scene).__name__ == "SimulationScene":
+            from .sim_scene import SimulationScene
 
-        def scene_factory(seed, drones, formation):
-            return DemoScene(DemoConfig(drones=drones, formation=formation), seed=seed)
+            def scene_factory(seed, drones, formation):
+                return SimulationScene(replace(scene.config, drones=drones), seed=seed,
+                                       terrain_kind=scene.terrain_kind, formation=formation)
+        else:
+            from .demo import DemoScene
 
-    state = {"scene": scene, "clock": Clock(), "seed": getattr(scene, "seed", None)}
+            def scene_factory(seed, drones, formation):
+                return DemoScene(DemoConfig(drones=drones, formation=formation), seed=seed)
+
+    is_baseline = type(scene).__name__ == "SimulationScene"
+    state = {"scene": scene, "clock": Clock(start_on_frame=is_baseline or isinstance(scene, HoverReplay)),
+             "seed": getattr(scene, "seed", None)}
     lock = threading.Lock()
 
     class Handler(BaseHTTPRequestHandler):
@@ -74,14 +94,15 @@ def make_server(scene, config=None, scene_factory=None):
         def do_GET(self):
             route = urlparse(self.path).path
             with lock:
-                scene, now = state["scene"], state["clock"].now()
+                scene, clock = state["scene"], state["clock"]
                 if route == "/api/terrain":
                     self.respond({**scene.terrain(), "seed": state["seed"]})
                     return
                 if route == "/api/frame":
-                    self.respond({**scene.frame(now), "paused": state["clock"].paused_at is not None})
+                    self.respond({**scene.frame(clock.now()), "paused": clock.paused_at is not None})
                     return
                 if route == "/api/trace":
+                    now = 0.0 if clock.origin is None else clock.now()
                     self.respond({"time": round(now, 3), "trace": scene.trace(now)})
                     return
             if route not in STATIC:
@@ -110,13 +131,13 @@ def make_server(scene, config=None, scene_factory=None):
                         current = state["scene"]
                         seed = int(data.get("seed", state["seed"] if state["seed"] is not None else 1000))
                         drones = int(data.get("drones", getattr(getattr(current, "config", None), "drones", 8)))
-                        formation = data.get("formation", getattr(getattr(current, "config", None), "formation",
-                                                                  "DIAMOND"))
+                        formation = data.get("formation", getattr(current, "formation", DemoConfig.formation))
                         if seed < 0 or formation not in FORMATIONS:
                             raise ValueError(f"seed must be >= 0 and formation one of {FORMATIONS}")
-                        state.update(scene=scene_factory(seed, drones, formation), seed=seed)
+                        next_scene = scene_factory(seed, drones, formation)
+                        state.update(scene=next_scene, seed=getattr(next_scene, "seed", seed))
                         state["clock"].reset()
-                        self.respond({"ok": True, "seed": seed})
+                        self.respond({"ok": True, "seed": state["seed"]})
                     elif route == "/api/pause":
                         state["clock"].pause(bool(data.get("paused", True)))
                         self.respond({"ok": True, "paused": state["clock"].paused_at is not None})
@@ -132,7 +153,12 @@ def serve(scene, config=None, open_browser=True):
     server = make_server(scene, config)
     url = f"http://{server.server_address[0]}:{server.server_port}/"
     print(f"Swarm-V2 viewer: {url}  (Ctrl+C to stop)", flush=True)
-    print("Phase 0 demo: scripted poses, no physics; the frame schema is the one the simulator will use.", flush=True)
+    if isinstance(scene, HoverReplay):
+        print(f"Playing the recorded crosswind hover for seed {scene.seed}.", flush=True)
+    elif type(scene).__name__ == "SimulationScene":
+        print("Phase 1 live: batched 6-DoF physics with the geometric baseline controller.", flush=True)
+    else:
+        print("Phase 0 demo: scripted poses, no physics; the frame schema is the one the simulator uses.", flush=True)
     if open_browser:
         threading.Timer(0.5, webbrowser.open, args=(url,)).start()
     try:

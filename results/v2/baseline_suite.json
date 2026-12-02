@@ -1,0 +1,807 @@
+{
+  "controller": "SE(3) geometric baseline with true-wind feed-forward",
+  "routing": "scripted cooperative courses, with geometry-based height references in moving traffic",
+  "drones": 8,
+  "thresholds": {
+    "hover_rmse_m": 0.2,
+    "track_rmse_m": 0.5,
+    "terminal_slot_error_m": 0.35
+  },
+  "passed": true,
+  "cases": {
+    "crosswind_hover": [
+      {
+        "seed": 1000,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.027547884057158693,
+        "terminal_max_slot_error_m": 0.005840933815293155,
+        "min_terrain_clearance_m": 2.4605550269431604,
+        "min_pair_center_distance_m": 2.2140860063687713,
+        "passed": true
+      },
+      {
+        "seed": 1001,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.020651788791212343,
+        "terminal_max_slot_error_m": 0.005386765034822296,
+        "min_terrain_clearance_m": 2.590004726497964,
+        "min_pair_center_distance_m": 2.184335991801095,
+        "passed": true
+      },
+      {
+        "seed": 1002,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.02324021499146279,
+        "terminal_max_slot_error_m": 0.005720327461933768,
+        "min_terrain_clearance_m": 2.382882580057832,
+        "min_pair_center_distance_m": 2.191240253672151,
+        "passed": true
+      },
+      {
+        "seed": 1003,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.023338490456806926,
+        "terminal_max_slot_error_m": 0.005133087747409322,
+        "min_terrain_clearance_m": 2.477567175764801,
+        "min_pair_center_distance_m": 2.2176470778474857,
+        "passed": true
+      },
+      {
+        "seed": 1004,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.025984185395207898,
+        "terminal_max_slot_error_m": 0.005303584776146685,
+        "min_terrain_clearance_m": 2.3013372394562372,
+        "min_pair_center_distance_m": 2.201903644377064,
+        "passed": true
+      },
+      {
+        "seed": 1005,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.029924299997872023,
+        "terminal_max_slot_error_m": 0.005746247748330207,
+        "min_terrain_clearance_m": 2.358070162703242,
+        "min_pair_center_distance_m": 2.211071505023133,
+        "passed": true
+      },
+      {
+        "seed": 1006,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.0273759257878417,
+        "terminal_max_slot_error_m": 0.005747777272260824,
+        "min_terrain_clearance_m": 2.5020065760795904,
+        "min_pair_center_distance_m": 2.2117257441815803,
+        "passed": true
+      },
+      {
+        "seed": 1007,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.025825844765202742,
+        "terminal_max_slot_error_m": 0.005262092004636599,
+        "min_terrain_clearance_m": 2.500010672760497,
+        "min_pair_center_distance_m": 2.21774827954948,
+        "passed": true
+      },
+      {
+        "seed": 1008,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.02546465776334922,
+        "terminal_max_slot_error_m": 0.006254893942148416,
+        "min_terrain_clearance_m": 2.5945447967826727,
+        "min_pair_center_distance_m": 2.191750641740999,
+        "passed": true
+      },
+      {
+        "seed": 1009,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.0264648988459912,
+        "terminal_max_slot_error_m": 0.005909723600634968,
+        "min_terrain_clearance_m": 2.697201876879014,
+        "min_pair_center_distance_m": 2.2116161696764784,
+        "passed": true
+      }
+    ],
+    "stacked_hover": [
+      {
+        "seed": 1000,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.02755310655036153,
+        "terminal_max_slot_error_m": 0.005840933815293155,
+        "min_terrain_clearance_m": 2.4605550269431604,
+        "min_pair_center_distance_m": 1.078530766459295,
+        "peak_downwash_n": 0.6697292967067973,
+        "max_vertical_dip_m": 0.03089637199192108,
+        "passed": true
+      },
+      {
+        "seed": 1001,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.020705374528273198,
+        "terminal_max_slot_error_m": 0.005386765034822296,
+        "min_terrain_clearance_m": 2.590004726497964,
+        "min_pair_center_distance_m": 1.1096270735665292,
+        "peak_downwash_n": 0.6480815615105616,
+        "max_vertical_dip_m": 0.03914758454912182,
+        "passed": true
+      },
+      {
+        "seed": 1002,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.02319904258516437,
+        "terminal_max_slot_error_m": 0.005720327461933768,
+        "min_terrain_clearance_m": 2.4267549283133203,
+        "min_pair_center_distance_m": 1.091209597694867,
+        "peak_downwash_n": 0.656092694589249,
+        "max_vertical_dip_m": 0.047816197158703666,
+        "passed": true
+      },
+      {
+        "seed": 1003,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.02333592944692706,
+        "terminal_max_slot_error_m": 0.005133087747409322,
+        "min_terrain_clearance_m": 2.4775804257061225,
+        "min_pair_center_distance_m": 1.108215198029985,
+        "peak_downwash_n": 0.6490624561860806,
+        "max_vertical_dip_m": 0.03592996906048995,
+        "passed": true
+      },
+      {
+        "seed": 1004,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.026030884142966462,
+        "terminal_max_slot_error_m": 0.005303584776146685,
+        "min_terrain_clearance_m": 2.3013372394562372,
+        "min_pair_center_distance_m": 1.1055916548811653,
+        "peak_downwash_n": 0.6501549718981314,
+        "max_vertical_dip_m": 0.04125071315602602,
+        "passed": true
+      },
+      {
+        "seed": 1005,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.029945232978550212,
+        "terminal_max_slot_error_m": 0.005777085095307734,
+        "min_terrain_clearance_m": 2.358070162703242,
+        "min_pair_center_distance_m": 1.105524644362438,
+        "peak_downwash_n": 0.6504453498584236,
+        "max_vertical_dip_m": 0.03332857891091834,
+        "passed": true
+      },
+      {
+        "seed": 1006,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.027403329675496888,
+        "terminal_max_slot_error_m": 0.005747777272260824,
+        "min_terrain_clearance_m": 2.5020065760795904,
+        "min_pair_center_distance_m": 1.1097481587494624,
+        "peak_downwash_n": 0.6484052255647722,
+        "max_vertical_dip_m": 0.035988874760925604,
+        "passed": true
+      },
+      {
+        "seed": 1007,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.025803713627682346,
+        "terminal_max_slot_error_m": 0.00525622746773465,
+        "min_terrain_clearance_m": 2.5002237396770775,
+        "min_pair_center_distance_m": 1.1083585494050736,
+        "peak_downwash_n": 0.648499016730627,
+        "max_vertical_dip_m": 0.02715055580359227,
+        "passed": true
+      },
+      {
+        "seed": 1008,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.025498221988542295,
+        "terminal_max_slot_error_m": 0.006254893942147169,
+        "min_terrain_clearance_m": 2.5945447967826727,
+        "min_pair_center_distance_m": 1.1056794714763394,
+        "peak_downwash_n": 0.6507434724056171,
+        "max_vertical_dip_m": 0.03003120643998347,
+        "passed": true
+      },
+      {
+        "seed": 1009,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.026523933092276037,
+        "terminal_max_slot_error_m": 0.005909723600634968,
+        "min_terrain_clearance_m": 2.697201876879014,
+        "min_pair_center_distance_m": 1.1065059637118462,
+        "peak_downwash_n": 0.6495037013341338,
+        "max_vertical_dip_m": 0.04885671982504469,
+        "passed": true
+      }
+    ],
+    "rolling": [
+      {
+        "seed": 1000,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.12138094203083129,
+        "terminal_max_slot_error_m": 0.010736320666245828,
+        "min_terrain_clearance_m": 2.546731731182957,
+        "min_pair_center_distance_m": 2.215704345132707,
+        "route_progress": 1.000417713627112,
+        "passed": true
+      },
+      {
+        "seed": 1001,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.11509293633643182,
+        "terminal_max_slot_error_m": 0.01821205539974682,
+        "min_terrain_clearance_m": 2.6704444010581465,
+        "min_pair_center_distance_m": 2.183969019327626,
+        "route_progress": 0.9994751954818942,
+        "passed": true
+      },
+      {
+        "seed": 1002,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.11868118640221234,
+        "terminal_max_slot_error_m": 0.02086003110586363,
+        "min_terrain_clearance_m": 2.6879578071665864,
+        "min_pair_center_distance_m": 2.1998077771088966,
+        "route_progress": 1.0002125785295903,
+        "passed": true
+      },
+      {
+        "seed": 1003,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.11597438039428845,
+        "terminal_max_slot_error_m": 0.015604742614548263,
+        "min_terrain_clearance_m": 2.605742805059823,
+        "min_pair_center_distance_m": 2.217762284468869,
+        "route_progress": 0.9996139801920245,
+        "passed": true
+      },
+      {
+        "seed": 1004,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.11148522703201832,
+        "terminal_max_slot_error_m": 0.010041271168898766,
+        "min_terrain_clearance_m": 2.693242471961302,
+        "min_pair_center_distance_m": 2.201773567991622,
+        "route_progress": 0.9998629300189852,
+        "passed": true
+      },
+      {
+        "seed": 1005,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.1183516127909982,
+        "terminal_max_slot_error_m": 0.011679836913935138,
+        "min_terrain_clearance_m": 2.6641871236679364,
+        "min_pair_center_distance_m": 2.2234122879616067,
+        "route_progress": 0.9998246383352251,
+        "passed": true
+      },
+      {
+        "seed": 1006,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.12046556882654011,
+        "terminal_max_slot_error_m": 0.009229851600463196,
+        "min_terrain_clearance_m": 2.6115112633683757,
+        "min_pair_center_distance_m": 2.2150414613372824,
+        "route_progress": 1.0004881106694494,
+        "passed": true
+      },
+      {
+        "seed": 1007,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.11686614288455403,
+        "terminal_max_slot_error_m": 0.02054193309423614,
+        "min_terrain_clearance_m": 2.6801870668021857,
+        "min_pair_center_distance_m": 2.2297380777460596,
+        "route_progress": 0.9996058999888028,
+        "passed": true
+      },
+      {
+        "seed": 1008,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.11483286272744343,
+        "terminal_max_slot_error_m": 0.028422664571291247,
+        "min_terrain_clearance_m": 2.6590268508470563,
+        "min_pair_center_distance_m": 2.1953485651255056,
+        "route_progress": 0.9997455888635463,
+        "passed": true
+      },
+      {
+        "seed": 1009,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.11586578254161269,
+        "terminal_max_slot_error_m": 0.010828322572548767,
+        "min_terrain_clearance_m": 2.6726882067088353,
+        "min_pair_center_distance_m": 2.2138060788003666,
+        "route_progress": 1.0004171838655977,
+        "passed": true
+      }
+    ],
+    "canyon": [
+      {
+        "seed": 1000,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.09616930120294864,
+        "terminal_max_slot_error_m": 0.029620909898209247,
+        "min_terrain_clearance_m": 2.420993838212621,
+        "min_pair_center_distance_m": 1.5447013559349145,
+        "route_progress": 0.9996291798222051,
+        "passed": true
+      },
+      {
+        "seed": 1001,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.08962581080941456,
+        "terminal_max_slot_error_m": 0.02899179832998183,
+        "min_terrain_clearance_m": 2.540459313354862,
+        "min_pair_center_distance_m": 1.5145285422567223,
+        "route_progress": 0.9996217094167316,
+        "passed": true
+      },
+      {
+        "seed": 1002,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.08845141931674508,
+        "terminal_max_slot_error_m": 0.02523872387849271,
+        "min_terrain_clearance_m": 2.4837508385028584,
+        "min_pair_center_distance_m": 1.5500684917580347,
+        "route_progress": 0.9999426574131836,
+        "passed": true
+      },
+      {
+        "seed": 1003,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.08872898020442292,
+        "terminal_max_slot_error_m": 0.011644237582435758,
+        "min_terrain_clearance_m": 2.4887163719663405,
+        "min_pair_center_distance_m": 1.5306549883369214,
+        "route_progress": 0.9997873084085187,
+        "passed": true
+      },
+      {
+        "seed": 1004,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.07643014447484332,
+        "terminal_max_slot_error_m": 0.009048738087745752,
+        "min_terrain_clearance_m": 2.585433072436169,
+        "min_pair_center_distance_m": 1.5080743479227898,
+        "route_progress": 1.0001224415781258,
+        "passed": true
+      },
+      {
+        "seed": 1005,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.08262142408942284,
+        "terminal_max_slot_error_m": 0.009112200119229181,
+        "min_terrain_clearance_m": 2.604278553778069,
+        "min_pair_center_distance_m": 1.5912861768633988,
+        "route_progress": 0.9999444044716466,
+        "passed": true
+      },
+      {
+        "seed": 1006,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.08753666436802579,
+        "terminal_max_slot_error_m": 0.01552452186917633,
+        "min_terrain_clearance_m": 2.5873434278448655,
+        "min_pair_center_distance_m": 1.5486572925222628,
+        "route_progress": 1.0000644145619781,
+        "passed": true
+      },
+      {
+        "seed": 1007,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.09339080989031036,
+        "terminal_max_slot_error_m": 0.018627725874705767,
+        "min_terrain_clearance_m": 2.4964582300749267,
+        "min_pair_center_distance_m": 1.5254192040096657,
+        "route_progress": 0.9997173688631283,
+        "passed": true
+      },
+      {
+        "seed": 1008,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.08480782509102537,
+        "terminal_max_slot_error_m": 0.02700621291121417,
+        "min_terrain_clearance_m": 2.531126824990165,
+        "min_pair_center_distance_m": 1.556126687811031,
+        "route_progress": 0.9993258086669421,
+        "passed": true
+      },
+      {
+        "seed": 1009,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.07796744039745408,
+        "terminal_max_slot_error_m": 0.012703246218992246,
+        "min_terrain_clearance_m": 2.658878170361372,
+        "min_pair_center_distance_m": 1.5705396519883226,
+        "route_progress": 1.0000967238967369,
+        "passed": true
+      }
+    ],
+    "pillars": [
+      {
+        "seed": 1000,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.08431384318151931,
+        "terminal_max_slot_error_m": 0.02880080840808197,
+        "min_terrain_clearance_m": 1.6530226090367768,
+        "min_pair_center_distance_m": 1.566126533610029,
+        "route_progress": 0.9996213919586682,
+        "passed": true
+      },
+      {
+        "seed": 1001,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.07946301692324928,
+        "terminal_max_slot_error_m": 0.03312391993836946,
+        "min_terrain_clearance_m": 2.6510638251362377,
+        "min_pair_center_distance_m": 1.5388275601758477,
+        "route_progress": 0.9996113255051865,
+        "passed": true
+      },
+      {
+        "seed": 1002,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.09408739024951328,
+        "terminal_max_slot_error_m": 0.025990036473876273,
+        "min_terrain_clearance_m": 2.476064257050053,
+        "min_pair_center_distance_m": 1.558419317513082,
+        "route_progress": 0.9999709704247225,
+        "passed": true
+      },
+      {
+        "seed": 1003,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.07872098109996918,
+        "terminal_max_slot_error_m": 0.006591102768958059,
+        "min_terrain_clearance_m": 2.3336143077921894,
+        "min_pair_center_distance_m": 1.5788648454162042,
+        "route_progress": 0.9997925671234987,
+        "passed": true
+      },
+      {
+        "seed": 1004,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.07432572082421,
+        "terminal_max_slot_error_m": 0.007698148033640003,
+        "min_terrain_clearance_m": 1.9826078349151166,
+        "min_pair_center_distance_m": 1.5075483432370482,
+        "route_progress": 1.0001640695914573,
+        "passed": true
+      },
+      {
+        "seed": 1005,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.07446176412086224,
+        "terminal_max_slot_error_m": 0.007040126017873278,
+        "min_terrain_clearance_m": 1.9010165298074508,
+        "min_pair_center_distance_m": 1.5988914828501297,
+        "route_progress": 0.9999667962941423,
+        "passed": true
+      },
+      {
+        "seed": 1006,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.08999239877775007,
+        "terminal_max_slot_error_m": 0.014086407372747524,
+        "min_terrain_clearance_m": 2.050548206275328,
+        "min_pair_center_distance_m": 1.5661924425028024,
+        "route_progress": 1.0000997636100815,
+        "passed": true
+      },
+      {
+        "seed": 1007,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.0748335864172687,
+        "terminal_max_slot_error_m": 0.01310045997547214,
+        "min_terrain_clearance_m": 1.3901998944282048,
+        "min_pair_center_distance_m": 1.5404289067211658,
+        "route_progress": 0.9997160439263499,
+        "passed": true
+      },
+      {
+        "seed": 1008,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.07484631947698302,
+        "terminal_max_slot_error_m": 0.02640993543417217,
+        "min_terrain_clearance_m": 2.7449834457315876,
+        "min_pair_center_distance_m": 1.5638658155603493,
+        "route_progress": 0.999283038542779,
+        "passed": true
+      },
+      {
+        "seed": 1009,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.07259231691315866,
+        "terminal_max_slot_error_m": 0.011605778129046873,
+        "min_terrain_clearance_m": 2.744279814180755,
+        "min_pair_center_distance_m": 1.582918665722115,
+        "route_progress": 1.0001384268005082,
+        "passed": true
+      }
+    ],
+    "gates": [
+      {
+        "seed": 1000,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.05622553378489062,
+        "terminal_max_slot_error_m": 0.027821351886813412,
+        "min_terrain_clearance_m": 1.6072422319033206,
+        "min_pair_center_distance_m": 1.5612936431803708,
+        "route_progress": 0.9995933574838659,
+        "gate_crossings": 24,
+        "passed": true
+      },
+      {
+        "seed": 1001,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.05576267785698402,
+        "terminal_max_slot_error_m": 0.032158549003206166,
+        "min_terrain_clearance_m": 1.574772297000283,
+        "min_pair_center_distance_m": 1.5124331454147333,
+        "route_progress": 0.999100593088838,
+        "gate_crossings": 24,
+        "passed": true
+      },
+      {
+        "seed": 1002,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.05971873919260067,
+        "terminal_max_slot_error_m": 0.012532744959503449,
+        "min_terrain_clearance_m": 1.6071187046217195,
+        "min_pair_center_distance_m": 1.5417129377020482,
+        "route_progress": 1.0005427585949447,
+        "gate_crossings": 24,
+        "passed": true
+      },
+      {
+        "seed": 1003,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.05407746088882728,
+        "terminal_max_slot_error_m": 0.017084970108794065,
+        "min_terrain_clearance_m": 1.6306426978638056,
+        "min_pair_center_distance_m": 1.5291420964350129,
+        "route_progress": 0.9994935877460452,
+        "gate_crossings": 24,
+        "passed": true
+      },
+      {
+        "seed": 1004,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.05255558337475266,
+        "terminal_max_slot_error_m": 0.02443964141141123,
+        "min_terrain_clearance_m": 1.6183651427423948,
+        "min_pair_center_distance_m": 1.509418231210579,
+        "route_progress": 0.9995350841651582,
+        "gate_crossings": 24,
+        "passed": true
+      },
+      {
+        "seed": 1005,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.0519642885510475,
+        "terminal_max_slot_error_m": 0.018362864867176063,
+        "min_terrain_clearance_m": 1.6201411742311118,
+        "min_pair_center_distance_m": 1.553130350516919,
+        "route_progress": 0.9996539627605691,
+        "gate_crossings": 24,
+        "passed": true
+      },
+      {
+        "seed": 1006,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.05587906493537572,
+        "terminal_max_slot_error_m": 0.006693307290229215,
+        "min_terrain_clearance_m": 1.6037027370499841,
+        "min_pair_center_distance_m": 1.5489836754831414,
+        "route_progress": 1.0002225311057045,
+        "gate_crossings": 24,
+        "passed": true
+      },
+      {
+        "seed": 1007,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.052529467541806436,
+        "terminal_max_slot_error_m": 0.01705378470667012,
+        "min_terrain_clearance_m": 1.6218873551006643,
+        "min_pair_center_distance_m": 1.5242911960265226,
+        "route_progress": 0.9996539583387152,
+        "gate_crossings": 24,
+        "passed": true
+      },
+      {
+        "seed": 1008,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.0568255841785762,
+        "terminal_max_slot_error_m": 0.007669829310563037,
+        "min_terrain_clearance_m": 1.6126615610712982,
+        "min_pair_center_distance_m": 1.519424782723863,
+        "route_progress": 0.9999101153133619,
+        "gate_crossings": 24,
+        "passed": true
+      },
+      {
+        "seed": 1009,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.05065201768894966,
+        "terminal_max_slot_error_m": 0.012647601571494015,
+        "min_terrain_clearance_m": 1.6195226423231766,
+        "min_pair_center_distance_m": 1.5614481603095622,
+        "route_progress": 1.0002570025204902,
+        "gate_crossings": 24,
+        "passed": true
+      }
+    ],
+    "dynamic": [
+      {
+        "seed": 1000,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.10112233358053065,
+        "terminal_max_slot_error_m": 0.028796505429701195,
+        "min_terrain_clearance_m": 1.3504255168253845,
+        "min_pair_center_distance_m": 1.5969659269171006,
+        "route_progress": 0.9997967112025997,
+        "passed": true
+      },
+      {
+        "seed": 1001,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.12598899203358632,
+        "terminal_max_slot_error_m": 0.0158944312912021,
+        "min_terrain_clearance_m": 1.2643688979580558,
+        "min_pair_center_distance_m": 1.5419643787614252,
+        "route_progress": 0.9997111719601861,
+        "passed": true
+      },
+      {
+        "seed": 1002,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.1069526039137257,
+        "terminal_max_slot_error_m": 0.06006423359194448,
+        "min_terrain_clearance_m": 1.2587962281379046,
+        "min_pair_center_distance_m": 1.5469249559391274,
+        "route_progress": 1.0002116629919693,
+        "passed": true
+      },
+      {
+        "seed": 1003,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.16716620720140518,
+        "terminal_max_slot_error_m": 0.09854038301132356,
+        "min_terrain_clearance_m": 1.2343310451682623,
+        "min_pair_center_distance_m": 1.5294007704104822,
+        "route_progress": 0.999695237218027,
+        "passed": true
+      },
+      {
+        "seed": 1004,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.10152729893523732,
+        "terminal_max_slot_error_m": 0.03653229347119648,
+        "min_terrain_clearance_m": 1.3120121862292613,
+        "min_pair_center_distance_m": 1.5126067373677239,
+        "route_progress": 0.9995427506212055,
+        "passed": true
+      },
+      {
+        "seed": 1005,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.14363779429795417,
+        "terminal_max_slot_error_m": 0.028787846895264927,
+        "min_terrain_clearance_m": 1.3361275881784243,
+        "min_pair_center_distance_m": 1.5448220456111719,
+        "route_progress": 0.9996778743770037,
+        "passed": true
+      },
+      {
+        "seed": 1006,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.17741343474294766,
+        "terminal_max_slot_error_m": 0.04594881409412865,
+        "min_terrain_clearance_m": 1.2891055224831371,
+        "min_pair_center_distance_m": 1.5503148437744099,
+        "route_progress": 0.9999645694290188,
+        "passed": true
+      },
+      {
+        "seed": 1007,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.11981994188708485,
+        "terminal_max_slot_error_m": 0.055632009075269453,
+        "min_terrain_clearance_m": 1.3007104972805117,
+        "min_pair_center_distance_m": 1.5889209767110044,
+        "route_progress": 0.9995460422240756,
+        "passed": true
+      },
+      {
+        "seed": 1008,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.13677317831487265,
+        "terminal_max_slot_error_m": 0.04578175823860944,
+        "min_terrain_clearance_m": 1.2620679492922415,
+        "min_pair_center_distance_m": 1.552479492178873,
+        "route_progress": 0.9994052069150491,
+        "passed": true
+      },
+      {
+        "seed": 1009,
+        "survived": true,
+        "finite": true,
+        "slot_rmse_m": 0.10191760550373938,
+        "terminal_max_slot_error_m": 0.05174278933101811,
+        "min_terrain_clearance_m": 1.369183649996131,
+        "min_pair_center_distance_m": 1.5722517395445377,
+        "route_progress": 0.9998162306571867,
+        "passed": true
+      }
+    ]
+  }
+}

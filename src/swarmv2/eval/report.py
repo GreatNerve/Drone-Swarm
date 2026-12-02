@@ -3,9 +3,9 @@ from ..io.files import write_json_atomic, write_text_atomic
 from .metrics import aggregate, learning_checks, selection_score
 
 
-def build_report(episodes, name, gate=None, metadata=None):
+def build_report(episodes, name, gate=None, metadata=None, group_keys=("scenario",)):
     gate = gate or {}
-    summary = aggregate(episodes, gate.get("recovery_limit_s", 3.5))
+    summary = aggregate(episodes, gate.get("recovery_limit_s", 3.5), group_keys=group_keys)
     return {"name": name, "metadata": metadata or {}, "summary": summary,
             "score": selection_score(summary) if summary else None,
             "checks": learning_checks(episodes, **gate), "episodes": episodes}
@@ -33,15 +33,18 @@ def markdown(report):
     if report.get("score") is not None:
         lines.append(f"- selection score: {report['score']:.3f}")
     lines += ["", "| Scenario | Episodes | Collision-free (95% CI) | Slot RMSE m (95% CI) | Min clearance m | "
-              "Recovered | Tilt jitter deg | Wind error m/s | Reasoning transitions |",
-              "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+              "Recovered | Tilt std deg | Steady drift m | Wind MAE m/s | Shield interventions | Reasoning switches |",
+              "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for name, row in report["summary"].items():
         clearance = "-" if row["min_clearance_m"] is None else f"{row['min_clearance_m']:.3f}"
         recovered = f"{row['recovered_within_limit']}/{row['events']}" if row["events"] else "-"
         lines.append(f"| {name} | {row['episodes']} | {_rate(row['success'])} | {_interval(row['slot_rmse_m'])} | "
-                     f"{clearance} | {recovered} | {_interval(row.get('tilt_jitter_deg'), digits=2)} | "
-                     f"{_interval(row.get('wind_tracking_error_mps'), digits=2)} | "
-                     f"{_interval(row.get('reasoning_transitions'), digits=1)} |")
+                     f"{clearance} | {recovered} | "
+                     f"{_interval(row.get('tilt_std_deg') or row.get('tilt_jitter_deg'), digits=2)} | "
+                     f"{_interval(row.get('steady_drift_m'), digits=3)} | "
+                     f"{_interval(row.get('wind_est_mae_mps') or row.get('wind_tracking_error_mps'), digits=2)} | "
+                     f"{_interval(row.get('shield_interventions'), digits=1)} | "
+                     f"{_interval(row.get('reasoning_switches') or row.get('reasoning_transitions'), digits=1)} |")
     lines += ["", "| Check | Result | Detail |", "| --- | --- | --- |"]
     lines += [f"| {c['name']} | {'PASS' if c['passed'] else 'FAIL'} | {c['detail']} |" for c in report["checks"]]
     return "\n".join(lines) + "\n"

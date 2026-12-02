@@ -1,23 +1,28 @@
-"""Seed discipline: training, validation (model selection) and the untouched held-out test never overlap.
+"""Disjoint seed ranges for training, checkpoint selection, scaling and the frozen benchmark."""
+from operator import index
 
-Training uses every seed outside the reserved ranges, so thousands of parallel worlds do not keep
-replaying the same few procedural terrains.
-"""
 import numpy as np
 
+TRAIN = range(0, 1000)
 VALIDATION = range(1000, 2000)
-TEST_START = 100_000
-TRAIN_RANGES = (range(0, 1000), range(2000, TEST_START))
-SPLITS = ("train", "validation", "test")
+SCALING = range(2000, 3000)
+TEST = range(100_000, 100_100)
+TEST_START = TEST.start
+_RANGES = {"train": TRAIN, "validation": VALIDATION, "scaling": SCALING, "test": TEST}
+SPLITS = tuple(_RANGES)
 
 
 def split_of(seed):
-    seed = int(seed)
-    if seed < 0:
-        raise ValueError(f"Seeds are nonnegative, got {seed}")
-    if seed >= TEST_START:
-        return "test"
-    return "validation" if seed in VALIDATION else "train"
+    if isinstance(seed, (bool, np.bool_)):
+        raise ValueError("Seed must be an integer")
+    try:
+        seed = index(seed)
+    except TypeError as error:
+        raise ValueError("Seed must be an integer") from error
+    for split, allowed in _RANGES.items():
+        if seed in allowed:
+            return split
+    raise ValueError(f"Seed {seed} is outside the four reserved ranges")
 
 
 def check(seed, split):
@@ -31,8 +36,5 @@ def check(seed, split):
 
 
 def training_seeds(rng, count):
-    """`count` training seeds drawn uniformly from all training ranges."""
-    sizes = np.array([len(r) for r in TRAIN_RANGES])
-    offsets = rng.integers(0, sizes.sum(), count)
-    first = len(TRAIN_RANGES[0])
-    return np.where(offsets < first, offsets, offsets - first + TRAIN_RANGES[1].start).astype(np.int64)
+    """Draw `count` training seeds uniformly, with replacement."""
+    return rng.integers(TRAIN.start, TRAIN.stop, size=count, dtype=np.int64)

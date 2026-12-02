@@ -10,7 +10,9 @@ import math
 import numpy as np
 
 from ..config import FLIGHT_MODES, FORMATIONS, DemoConfig
-from .scene import make_frame, make_terrain, quat_from_euler
+from ..geometry import primitives, raycast_heightfield, raycast_primitives
+from ..types import DIRECTIVE_BOUNDS, ModeDirective
+from .scene import make_frame, make_terrain, quat_from_euler, quat_rotate
 
 GRAVITY = 9.81
 DRAG_PER_MASS = 0.035          # 1/m: (m/s^2) of drag per (m/s)^2 of relative air speed (illustrative)
@@ -23,6 +25,9 @@ PATH_RATE = 0.08               # rad/s of the back-and-forth path phase
 SAFE_DECISION = {"thought": "Holding safe defaults.", "flight_mode": "STEADY", "agility_alpha": 0.2,
                  "formation_preset": "DIAMOND", "formation_scale_m": 1.6, "cruise_speed_cap_mps": 1.5,
                  "target_agl_m": 3.0, "waypoint_offset_world": [0.0, 0.0, 0.0], "replan_trigger_sec": 1.5}
+RAY_DIRECTIONS_BODY = np.array([[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0],
+                                [0.0, 0.0, -1.0], [0.0, -1.0, 0.0]])
+RAY_MAX_M = 12.0
 
 
 def _smoothstep(edge0, edge1, x):
@@ -75,21 +80,24 @@ def verify_decision(raw, radius_m):
     Returns (decision, clamped field names, fault message or None). Invalid output falls back to
     safe STEADY defaults.
     """
+    def fallback(message):
+        decision = ModeDirective.from_mapping({**SAFE_DECISION, "verifier_status": "FALLBACK"})
+        return decision.as_dict(), [], message
+
     if not isinstance(raw, dict):
-        return dict(SAFE_DECISION), [], "invalid output (not a JSON object); holding STEADY defaults"
+        return fallback("invalid output (not a JSON object); holding STEADY defaults")
     if raw.get("flight_mode") not in FLIGHT_MODES or raw.get("formation_preset") not in FORMATIONS:
-        return dict(SAFE_DECISION), [], "unknown flight_mode or formation_preset; holding STEADY defaults"
-    bounds = {"agility_alpha": (0.0, 1.0), "formation_scale_m": (max(2.5 * radius_m, 0.5), 4.0),
-              "cruise_speed_cap_mps": (0.3, 6.0), "target_agl_m": (1.5, 8.0), "replan_trigger_sec": (0.5, 5.0)}
+        return fallback("unknown flight_mode or formation_preset; holding STEADY defaults")
+    bounds = {**DIRECTIVE_BOUNDS, "formation_scale_m": (max(2.5 * radius_m, 0.5), 4.0)}
     decision, clamped = {"thought": str(raw.get("thought", ""))[:240],
                          "flight_mode": raw["flight_mode"], "formation_preset": raw["formation_preset"]}, []
     for key, (low, high) in bounds.items():
         try:
             value = float(raw.get(key, SAFE_DECISION[key]))
-        except (TypeError, ValueError):
-            value = SAFE_DECISION[key]
+        except (OverflowError, TypeError, ValueError):
+            return fallback(f"{key} is invalid; holding STEADY defaults")
         if not math.isfinite(value):
-            value = SAFE_DECISION[key]
+            return fallback(f"{key} is invalid; holding STEADY defaults")
         bounded = min(max(value, low), high)
         if bounded != value:
             clamped.append(key)
@@ -97,13 +105,16 @@ def verify_decision(raw, radius_m):
     offset = raw.get("waypoint_offset_world", SAFE_DECISION["waypoint_offset_world"])
     try:
         offset = [float(v) for v in offset][:3]
-    except (TypeError, ValueError):
-        offset = list(SAFE_DECISION["waypoint_offset_world"])
+    except (OverflowError, TypeError, ValueError):
+        return fallback("waypoint_offset_world is invalid; holding STEADY defaults")
+    if not all(math.isfinite(value) for value in offset):
+        return fallback("waypoint_offset_world is invalid; holding STEADY defaults")
     bounded = [min(max(v, -50.0), 50.0) for v in offset] + [0.0] * (3 - len(offset))
     if bounded != offset:
         clamped.append("waypoint_offset_world")
     decision["waypoint_offset_world"] = bounded
-    return decision, clamped, None
+    decision["verifier_status"] = "CLAMPED" if clamped else "OK"
+    return ModeDirective.from_mapping(decision).as_dict(), clamped, None
 
 
 class DemoScene:
@@ -123,6 +134,9 @@ class DemoScene:
         floor = 1 - 0.75 * (1 - _smoothstep(half - 1, half + 1, np.abs(yy)))
         self.heights = heights * (1 - in_canyon + in_canyon * floor) + in_canyon * walls
         self.pillars = self._place_pillars(rng, t)
+        self.gates = [{"kind": "gate", "x": 22.0, "y": 0.0, "base": round(float(self.ground(22.0, 0.0)), 3),
+                       "width": 4.5, "height": 3.4, "post": 0.18, "yaw": 0.0}]
+        self._prims = primitives([*self.pillars, *self.gates])
         self.mean_wind = np.asarray(self.config.wind.mean_mps, dtype=float)
         self.gust_dt, self.gusts = self._ou_gusts(rng, 600.0)
         self.wind_points = np.array([(x, y) for x in np.linspace(-32, 32, 7) for y in np.linspace(-32, 32, 7)])
@@ -154,7 +168,8 @@ class DemoScene:
 
     def terrain(self):
         regions = [{"name": "canyon", "x": list(CANYON_X)}, {"name": "pillar forest", "x": list(PILLAR_X)}]
-        return make_terrain(self.heights, self.size, self.pillars, regions)
+        regions.append({"name": "entry gate", "x": [22.0, 22.0]})
+        return make_terrain(self.heights, self.size, [*self.pillars, *self.gates], regions)
 
     # -- wind -------------------------------------------------------------------------------
     def _ou_gusts(self, rng, duration):
@@ -241,7 +256,8 @@ class DemoScene:
         period = self.config.reasoning_period_s
         k = int(max(0.0, time_s) // period)
         current = self._decision(k)["decision"][key]
-        previous = self._decision(max(0, k - 1))["decision"][key]
+        initial = {"formation_preset": self.config.formation, "formation_scale_m": self.config.formation_scale_m}
+        previous = self._decision(k - 1)["decision"][key] if k else initial.get(key, current)
         s = float(_smoothstep(0, period, time_s - k * period))
         return previous, current, s
 
@@ -305,8 +321,32 @@ class DemoScene:
         x = float(center[0]) + 6.0 * direction
         return [{"kind": "sphere", "p": [round(x, 3), round(y, 3), round(float(center[2]), 3)], "radius": 0.7}]
 
+    def _raycasts(self, positions, quaternions):
+        count = len(positions)
+        directions = quat_rotate(quaternions[:, None, :].repeat(len(RAY_DIRECTIONS_BODY), axis=1),
+                                 np.broadcast_to(RAY_DIRECTIONS_BODY, (count, len(RAY_DIRECTIONS_BODY), 3)))
+        origins = np.repeat(positions, len(RAY_DIRECTIONS_BODY), axis=0)
+        directions = directions.reshape(-1, 3)
+        primitive_distance, primitive_end, primitive_index = raycast_primitives(
+            self._prims, origins, directions, max_distance=RAY_MAX_M)
+        ground_distance, ground_end = raycast_heightfield(
+            self.ground, origins, directions, max_distance=RAY_MAX_M, step_m=0.5)
+        records = []
+        for ray_index in range(len(origins)):
+            if primitive_distance[ray_index] <= ground_distance[ray_index]:
+                distance, end = primitive_distance[ray_index], primitive_end[ray_index]
+                source = "obstacle" if primitive_index[ray_index] >= 0 else "none"
+            else:
+                distance, end = ground_distance[ray_index], ground_end[ray_index]
+                source = "terrain" if distance < RAY_MAX_M else "none"
+            records.append({"origin": np.round(origins[ray_index], 3).tolist(),
+                            "end": np.round(end, 3).tolist(), "distance": round(float(distance), 3),
+                            "hit": bool(distance < RAY_MAX_M), "source": source})
+        return records
+
     def frame(self, time_s):
         positions, quaternions, slots, target, velocity = self._poses(time_s)
+        raycasts = self._raycasts(positions, quaternions)
         points = np.column_stack((self.wind_points, self.ground(self.wind_points[:, 0], self.wind_points[:, 1]) + 4.5))
         wind = self.wind(points, time_s)
         latest = self.trace(time_s)[-1]
@@ -316,6 +356,7 @@ class DemoScene:
                    "wind_speed_mps": round(float(np.linalg.norm(centroid_wind)), 2),
                    "speed_mps": round(float(np.linalg.norm(velocity)), 2),
                    "agl_m": round(float(target[2] - self.ground(target[0], target[1])), 2),
-                   "region": self._region(float(target[0])), "physics": "none (Phase 0 scripted demo)"}
+                   "region": self._region(float(target[0])), "raycast_hit_count": sum(r["hit"] for r in raycasts),
+                   "physics": "none (Phase 0 scripted demo)"}
         return make_frame(time_s, positions, quaternions, slots, target, velocity, zip(points, wind),
-                          self._crossing(time_s), latest, metrics)
+                          self._crossing(time_s), latest, metrics, raycasts)

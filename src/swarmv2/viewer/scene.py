@@ -7,7 +7,9 @@ import math
 
 import numpy as np
 
-SCHEMA_VERSION = 1
+from ..types import VIEWER_SCHEMA_VERSION, DroneState, ViewerFrame
+
+SCHEMA_VERSION = VIEWER_SCHEMA_VERSION
 OBSTACLE_KINDS = ("pillar", "box", "sphere", "tree", "gate")
 # Required fields per obstacle kind. Every kind reduces to basic collision primitives
 # (collision_primitives); styles such as a building's facade are presentation-only hints for the GUI.
@@ -45,13 +47,14 @@ def _round(values, digits=4):
 
 
 def make_frame(time_s, positions, quaternions, slots, target, target_velocity, wind_samples, obstacles=(),
-               decision=None, metrics=None):
-    """One viewer frame. wind_samples: list of (position, velocity) pairs."""
-    return {"schema": SCHEMA_VERSION, "time": round(float(time_s), 3),
-            "drones": [{"p": _round(p), "q": _round(q, 6)} for p, q in zip(positions, quaternions)],
-            "slots": _round(slots), "target": {"p": _round(target), "v": _round(target_velocity)},
-            "wind": [{"p": _round(p, 2), "v": _round(v, 3)} for p, v in wind_samples],
-            "obstacles": list(obstacles), "decision": decision, "metrics": metrics or {}}
+               decision=None, metrics=None, raycasts=()):
+    """One validated viewer frame. wind_samples: iterable of (position, velocity) pairs."""
+    drones = tuple(DroneState(position=position, quaternion=quaternion)
+                   for position, quaternion in zip(positions, quaternions, strict=True))
+    frame = ViewerFrame(time_s=time_s, drones=drones, slots=tuple(slots), target_position=target,
+                        target_velocity=target_velocity, wind=tuple(wind_samples), obstacles=tuple(obstacles),
+                        decision=decision, metrics=metrics, raycasts=tuple(raycasts)).as_dict()
+    return validate_frame(frame)
 
 
 def make_terrain(heights, size_m, obstacles=(), regions=()):
@@ -76,6 +79,11 @@ def validate_frame(frame):
     for sample in frame["wind"]:
         if len(sample["p"]) != 3 or len(sample["v"]) != 3:
             raise ValueError("wind sample must be p[3], v[3]")
+    for ray in frame.get("raycasts", ()):
+        if len(ray.get("origin", ())) != 3 or len(ray.get("end", ())) != 3:
+            raise ValueError("raycast must have origin[3] and end[3]")
+        if not math.isfinite(float(ray.get("distance", math.nan))) or ray["distance"] < 0.0:
+            raise ValueError("raycast distance must be finite and nonnegative")
     for obstacle in frame["obstacles"]:
         if obstacle.get("kind") not in OBSTACLE_KINDS:
             raise ValueError(f"obstacle kind must be one of {OBSTACLE_KINDS}")
