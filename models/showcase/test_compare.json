@@ -1,0 +1,224 @@
+{
+  "reports": [
+    "models\\showcase\\test_baseline.json",
+    "models\\showcase\\test_learned.json"
+  ],
+  "summary": {
+    "hold": {
+      "success_rate": [
+        1.0,
+        1.0
+      ],
+      "mean_slot_rmse_m": [
+        0.013780771981162992,
+        0.09001067579849442
+      ],
+      "delta_success_rate": 0.0,
+      "delta_mean_slot_rmse_m": 0.07622990381733143
+    },
+    "follow": {
+      "success_rate": [
+        1.0,
+        1.0
+      ],
+      "mean_slot_rmse_m": [
+        0.013780771773872325,
+        0.09241532567338587
+      ],
+      "delta_success_rate": 0.0,
+      "delta_mean_slot_rmse_m": 0.07863455389951354
+    },
+    "crossing": {
+      "success_rate": [
+        1.0,
+        1.0
+      ],
+      "mean_slot_rmse_m": [
+        0.19473895934207724,
+        0.2823454054947804
+      ],
+      "delta_success_rate": 0.0,
+      "delta_mean_slot_rmse_m": 0.08760644615270313
+    },
+    "head_on": {
+      "success_rate": [
+        1.0,
+        0.95
+      ],
+      "mean_slot_rmse_m": [
+        0.18175709403152962,
+        0.30951626167894236
+      ],
+      "delta_success_rate": -0.050000000000000044,
+      "delta_mean_slot_rmse_m": 0.12775916764741274
+    },
+    "double_crossing": {
+      "success_rate": [
+        1.0,
+        1.0
+      ],
+      "mean_slot_rmse_m": [
+        0.2722901400798299,
+        0.3948443350237087
+      ],
+      "delta_success_rate": 0.0,
+      "delta_mean_slot_rmse_m": 0.12255419494387881
+    },
+    "multi_crossing": {
+      "success_rate": [
+        1.0,
+        1.0
+      ],
+      "mean_slot_rmse_m": [
+        0.2871756542297749,
+        0.4444964303587082
+      ],
+      "delta_success_rate": 0.0,
+      "delta_mean_slot_rmse_m": 0.1573207761289333
+    },
+    "recover_crossing": {
+      "success_rate": [
+        1.0,
+        1.0
+      ],
+      "mean_slot_rmse_m": [
+        0.2528813859106307,
+        0.3947453744331738
+      ],
+      "delta_success_rate": 0.0,
+      "delta_mean_slot_rmse_m": 0.14186398852254312
+    },
+    "popup": {
+      "success_rate": [
+        1.0,
+        1.0
+      ],
+      "mean_slot_rmse_m": [
+        0.22034260266127573,
+        0.3555689997832293
+      ],
+      "delta_success_rate": 0.0,
+      "delta_mean_slot_rmse_m": 0.13522639712195358
+    },
+    "manoeuvring": {
+      "success_rate": [
+        1.0,
+        0.95
+      ],
+      "mean_slot_rmse_m": [
+        0.2337902905737843,
+        0.3360657519984379
+      ],
+      "delta_success_rate": -0.050000000000000044,
+      "delta_mean_slot_rmse_m": 0.1022754614246536
+    },
+    "drone_failure": {
+      "success_rate": [
+        1.0,
+        1.0
+      ],
+      "mean_slot_rmse_m": [
+        0.0554389247718269,
+        0.16068012228822168
+      ],
+      "delta_success_rate": 0.0,
+      "delta_mean_slot_rmse_m": 0.10524119751639477
+    },
+    "turn": {
+      "success_rate": [
+        1.0,
+        1.0
+      ],
+      "mean_slot_rmse_m": [
+        0.03329686511590438,
+        0.09461856835918822
+      ],
+      "delta_success_rate": 0.0,
+      "delta_mean_slot_rmse_m": 0.06132170324328384
+    },
+    "agile_leader": {
+      "success_rate": [
+        1.0,
+        1.0
+      ],
+      "mean_slot_rmse_m": [
+        0.14971563454519587,
+        0.2497846743032893
+      ],
+      "delta_success_rate": 0.0,
+      "delta_mean_slot_rmse_m": 0.10006903975809342
+    },
+    "gust": {
+      "success_rate": [
+        1.0,
+        1.0
+      ],
+      "mean_slot_rmse_m": [
+        0.12849188747427948,
+        0.21423999558051515
+      ],
+      "delta_success_rate": 0.0,
+      "delta_mean_slot_rmse_m": 0.08574810810623568
+    },
+    "slalom": {
+      "success_rate": [
+        1.0,
+        1.0
+      ],
+      "mean_slot_rmse_m": [
+        0.39321482418322357,
+        0.6559031822829623
+      ],
+      "delta_success_rate": 0.0,
+      "delta_mean_slot_rmse_m": 0.26268835809973873
+    },
+    "dense": {
+      "success_rate": [
+        1.0,
+        1.0
+      ],
+      "mean_slot_rmse_m": [
+        0.5205455782699986,
+        0.8596548953900234
+      ],
+      "delta_success_rate": 0.0,
+      "delta_mean_slot_rmse_m": 0.3391093171200248
+    },
+    "pillar_field": {
+      "success_rate": [
+        1.0,
+        0.95
+      ],
+      "mean_slot_rmse_m": [
+        0.2852161441804416,
+        0.5242791993042394
+      ],
+      "delta_success_rate": -0.050000000000000044,
+      "delta_mean_slot_rmse_m": 0.23906305512379777
+    },
+    "canyon_run": {
+      "success_rate": [
+        1.0,
+        1.0
+      ],
+      "mean_slot_rmse_m": [
+        0.018597914196276318,
+        0.07939459425264209
+      ],
+      "delta_success_rate": 0.0,
+      "delta_mean_slot_rmse_m": 0.060796680056365765
+    },
+    "terrain_follow": {
+      "success_rate": [
+        1.0,
+        0.7
+      ],
+      "mean_slot_rmse_m": [
+        0.3065805429288944,
+        0.3435709662017802
+      ],
+      "delta_success_rate": -0.30000000000000004,
+      "delta_mean_slot_rmse_m": 0.036990423272885764
+    }
+  }
+}
