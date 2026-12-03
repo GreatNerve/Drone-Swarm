@@ -1,0 +1,2 @@
+[test] perfect sensors: score 0.9729  crashes 0/360  distance 0.109 m  recovered 277/277
+[test] noisy sensors: score 0.9237  crashes 9/360  distance 0.180 m  recovered 270/277  crashed in {'recover_crossing': 3, 'manoeuvring': 1, 'dense': 1, 'pillar_field': 2, 'terrain_follow': 2}
