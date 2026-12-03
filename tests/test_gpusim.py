@@ -154,3 +154,14 @@ def test_one_exploding_flight_cannot_drown_the_others():
     assert total[1].item() == pytest.approx(2.0, rel=1e-4)  # an exploding one keeps only its direction
     assert vel.grad[1].allclose(2 * pos.grad[1]) and memory.grad.view(3, 8, 4)[1].allclose(pos.grad[1, :1, :1])
     assert total[2] == 0  # and a broken one is ignored
+
+
+def test_less_care_only_shrinks_the_safety_distances():
+    rewards = []
+    for care in (1.0, 0.3):
+        sim = GpuSwarm(Config(), ["crossing"], 4, range(4), care=care)
+        for _ in range(200):
+            own = sim.observe()["self"]
+            out = sim.step(((own[:, 6:9] + 1.8 * own[:, :3]) / 3).clamp(-1, 1))
+            rewards.append(out["reward"].sum().item())
+    assert sum(rewards[200:]) > sum(rewards[:200])

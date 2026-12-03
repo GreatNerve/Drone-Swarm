@@ -145,9 +145,10 @@ class Encoder(nn.Module):
 class Actor(Encoder):
     """Encoder and action head. With memory, a small GRU remembers earlier steps and adds its own correction."""
 
-    def __init__(self, width, gap_features, threat_features, residual, memory, slot_features=False):
+    def __init__(self, width, gap_features, threat_features, residual, memory, slot_features=False, quiet=0.0):
         super().__init__(width, gap_features, threat_features, slot_features)
         self.slot_features = slot_features
+        self.quiet = quiet  # learned corrections much smaller than this hardly count, so calm flight stays exact
         self.width = width
         self.gap_features = gap_features
         self.threat_features = threat_features
@@ -166,6 +167,9 @@ class Actor(Encoder):
         raw = self.actor(hidden)
         if state is not None:
             raw = raw + self.remember(state)
+        if self.quiet:
+            size, limit = raw.square().sum(-1, keepdim=True), self.quiet ** 2
+            raw = raw * (size + 0.1 * limit) / (size + limit)
         return raw + slot_base(own) if self.residual else raw
 
     def act_step(self, observation, state=None):
@@ -185,8 +189,8 @@ class ActorCritic(Actor):
 
     def __init__(self, central_critic=False, separate_critic=False, init_log_std=-1.0, width=64,
                  min_log_std=-5.0, gap_features=False, threat_features=False, residual=False, memory=0,
-                 slot_features=False):
-        super().__init__(width, gap_features, threat_features, residual, memory, slot_features)
+                 slot_features=False, quiet=0.0):
+        super().__init__(width, gap_features, threat_features, residual, memory, slot_features, quiet)
         self.central_critic = central_critic
         self.separate_critic = separate_critic
         self.min_log_std = min_log_std
@@ -202,7 +206,7 @@ class ActorCritic(Actor):
     def network_spec(self):
         return {"width": self.width, "min_log_std": float(self.min_log_std), "gap_features": self.gap_features,
                 "threat_features": self.threat_features, "residual": self.residual, "memory": self.memory,
-                "slot_features": self.slot_features}
+                "slot_features": self.slot_features, "quiet": float(self.quiet)}
 
     def value_local(self, hidden):
         return self.critic(hidden).squeeze(-1)
@@ -263,8 +267,8 @@ class ActorOnly(Actor):
     """The deployed part of ActorCritic: encoder and action head, without critic or exploration noise."""
 
     def __init__(self, width=64, gap_features=False, threat_features=False, residual=False, memory=0,
-                 slot_features=False, **_):
-        super().__init__(width, gap_features, threat_features, residual, memory, slot_features)
+                 slot_features=False, quiet=0.0, **_):
+        super().__init__(width, gap_features, threat_features, residual, memory, slot_features, quiet)
         self._add_memory()
 
 

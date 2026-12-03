@@ -102,18 +102,31 @@ class SwarmEnv(ParallelEnv):
         target, velocity = self.target(time)
         slots = target - np.array([self.config.stand_off, 0., 0.]) + self.offsets
         if self._terrain_world() == "hills":
-            # Short look-ahead: climb late and stay close to the ridge, not high early.
-            speed = float(np.linalg.norm(velocity[:2]))
-            if speed >= 0.3:
-                vx, vy = float(velocity[0]), float(velocity[1])
-            else:
-                vx, vy = float(max(self.config.target_speed, 1.2)), 0.0
-            look = (0.0, 1.0, 2.0, 3.2)
-            for i in range(len(slots)):
-                need = max(self._min_fly_z(slots[i, 0] + t * vx,
-                                           slots[i, 1] + t * vy) for t in look)
-                slots[i, 2] = max(slots[i, 2], need)
+            slots[:, 2] = self._climbed(slots, velocity)
         return slots
+
+    def _climbed(self, slots, velocity):
+        # Short look-ahead: climb late and stay close to the ridge, not high early.
+        speed = float(np.linalg.norm(velocity[:2]))
+        if speed >= 0.3:
+            vx, vy = float(velocity[0]), float(velocity[1])
+        else:
+            vx, vy = float(max(self.config.target_speed, 1.2)), 0.0
+        look = (0.0, 1.0, 2.0, 3.2)
+        return np.array([max(slot[2], *(self._min_fly_z(slot[0] + t * vx, slot[1] + t * vy) for t in look))
+                         for slot in slots])
+
+    def slot_velocity(self):
+        """The leader's velocity, plus over hills how fast each slot climbs one response time ahead."""
+        c = self.config
+        target, velocity = self.target()
+        result = np.tile(velocity, (c.drones, 1))
+        if self._terrain_world() == "hills":
+            flat = target - np.array([c.stand_off, 0., 0.]) + self.offsets
+            level = np.array([velocity[0], velocity[1], 0.])
+            before, after = (self._climbed(flat + t * level, velocity) for t in (c.response_time, c.response_time + c.dt))
+            result[:, 2] += (after - before) / c.dt
+        return result
 
     def reset(self, seed=None, options=None):
         if seed is not None:
@@ -331,7 +344,7 @@ class SwarmEnv(ParallelEnv):
         positions = np.array([o.position(self.time) for o in active]).reshape(-1, 3)
         velocities = np.array([o.velocity_at(self.time) for o in active]).reshape(-1, 3)
         radii = np.array([o.radius for o in active])
-        slots = self.slots()
+        slots, slot_velocity = self.slots(), self.slot_velocity()
         c = self.config
         estimates = self.positions if clean else self.positions + self.gps_offset
         fresh = (self.steps - self.heard_step) * c.dt <= self.delay * c.dt + c.stale_after + 1e-9
@@ -344,7 +357,7 @@ class SwarmEnv(ParallelEnv):
         heights = self._height_above_ground(estimates[:, 2])
         for i, agent in enumerate(self.possible_agents):
             others = (np.arange(c.drones) != i) & ~self.disabled & fresh[i]
-            own = np.concatenate((slots[i] - estimates[i], self.velocities[i], self.target()[1],
+            own = np.concatenate((slots[i] - estimates[i], self.velocities[i], slot_velocity[i],
                                   self.commands[i], self.offsets[i], [heights[i],
                                   max(0., 1 - self.time / c.duration)]))
             sensed = (positions, velocities, radii)

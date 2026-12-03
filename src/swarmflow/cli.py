@@ -166,6 +166,9 @@ def main():
     practice.add_argument("--resume", help="Start a new run from this checkpoint's weights")
     practice.add_argument("--slot-features", action=argparse.BooleanOptionalAction, default=True,
                           help="Tell the model how objects will pass its slot (default: on, not yet proven)")
+    practice.add_argument("--close", action="store_true",
+                          help="Dodge closer and fly more exactly, for a higher score (less room for error)")
+    practice.add_argument("--lr", type=float, default=1e-3, help="Learning step size at the start (default: 0.001)")
     practice.add_argument("--blame-recent", action="store_true",
                           help="Blame a crash mostly on the last moves (off by default, not yet proven)")
     practice.add_argument("--device", default="auto", choices=("auto", "cpu", "mps", "cuda"))
@@ -329,7 +332,7 @@ def main():
             from .awake import keep_awake
             from .curriculum import SHOWCASE_SCENARIOS
             from .autoscale import DEFAULT_ENVS, auto_envs
-            from .gradtrain import EVAL_UPDATES, HORIZON, grad_train
+            from .gradtrain import CLOSE, EVAL_UPDATES, HORIZON, grad_train
             from .parallel import pick_device
             device, output = pick_device(args.device), Path(args.output or f"models/practice-seed{args.seed}")
             with keep_awake(not args.allow_sleep):
@@ -344,7 +347,8 @@ def main():
                                   eval_every=EVAL_UPDATES * envs * HORIZON, seed=args.seed, device=device,
                                   workers=args.workers, resume=args.resume, stop_at=stop_at,
                                   slot_features=args.slot_features, grad_keep=0.955 if args.blame_recent else 1.0,
-                                  extra=() if args.scenarios else PRACTICE_SCENARIOS)
+                                  extra=() if args.scenarios else PRACTICE_SCENARIOS,
+                                  lr=args.lr, **(CLOSE if args.close else {}))
             print(f"Finished. Test it with: python -m swarmflow showcase {best.parent}")
             return
         if args.command == "train":

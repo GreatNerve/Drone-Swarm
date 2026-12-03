@@ -62,7 +62,15 @@ python -m swarmflow practice --device cuda --output models/fullday
 
 It does 4,000 updates. Choose another length with `--updates` on the first start; length and number of flights cannot be changed later. Ctrl+C saves, and the same command continues. Every 200 updates it prints a score; the best model is kept in `models/fullday/best.pt`. Always use a new folder for a new run. If the score is below 0.90 after 400 updates, stop.
 
-**4. Test the model**
+**4. Finish with closer dodging** (after the full run; keep it only if it crashes no more than before)
+
+```sh
+python -m swarmflow practice --device cuda --close --resume models/fullday/best.pt --lr 0.0004 --updates 1000 --output models/fullday-close
+```
+
+`--close` shrinks the safety distances used in practice, so drones stay nearer their places. Test both models, also with noisy sensors.
+
+**5. Test the model**
 
 ```sh
 python -m swarmflow showcase models/fullday                                            # new flights, against the controller

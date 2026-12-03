@@ -30,10 +30,12 @@ MAX_REPLAYS = 8
 HORIZON = 40
 EVAL_UPDATES = 200  # the practice command scores the model this often
 BREAKDOWN_DROP = 0.1  # a score this far below the best is a breakdown: continue from the best model, carefully
+CLOSE = {"care": 0.3, "crash_room": 0.12, "precise": 6.0, "quiet": 0.12}  # practice --close: dodge closer, fly more exactly
 MAX_RETURNS = 3  # in a row without a new best: then practice goes on as it is
 SETTINGS = ("scenarios", "total_steps", "envs", "horizon", "seed", "lr", "final_lr", "gamma", "lam", "noise", "width",
             "sensing", "crash_weight", "crash_room", "training_seeds", "eval_every", "eval_seeds", "memory",
-            "clean_critic", "average", "replay", "focus", "grad_keep", "blame_limit", "guard", "slot_features", "extra")
+            "clean_critic", "average", "replay", "focus", "grad_keep", "blame_limit", "guard", "slot_features", "extra",
+            "care", "precise", "quiet")
 
 
 def crash_cost(gaps, weight=CRASH_WEIGHT, room=CRASH_GAP_M):
@@ -93,7 +95,7 @@ def grad_train(scenarios=SHOWCASE_SCENARIOS, output="models/practice-seed0", tot
                crash_weight=CRASH_WEIGHT, crash_room=CRASH_GAP_M, training_seeds=1000, eval_every=1_000_000,
                eval_seeds=20, workers=None, resume=None, config=None, stop_at=None, memory=32, clean_critic=True,
                average=0.98, replay=0.25, focus=0.5, grad_keep=1.0, blame_limit=30.0, guard=True,
-               slot_features=True, extra=()):
+               slot_features=True, extra=(), care=1.0, precise=0.0, quiet=0.0):
     """Train until total_steps and return best.pt. Run it again with the same output to continue after a stop.
 
     resume starts a new run from another checkpoint's weights. average: decay of the averaged copy that is scored next
@@ -101,7 +103,9 @@ def grad_train(scenarios=SHOWCASE_SCENARIOS, output="models/practice-seed0", tot
     practice that follows the crash rates of the flight types; grad_keep: share of each step's gradient that reaches
     the step before (1: all); blame_limit: most that one flight's later steps can send back through its state, so a
     few chaotic flights cannot decide an update (0: no limit); slot_features: tell the model how objects will pass
-    its slot (not yet proven); extra: flight types for practice only, never scored; guard: after a breakdown, continue from the best model.
+    its slot (not yet proven); extra: flight types for practice only, never scored; guard: after a breakdown, continue from the best model;
+    care: share of the reward's safety distances to keep; precise: extra cost per squared metre from the slot, as the
+    score counts it; quiet: see Actor.
     """
     target, config = Path(output), config or Config()
     if (target / "finished.json").exists():
@@ -117,7 +121,7 @@ def grad_train(scenarios=SHOWCASE_SCENARIOS, output="models/practice-seed0", tot
             raise ValueError(f"{target} was started by an older version; choose another output folder")
         (scenarios, total_steps, envs, horizon, seed, lr, final_lr, gamma, lam, noise, width, sensing, crash_weight,
          crash_room, training_seeds, eval_every, eval_seeds, memory, clean_critic, average, replay, focus,
-         grad_keep, blame_limit, guard, slot_features, extra) = (settings[k] for k in SETTINGS)
+         grad_keep, blame_limit, guard, slot_features, extra, care, precise, quiet) = (settings[k] for k in SETTINGS)
     else:
         values = locals()
         settings = {**{k: values[k] for k in SETTINGS}, "scenarios": list(scenarios), "algorithm": "shac",
@@ -127,7 +131,7 @@ def grad_train(scenarios=SHOWCASE_SCENARIOS, output="models/practice-seed0", tot
     write_json_atomic(target / "config.json", {**settings, "config": config.to_dict()})
     torch.manual_seed(seed)
     model, slow, mean = (ActorCritic(separate_critic=True, width=width, gap_features=True, threat_features=True,
-                                     residual=True, memory=memory, slot_features=slot_features) for _ in range(3))
+                                     residual=True, memory=memory, slot_features=slot_features, quiet=quiet) for _ in range(3))
     torch.nn.init.zeros_(model.actor.weight)  # the first flight steers to its slot and knows no dodging
     if saved:
         model.load_state_dict(saved["model"])
@@ -155,7 +159,7 @@ def grad_train(scenarios=SHOWCASE_SCENARIOS, output="models/practice-seed0", tot
         print(f"Continuing {target} at {progress['steps']:,} steps", flush=True)
     flown = (*scenarios, *extra)
     sim = GpuSwarm(config, flown, envs, range(TRAINING_SEEDS[0], TRAINING_SEEDS[0] + training_seeds), device=device,
-                   sensing=sensing, seed=seed + progress["updates"])
+                   sensing=sensing, seed=seed + progress["updates"], care=care)
     n, length, n_steps = config.drones, int(round(config.duration / config.dt)), envs * horizon
     # First flights are cut at different moments, so every later batch covers all flight phases.
     cut = torch.arange(envs, device=device) % max(1, length // horizon)
@@ -242,6 +246,8 @@ def grad_train(scenarios=SHOWCASE_SCENARIOS, output="models/practice-seed0", tot
                 if blame_limit:
                     state = sim.limit_blame(blame_limit / (envs * n), state)
                 reward = out["reward"] - config.dt * crash_cost(out["gaps"], crash_weight, crash_room) * out["on"]
+                if precise:
+                    reward = reward - config.dt * precise * out["errors"].clamp(max=1.0) ** 2 * out["on"]
                 total = total + scale * reward.sum() / (envs * n)
                 scale *= gamma
                 rewards.append(reward.detach().flatten())

@@ -92,7 +92,10 @@ def build_worlds(config, scenarios, seeds):
 
 
 class GpuSwarm:
-    def __init__(self, config, scenarios, envs, seeds, device="cpu", sensing=0.0, dtype=torch.float32, seed=0):
+    def __init__(self, config, scenarios, envs, seeds, device="cpu", sensing=0.0, dtype=torch.float32, seed=0,
+                 care=1.0):
+        """care: how much of the reward's safety distances to use (1: all, as SwarmEnv)."""
+        self.care = care
         self.config, self.envs, self.device, self.sensing, self.dtype = config, envs, device, sensing, dtype
         self.rng = np.random.default_rng(seed)
         self.generator = torch.Generator(device).manual_seed(seed)
@@ -167,14 +170,29 @@ class GpuSwarm:
         c = self.config
         slots = target[..., None, :] - self.behind + self.offsets
         if self.any_hills:
-            fast = velocity[..., :2].norm(dim=-1) >= 0.3
-            vx = torch.where(fast, velocity[..., 0], torch.full_like(velocity[..., 0], max(c.target_speed, 1.2)))[..., None]
-            vy = torch.where(fast, velocity[..., 1], torch.zeros_like(velocity[..., 1]))[..., None]
-            need = torch.stack([self.ground(slots[..., 0] + a * vx, slots[..., 1] + a * vy) for a in LOOK_AHEAD]).amax(0)
-            climbed = torch.maximum(slots[..., 2], need + c.radius + 0.22)
-            z = torch.where(self.w["hills"][:, None], climbed, slots[..., 2])
+            z = torch.where(self.w["hills"][:, None], self._climbed(slots, velocity), slots[..., 2])
             slots = torch.cat((slots[..., :2], z[..., None]), -1)
         return slots
+
+    def _climbed(self, slots, velocity):
+        c = self.config
+        fast = velocity[..., :2].norm(dim=-1) >= 0.3
+        vx = torch.where(fast, velocity[..., 0], torch.full_like(velocity[..., 0], max(c.target_speed, 1.2)))[..., None]
+        vy = torch.where(fast, velocity[..., 1], torch.zeros_like(velocity[..., 1]))[..., None]
+        need = torch.stack([self.ground(slots[..., 0] + a * vx, slots[..., 1] + a * vy) for a in LOOK_AHEAD]).amax(0)
+        return torch.maximum(slots[..., 2], need + c.radius + 0.22)
+
+    def slot_velocity(self, target, velocity):
+        """As SwarmEnv.slot_velocity."""
+        c = self.config
+        result = velocity[..., None, :].expand(*velocity.shape[:-1], c.drones, 3)
+        if self.any_hills:
+            flat = target[..., None, :] - self.behind + self.offsets
+            level = torch.cat((velocity[..., :2], torch.zeros_like(velocity[..., 2:])), -1)[..., None, :]
+            before, after = (self._climbed(flat + t * level, velocity) for t in (c.response_time, c.response_time + c.dt))
+            climb = torch.where(self.w["hills"][:, None], (after - before) / c.dt, torch.zeros_like(after))
+            result = torch.cat((result[..., :2], (result[..., 2] + climb)[..., None]), -1)
+        return result
 
     def obstacles(self, t):
         w, t = self.w, t[..., None]
@@ -201,7 +219,7 @@ class GpuSwarm:
         h = c.dt / c.substeps
         at = (steps - 1).to(self.dtype)[..., None] * c.dt + h * torch.arange(c.substeps, device=self.device)
         blown = (self.w["gust"][:, None] & (at >= 7) & (at < 9)).to(self.dtype)
-        parts = (velocity, self.slots(target, velocity), *self.obstacles(t), off, (1 - t / c.duration).clamp(min=0.0),
+        parts = (velocity, self.slots(target, velocity), self.slot_velocity(target, velocity), *self.obstacles(t), off, (1 - t / c.duration).clamp(min=0.0),
                  blown[..., None, None] * (self.wind * h))
         return list(zip(*(part.unbind(0) for part in parts)))
 
@@ -322,7 +340,7 @@ class GpuSwarm:
         """Observation dict with every key flattened to [envs * drones, ...]; clean: perfect sensing, as
         SwarmEnv.clean_observations (draws no random numbers)."""
         c, s, n, b = self.config, self.s, self.config.drones, self.envs
-        velocity, slots, position, speed, active, off, left, _ = self.scene()
+        _, slots, slot_velocity, position, speed, active, off, left, _ = self.scene()
         known = ~self.eye & ~off[:, None, :]
         if clean:
             estimates, heard_pos, heard_vel = s["pos"], s["pos"][:, None], s["vel"][:, None]
@@ -331,7 +349,7 @@ class GpuSwarm:
             known = known & ((self.step_count[:, None, None] - s["heard_step"]) * c.dt
                              <= self.delay[:, None, None] * c.dt + c.stale_after + 1e-6)
         height = estimates[..., 2] - self.floor()
-        own = torch.cat((slots - estimates, s["vel"], velocity[:, None].expand(b, n, 3), s["cmd"],
+        own = torch.cat((slots - estimates, s["vel"], slot_velocity, s["cmd"],
                          self.offsets.expand(b, n, 3), height[..., None], left[:, None, None].expand(b, n, 1)), -1)
         rel, vel = heard_pos - estimates[:, :, None], heard_vel - s["vel"][:, :, None]
         order, found = self._nearest(rel.detach().norm(dim=-1), known, c.neighbors)
@@ -362,8 +380,8 @@ class GpuSwarm:
         """Fly one control step; returns per-drone reward (without the crash penalty), surface gap and slot error."""
         c, s, b, n = self.config, self.s, self.envs, self.config.drones
         self.step_count, self._at = self.step_count + 1, self._at + 1 if self._scenes else 0
-        velocity, slots, position, speed, active, off, _, gusts = self.scene()
-        previous = s["cmd"]
+        velocity, slots, _, position, speed, active, off, _, gusts = self.scene()
+        previous, care = s["cmd"], self.care
         command = limit_norm(actions.reshape(b, n, 3) * c.max_speed, c.max_speed)
         command = torch.where(off[..., None], self.w["drift"][:, None].expand(b, n, 3), command)
         pos, vel, h = s["pos"], s["vel"], c.dt / c.substeps
@@ -380,14 +398,14 @@ class GpuSwarm:
         pair = offset.norm(dim=-1)
         closing = -(offset * relative).sum(-1) / pair.clamp(min=1e-9)
         pair_gap = torch.where(self.eye, torch.full_like(pair, 1e3), pair - 2 * c.radius)
-        pair_risk = closing_risk(pair_gap, closing, NEIGHBOR_MARGIN_M, NEIGHBOR_HEADWAY_S)
+        pair_risk = closing_risk(pair_gap, closing, care * NEIGHBOR_MARGIN_M, care * NEIGHBOR_HEADWAY_S)
         proximity = NEIGHBOR_MARGIN_M ** 2 * pair_risk.amax(-1)
 
         ahead = torch.cat((pos, pos + 0.05 * vel), 1)
         floor, floor_ahead = self.ground(ahead[..., 0], ahead[..., 1]).chunk(2, 1)
         height = pos[..., 2] - floor
         rise = (floor_ahead - floor) / 0.05
-        danger = closing_risk(height - c.radius, rise - vel[..., 2], GROUND_MARGIN_M, GROUND_HEADWAY_S)
+        danger = closing_risk(height - c.radius, rise - vel[..., 2], care * GROUND_MARGIN_M, care * GROUND_HEADWAY_S)
 
         to_failed = torch.where(off[:, None, :] & ~self.eye, pair_gap, torch.full_like(pair_gap, 1e3))
         with torch.no_grad():
@@ -401,7 +419,7 @@ class GpuSwarm:
         gap = torch.where(nearest < 1e3, distance - radius - c.radius, torch.full_like(distance, 1e3))
         object_closing = -(offset * (vel[:, :, None] - speed)).sum(-1) / distance.clamp(min=1e-9)
         danger = danger + closing_risk(torch.cat((gap, to_failed), -1), torch.cat((object_closing, closing), -1),
-                                       OBSTACLE_MARGIN_M, OBSTACLE_HEADWAY_S).sum(-1)
+                                       care * OBSTACLE_MARGIN_M, care * OBSTACLE_HEADWAY_S).sum(-1)
 
         capped = errors.clamp(max=REWARD_ERROR_CAP_M)
         tracking = torch.where(capped <= 1.0, capped ** 2, 2.0 * capped - 1.0)

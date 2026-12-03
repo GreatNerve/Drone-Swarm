@@ -82,3 +82,21 @@ def test_crash_bank_drops_solved_and_hopeless_moments():
     assert len(bank) == 1
     bank.add({"world": torch.arange(10, 16), "pos": torch.zeros(6, 8, 3)})
     assert len(bank) == 4
+
+
+def test_close_practice_continues_from_an_older_model_and_keeps_its_settings(tmp_path):
+    from swarmflow.gradtrain import CLOSE
+    old = grad_train(output=tmp_path / "old", **TINY)
+    best = grad_train(output=tmp_path / "run", resume=old, lr=4e-4, **CLOSE, **TINY)
+    assert LearnedController(best).model.quiet == CLOSE["quiet"]
+    assert read_json(tmp_path / "run/config.json")["care"] == CLOSE["care"]
+
+
+def test_quiet_mutes_small_corrections_and_keeps_large_ones():
+    from swarmflow.policy import ActorCritic
+    model = ActorCritic(quiet=0.12)
+    torch.nn.init.zeros_(model.actor.weight)
+    for size, kept in ((0.01, 0.15), (1.0, 0.95)):
+        torch.nn.init.constant_(model.actor.bias, size)
+        share = model.act_from_hidden(torch.zeros(1, 64)).mean().item() / size
+        assert share < kept if size < 0.1 else share > kept
