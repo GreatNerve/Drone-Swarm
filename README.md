@@ -50,7 +50,7 @@ python -m swarmflow practice --device cuda --steps 1000000 --output models/trial
 python -m swarmflow practice --device cuda --steps 1000000 --no-slot-features --output models/trial-old
 ```
 
-Compare the last `[eval] steps ... score` line of each. Keep the version with the higher score.
+Compare the last `[eval] steps ... score` line of each. Keep the version with the higher score; a difference under about 0.003 can be luck. If neither is above 0.944 (about where earlier models got stuck), do not start the full run: it would probably stay stuck at the same level.
 
 **3. Full run** (add `--no-slot-features` if trial-old won)
 
@@ -58,7 +58,7 @@ Compare the last `[eval] steps ... score` line of each. Keep the version with th
 python -m swarmflow practice --device cuda --output models/fullday
 ```
 
-It does 20 million steps. Choose another length with `--steps` on the first start; it cannot be changed later. Ctrl+C saves, and the same command continues. Every 1 million steps it prints a score; the best model is kept in `models/fullday/best.pt`. Always use a new folder for a new run. If the score is below 0.90 at 1 million steps, stop.
+It does 20 million steps (estimated 4 hours on an RTX 3050 laptop; for about 20 hours add `--steps 100000000`). Choose another length with `--steps` on the first start; it cannot be changed later. Ctrl+C saves, and the same command continues. Every 1 million steps it prints a score; the best model is kept in `models/fullday/best.pt`. Always use a new folder for a new run. If the score is below 0.90 at 1 million steps, stop.
 
 **4. Test the model**
 
