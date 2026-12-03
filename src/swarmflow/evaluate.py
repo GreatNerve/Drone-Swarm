@@ -100,12 +100,12 @@ def min_obstacle_clearance(summary):
     return min(values) if values else None
 
 
-def checkpoint_score(summary):
-    """selection_score minus 0.5 x the mean shortfall of each obstacle scenario's minimum clearance below 0.15 m.
+def checkpoint_score(summary, target=CLEARANCE_TARGET_M):
+    """selection_score minus 0.5 x the mean shortfall of each obstacle scenario's minimum clearance below `target`.
 
     Used only to choose best.pt during training; reported test scores stay selection_score.
     """
-    shortfalls = [max(0.0, CLEARANCE_TARGET_M - row["min_surface_clearance_m"]) for row in summary.values()
+    shortfalls = [max(0.0, target - row["min_surface_clearance_m"]) for row in summary.values()
                   if row["events"] and row["min_surface_clearance_m"] is not None]
     penalty = CLEARANCE_WEIGHT * float(np.mean(shortfalls)) if shortfalls else 0.0
     return selection_score(summary) - penalty

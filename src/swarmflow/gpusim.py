@@ -72,7 +72,7 @@ def build_worlds(config, scenarios, seeds):
          "failure_time": np.full(count, NEVER), "drift": np.zeros((count, 3)),
          "speed": np.zeros(count), "hills": np.zeros(count, dtype=bool)}
     for kind in KINDS:
-        w[kind] = np.array([f[0] == kind for f in flights])
+        w[kind] = np.array([f[0] == kind or (kind == "terrain_follow" and f[0] == "hill_crossing") for f in flights])
     for i, (scenario, obstacles, peak_list, failed, failure_time, drift) in enumerate(flights):
         w["speed"][i] = 0.0 if scenario in ("hold", "pilot") else config.target_speed
         w["hills"][i] = scenario_world(scenario, config.world) == "hills"

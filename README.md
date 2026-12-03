@@ -33,15 +33,42 @@ Training can be stopped with Ctrl+C and continued with the same command as often
 
 ### Full-day run without a teacher (NVIDIA GPU)
 
+**1. Install** (the last line must print `True`)
+
 ```sh
-python -m pip install torch --index-url https://download.pytorch.org/whl/cu126  # PyTorch for the NVIDIA GPU
+git checkout swarmv2-phase0
+git pull
+python -m pip install torch --index-url https://download.pytorch.org/whl/cu126
 python -m pip install -e ".[dev]"
-python -c "import torch; print(torch.cuda.is_available())"  # must print True
-python -m swarmflow practice --device cuda --hours 24       # run again to continue after a stop
-python -m swarmflow showcase models/practice-seed0          # when it has finished
+python -c "import torch; print(torch.cuda.is_available())"
 ```
 
-Use an output folder without an older run in it (`--output models/another-name`). Every 1,000,000 steps it prints `[eval] ... score`; the best model is kept in `best.pt`. `--slot-features` is a new, unproven option: try it in its own folder and stop it if its score after 1,000,000 steps is below the run without it.
+**2. Try both versions first** (1 million steps each, about 10-15 minutes each on a laptop GPU)
+
+```sh
+python -m swarmflow practice --device cuda --steps 1000000 --output models/trial-new
+python -m swarmflow practice --device cuda --steps 1000000 --no-slot-features --output models/trial-old
+```
+
+Compare the last `[eval] steps ... score` line of each. Keep the version with the higher score.
+
+**3. Full run** (add `--no-slot-features` if trial-old won)
+
+```sh
+python -m swarmflow practice --device cuda --output models/fullday
+```
+
+It does 20 million steps. Choose another length with `--steps` on the first start; it cannot be changed later. Ctrl+C saves, and the same command continues. Every 1 million steps it prints a score; the best model is kept in `models/fullday/best.pt`. Always use a new folder for a new run. If the score is below 0.90 at 1 million steps, stop.
+
+**4. Test the model**
+
+```sh
+python -m swarmflow showcase models/fullday                                            # new flights, against the controller
+python -m swarmflow.stress controller models/fullday/best.pt --seeds 12                # 22 hard situations
+python -m swarmflow.stress controller models/fullday/best.pt --seeds 12 --safety-filter
+```
+
+Optional: `--blame-recent` (not yet proven) blames a crash mostly on the last moves.
 
 [training.md](training.md) explains the training method, the code, and why the earlier 2–5 minute runs did not learn. Use `make help` to list all commands. Extra baseline eval targets: `eval-heldout` (seeds 100000+), `eval-noisy`, `eval-dense`.
 

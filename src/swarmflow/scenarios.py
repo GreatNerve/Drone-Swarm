@@ -6,8 +6,11 @@ from .config import GEOMETRIES
 SCENARIOS = ("hold", "follow", "crossing", "head_on", "double_crossing", "multi_crossing", "recover_crossing",
              "popup", "manoeuvring", "drone_failure", "slalom", "dense", "turn", "agile_leader", "gust", "pilot",
              "terrain_follow", "pillar_field", "canyon_run")
+# Extra flights for practice only; the score never includes them.
+PRACTICE_SCENARIOS = ("steep_crossing", "hill_crossing")
 # Scenarios that fly in their own world whatever Config.world says, so one training run can mix worlds.
-SCENARIO_WORLDS = {"terrain_follow": "hills", "pillar_field": "pillars", "canyon_run": "canyon"}
+SCENARIO_WORLDS = {"terrain_follow": "hills", "pillar_field": "pillars", "canyon_run": "canyon",
+                   "hill_crossing": "hills"}
 
 
 @dataclass
@@ -173,7 +176,7 @@ def target_state(time, scenario, config):
         velocity[1] = 1.8 * 0.22 * np.cos(time * 0.22)
         position[2] += 0.35 * np.sin(time * 0.3)
         velocity[2] = 0.105 * np.cos(time * 0.3)
-    if scenario == "terrain_follow":
+    if scenario in ("terrain_follow", "hill_crossing"):
         position[1] = 1.2 * np.sin(time * 0.18)
         velocity[1] = 1.2 * 0.18 * np.cos(time * 0.18)
     if scenario == "canyon_run":
@@ -191,13 +194,13 @@ def target_state(time, scenario, config):
 
 
 def crossing(config, time, name, speed=1.6, radius=0.7, angle=np.pi / 2, scenario="crossing",
-             target=None, distance=None):
+             target=None, distance=None, elevation=0.0):
     if target is None:
         target, target_velocity = target_state(time, scenario, config)
     else:
         target, target_velocity = target
     center = target - np.array([config.stand_off, 0, 0])
-    direction = np.array([np.cos(angle), np.sin(angle), 0.])
+    direction = np.array([np.cos(angle) * np.cos(elevation), np.sin(angle) * np.cos(elevation), np.sin(elevation)])
     extent = float(np.max(np.linalg.norm(
         formation(config.drones, config.spacing, config.geometry), axis=1)))
     distance = max(5.0, extent + radius + 2.0) if distance is None else extent + distance
@@ -273,6 +276,17 @@ def make_obstacles(scenario, config, rng):
                     relative, float(rng.choice([-1, 1]) * rng.uniform(0.3, 0.6)))),)
             result.append(obj)
             time += float(rng.uniform(4.0, 7.0))
+        return result
+    if scenario in PRACTICE_SCENARIOS:
+        # 1-3 objects that mostly come down on the formation, or 2-6 objects over hills.
+        steep, result, time = scenario == "steep_crossing", [], float(rng.uniform(2.5, 4.5))
+        for k in range(int(rng.integers(1, 4) if steep else rng.integers(2, 7))):
+            obj = crossing(config, time, f"{scenario}-{k + 1}", float(rng.uniform(1.1, 1.9)),
+                           float(rng.uniform(0.5, 0.8)), float(rng.uniform(-np.pi, np.pi)), scenario,
+                           elevation=float(rng.uniform(-np.pi / 2, 0.2) if steep else rng.uniform(-0.5, 0.0)))
+            obj.origin = obj.origin + np.append(rng.uniform(-1.0, 1.0, 2), 0.0)  # not always at the middle
+            result.append(obj)
+            time += float(rng.uniform(2.0, 6.0) if steep else rng.uniform(1.8, 3.5))
         return result
     if scenario == "head_on":
         return [crossing(config, float(rng.uniform(3.0, 5.5)), "head-on-1",

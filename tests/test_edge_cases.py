@@ -214,3 +214,27 @@ def test_slot_inputs_stay_finite_at_extremes(own):
         out = encoder(rows, own.clone())
         out.sum().backward()
         assert torch.isfinite(out).all() and torch.isfinite(rows.grad).all()
+
+
+@pytest.mark.parametrize("scenario", ["steep_crossing", "hill_crossing"])
+def test_practice_objects_reach_the_formation(scenario):
+    from swarmflow.env import SwarmEnv
+    steepest = 0.0
+    for seed in range(20):
+        env = SwarmEnv(Config(), scenario)
+        env.reset(seed=seed)
+        assert env.obstacle_list
+        for obj in env.obstacle_list:
+            env.time = (obj.start + obj.end) / 2
+            centre = env.target()[0] - [env.config.stand_off, 0, 0]
+            assert np.linalg.norm(obj.position(env.time) - centre) < 2.5
+            fall = obj.velocity - env.target(obj.start)[1]
+            steepest = min(steepest, fall[2] / np.linalg.norm(fall))
+    assert steepest < (-0.8 if scenario == "steep_crossing" else -0.2)
+
+
+def test_a_higher_score_wins_unless_a_flight_almost_touched():
+    from swarmflow.evaluate import checkpoint_score
+    row = {"success_rate": 1.0, "mean_slot_rmse_m": 0.2, "events": 1, "recovered_events": 1, "min_surface_clearance_m": 0.09}
+    assert checkpoint_score({"crossing": row}, 0.05) > checkpoint_score({"crossing": row})
+    assert checkpoint_score({"crossing": {**row, "min_surface_clearance_m": 0.01}}, 0.05) < checkpoint_score({"crossing": row}, 0.05)

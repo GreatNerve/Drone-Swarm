@@ -30,7 +30,7 @@ BREAKDOWN_DROP = 0.1  # a score this far below the best is a breakdown: continue
 MAX_RETURNS = 3  # in a row without a new best: then practice goes on as it is
 SETTINGS = ("scenarios", "total_steps", "envs", "horizon", "seed", "lr", "final_lr", "gamma", "lam", "noise", "width",
             "sensing", "crash_weight", "crash_room", "training_seeds", "eval_every", "eval_seeds", "memory",
-            "clean_critic", "average", "replay", "focus", "grad_keep", "blame_limit", "guard", "slot_features")
+            "clean_critic", "average", "replay", "focus", "grad_keep", "blame_limit", "guard", "slot_features", "extra")
 
 
 def crash_cost(gaps, weight=CRASH_WEIGHT, room=CRASH_GAP_M):
@@ -74,7 +74,7 @@ def validate(model, config, scenarios, seeds, pool):
     jobs = [(config, scenario, SELECTION_SEED_START + s) for scenario in scenarios for s in range(seeds)]
     summary = aggregate([row for row, _ in pool.map(episode, jobs)])
     rows = list(summary.values())
-    return {"score": checkpoint_score(summary), "plain_score": selection_score(summary),
+    return {"score": checkpoint_score(summary, NEAR_MISS_M), "plain_score": selection_score(summary),
             "success_rate": sum(r["success_rate"] for r in rows) / len(rows),
             "mean_slot_rmse_m": sum(r["mean_slot_rmse_m"] for r in rows) / len(rows),
             "events": sum(r["events"] for r in rows), "recovered_events": sum(r["recovered_events"] for r in rows),
@@ -86,7 +86,7 @@ def grad_train(scenarios=SHOWCASE_SCENARIOS, output="models/practice-seed0", tot
                crash_weight=CRASH_WEIGHT, crash_room=CRASH_GAP_M, training_seeds=1000, eval_every=1_000_000,
                eval_seeds=20, workers=None, resume=None, config=None, stop_at=None, memory=32, clean_critic=True,
                average=0.98, replay=0.25, focus=0.5, grad_keep=1.0, blame_limit=30.0, guard=True,
-               slot_features=False):
+               slot_features=True, extra=()):
     """Train until total_steps and return best.pt. Run it again with the same output to continue after a stop.
 
     resume starts a new run from another checkpoint's weights. average: decay of the averaged copy that is scored next
@@ -94,7 +94,7 @@ def grad_train(scenarios=SHOWCASE_SCENARIOS, output="models/practice-seed0", tot
     practice that follows the crash rates of the flight types; grad_keep: share of each step's gradient that reaches
     the step before (1: all); blame_limit: most that one flight's later steps can send back through its state, so a
     few chaotic flights cannot decide an update (0: no limit); slot_features: tell the model how objects will pass
-    its slot (new, not yet proven); guard: after a breakdown, continue from the best model.
+    its slot (not yet proven); extra: flight types for practice only, never scored; guard: after a breakdown, continue from the best model.
     """
     target, config = Path(output), config or Config()
     if (target / "finished.json").exists():
@@ -110,7 +110,7 @@ def grad_train(scenarios=SHOWCASE_SCENARIOS, output="models/practice-seed0", tot
             raise ValueError(f"{target} was started by an older version; choose another output folder")
         (scenarios, total_steps, envs, horizon, seed, lr, final_lr, gamma, lam, noise, width, sensing, crash_weight,
          crash_room, training_seeds, eval_every, eval_seeds, memory, clean_critic, average, replay, focus,
-         grad_keep, blame_limit, guard, slot_features) = (settings[k] for k in SETTINGS)
+         grad_keep, blame_limit, guard, slot_features, extra) = (settings[k] for k in SETTINGS)
     else:
         values = locals()
         settings = {**{k: values[k] for k in SETTINGS}, "scenarios": list(scenarios), "algorithm": "shac",
@@ -146,13 +146,14 @@ def grad_train(scenarios=SHOWCASE_SCENARIOS, output="models/practice-seed0", tot
         critic_opt.load_state_dict(saved["progress"]["critic_optimizer"])
         progress = {k: saved["progress"][k] for k in progress}
         print(f"Continuing {target} at {progress['steps']:,} steps", flush=True)
-    sim = GpuSwarm(config, scenarios, envs, range(TRAINING_SEEDS[0], TRAINING_SEEDS[0] + training_seeds), device=device,
+    flown = (*scenarios, *extra)
+    sim = GpuSwarm(config, flown, envs, range(TRAINING_SEEDS[0], TRAINING_SEEDS[0] + training_seeds), device=device,
                    sensing=sensing, seed=seed + progress["updates"])
     n, length, n_steps = config.drones, int(round(config.duration / config.dt)), envs * horizon
     # First flights are cut at different moments, so every later batch covers all flight phases.
     cut = torch.arange(envs, device=device) % max(1, length // horizon)
     rng, bank, replayed = np.random.default_rng([seed, progress["updates"]]), CrashBank(), np.full(envs, -1)
-    crashed_by_type, flown_by_type = np.zeros(len(scenarios)), np.zeros(len(scenarios))
+    crashed_by_type, flown_by_type = np.zeros(len(flown)), np.zeros(len(flown))
     state = torch.zeros(envs * n, memory, device=device) if memory else None
     session, already = time.monotonic(), progress["seconds"]
 

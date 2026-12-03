@@ -46,8 +46,13 @@ def test_practice_trains_a_model_with_memory_and_keeps_the_average(tmp_path):
 
 def test_every_change_can_be_switched_off(tmp_path):
     best = grad_train(output=tmp_path / "run", memory=0, clean_critic=False, average=0.0, replay=0.0, focus=0.0,
-                      grad_keep=0.95, blame_limit=10.0, **TINY)
+                      grad_keep=0.95, blame_limit=10.0, slot_features=False, **TINY)
     assert LearnedController(best).model.memory == 0
+
+
+def test_practice_only_flights_are_flown_but_never_scored(tmp_path):
+    grad_train(output=tmp_path / "run", extra=("steep_crossing", "hill_crossing"), **TINY)
+    assert set(read_jsonl(tmp_path / "run/evaluations.jsonl")[-1]["summary"]) == {"crossing"}
 
 
 def test_a_run_started_by_an_older_version_is_not_continued(tmp_path):

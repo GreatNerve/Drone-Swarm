@@ -7,7 +7,7 @@ from pettingzoo import ParallelEnv
 
 from .config import Config
 from .geometry import limit_norm, swept_distance
-from .scenarios import (SCENARIOS, Obstacle, crossing, formation, ground_height, make_canyon_segment,
+from .scenarios import (PRACTICE_SCENARIOS, SCENARIOS, Obstacle, crossing, formation, ground_height, make_canyon_segment,
                         make_obstacles, make_peaks, make_terrain, scenario_world, target_state)
 
 REWARD_ERROR_CAP_M = 5.0
@@ -46,7 +46,7 @@ class SwarmEnv(ParallelEnv):
 
     def __init__(self, config=None, scenario="crossing", render_mode=None):
         self.config = config or Config()
-        if scenario not in SCENARIOS:
+        if scenario not in SCENARIOS + PRACTICE_SCENARIOS:
             raise ValueError(f"Unknown scenario {scenario!r}. Choose from {SCENARIOS}")
         self.scenario = scenario
         self.render_mode = render_mode

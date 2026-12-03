@@ -1,6 +1,6 @@
-"""Situations that training never shows. Run: python -m swarmflow.stress controller model.pt [...] --seeds 12
+"""Situations that are not part of the training score. Run: python -m swarmflow.stress controller model.pt [...] --seeds 12
 
-They are only for testing, never for training, and some are harder than any drone can survive: judge a model against
+These exact flights are never used for training (practice flies other objects from above and over hills), and some are harder than any drone can survive: judge a model against
 the controller on the same flights.
 """
 import argparse

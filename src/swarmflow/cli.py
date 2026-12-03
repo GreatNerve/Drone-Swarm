@@ -5,7 +5,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from .config import REALISTIC_SENSING, Config
-from .scenarios import SCENARIOS
+from .scenarios import PRACTICE_SCENARIOS, SCENARIOS
 
 TRAIN_OPTIONS = ("total_steps", "horizon", "epochs", "seed", "scenarios", "clone_steps", "clone_epochs",
                  "dagger_rounds", "clone_noise", "resume", "device", "output", "critic", "separate_critic",
@@ -163,8 +163,10 @@ def main():
     practice.add_argument("--scenarios", nargs="+", choices=SCENARIOS)
     practice.add_argument("--output", help="Run folder (default: models/practice-seedN)")
     practice.add_argument("--resume", help="Start a new run from this checkpoint's weights")
-    practice.add_argument("--slot-features", action="store_true", help="Also tell the model how objects will pass its "
-                                                                        "slot (new, not yet proven)")
+    practice.add_argument("--slot-features", action=argparse.BooleanOptionalAction, default=True,
+                          help="Tell the model how objects will pass its slot (default: on, not yet proven)")
+    practice.add_argument("--blame-recent", action="store_true",
+                          help="Blame a crash mostly on the last moves (off by default, not yet proven)")
     practice.add_argument("--device", default="auto", choices=("auto", "cpu", "mps", "cuda"))
     for command in (training, pipeline, practice):
         command.add_argument("--allow-sleep", action="store_true",
@@ -331,7 +333,8 @@ def main():
                 best = grad_train(args.scenarios or SHOWCASE_SCENARIOS, args.output or f"models/practice-seed{args.seed}",
                                   args.total_steps, args.envs, seed=args.seed, device=pick_device(args.device),
                                   workers=args.workers, resume=args.resume, stop_at=stop_at,
-                                  slot_features=args.slot_features)
+                                  slot_features=args.slot_features, grad_keep=0.955 if args.blame_recent else 1.0,
+                                  extra=() if args.scenarios else PRACTICE_SCENARIOS)
             print(f"Finished. Test it with: python -m swarmflow showcase {best.parent}")
             return
         if args.command == "train":

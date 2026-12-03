@@ -7,6 +7,7 @@ import torch
 from swarmflow.baseline import PredictiveController
 from swarmflow.config import Config, REALISTIC_SENSING
 from swarmflow.curriculum import SHOWCASE_SCENARIOS
+from swarmflow.scenarios import PRACTICE_SCENARIOS
 from swarmflow.env import FAILURE_PENALTY, SwarmEnv
 from swarmflow.gpusim import GpuSwarm, limit_blame, practice_shares
 from swarmflow.policy import stack_observations
@@ -18,7 +19,7 @@ def _rows(array):
     return array[np.lexsort((flat[:, 1], flat[:, 0], distance))]
 
 
-@pytest.mark.parametrize("scenario", SHOWCASE_SCENARIOS)
+@pytest.mark.parametrize("scenario", SHOWCASE_SCENARIOS + PRACTICE_SCENARIOS)
 def test_matches_the_real_environment(scenario):
     config, seed = Config(), 12
     env = SwarmEnv(config, scenario)
