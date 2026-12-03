@@ -16,6 +16,7 @@ from .curriculum import PIPELINE_VERSION, SHOWCASE_SCENARIOS
 from .evaluate import aggregate, checkpoint_score, selection_score
 from .files import append_jsonl, load_torch, read_json, save_torch_atomic, write_json_atomic
 from .gpusim import GpuSwarm, practice_shares
+from .gputest import gpu_summary
 from .parallel import Pool, episode, model_spec, resolve_workers, set_controller
 from .policy import CHECKPOINT_FORMAT, ActorCritic
 from .train import SELECTION_SEED_START, TRAINING_SEEDS, StopRequest, TrainingStopped
@@ -69,10 +70,14 @@ class CrashBank:
 
 
 def validate(model, config, scenarios, seeds, pool):
-    """Fly the real SwarmEnv with clean sensing on the selection seeds."""
-    pool.broadcast(set_controller, ("model", model_spec(model)))
-    jobs = [(config, scenario, SELECTION_SEED_START + s) for scenario in scenarios for s in range(seeds)]
-    summary = aggregate([row for row, _ in pool.map(episode, jobs)])
+    """Fly the selection seeds with clean sensing: on the GPU if the model is there, else in SwarmEnv."""
+    device = next(model.parameters()).device
+    if device.type == "cuda":
+        summary = gpu_summary(model, config, scenarios, range(SELECTION_SEED_START, SELECTION_SEED_START + seeds), device)
+    else:
+        pool.broadcast(set_controller, ("model", model_spec(model)))
+        jobs = [(config, scenario, SELECTION_SEED_START + s) for scenario in scenarios for s in range(seeds)]
+        summary = aggregate([row for row, _ in pool.map(episode, jobs)])
     rows = list(summary.values())
     return {"score": checkpoint_score(summary, NEAR_MISS_M), "plain_score": selection_score(summary),
             "success_rate": sum(r["success_rate"] for r in rows) / len(rows),
