@@ -3,11 +3,14 @@
 	train-full train-full-multi train-smoke eval-smoke eval-stage1 eval-stage2 eval-stage3 \
 	showcase view-learned eval-heldout eval-noisy eval-dense status quantize eval-filter view-filter eval-robust \
 	v2-test v2-view v2-info v2-bench v2-gate1 v2-gate2 v2-gate3 v2-gate4 v2-gate5 v2-train-bptt v2-train v2-train-rl-only \
-	v2-benchmark v2-quantize v2-preflight train-session train-noteacher benchmark preflight
+	v2-benchmark v2-quantize v2-preflight train-session train-noteacher benchmark preflight practice practice-log
 
 PYTHON := $(shell if [ -x .venv/bin/python ]; then echo .venv/bin/python; \
 	elif [ -x .venv/Scripts/python.exe ]; then echo .venv/Scripts/python.exe; \
 	else echo python3; fi)
+# A separate environment with GPU PyTorch is used for practice when it exists.
+GPU_PYTHON := $(shell if [ -x no-push/venv-gpu/Scripts/python.exe ]; then echo no-push/venv-gpu/Scripts/python.exe; 	else echo $(PYTHON); fi)
+OUT ?= models/fullday
 RUNS := runs
 MODELS := models
 SEED ?= 0
@@ -33,6 +36,9 @@ help:
 	@echo "                            test the saved model; run it again to continue exactly where it stopped"
 	@echo "                            Training uses a GPU when present and CPU-1 worker processes; override with"
 	@echo "                            WORKERS=N DEVICE=cpu|mps|cuda, e.g. make training WORKERS=8"
+	@echo "  make practice OUT=folder  Practice on the GPU in this terminal (recommended), then test the best model;"
+	@echo "                            log in folder.log. Run it again to continue. Options: ARGS=\"--close --minutes 30\""
+	@echo "  make practice-log OUT=folder  Follow that log from another terminal"
 	@echo "  make status               Where every training run stands, and how to continue or test it"
 	@echo "  make train-noteacher      Comparison run: the same curriculum with pure PPO (no teacher) in"
 	@echo "                            models/noteacher; its status: python -m swarmflow status --models models/noteacher"
@@ -82,6 +88,12 @@ train: training
 training:
 	$(PYTHON) -m swarmflow pipeline --seeds $(SEED) $(PARALLEL)
 endif
+
+practice:
+	PYTHONPATH=src $(GPU_PYTHON) -m swarmflow.practicerun $(OUT) $(ARGS)
+
+practice-log:
+	tail -n 30 -f $(OUT).log
 
 preflight:
 	$(PYTHON) -m swarmflow preflight $(PARALLEL)

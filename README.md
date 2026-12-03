@@ -62,6 +62,8 @@ python -m swarmflow practice --device cuda --output models/fullday
 
 It does 4,000 updates. Choose another length with `--updates` on the first start; length and number of flights cannot be changed later. Ctrl+C saves, and the same command continues. Every 200 updates it prints a score; the best model is kept in `models/fullday/best.pt`. Always use a new folder for a new run. If the score is below 0.90 after 400 updates, stop.
 
+Or let one command train, log to `models/fullday.log` and test the best model at the end (on Windows without make: `.\make practice models/fullday`): `make practice OUT=models/fullday`. Follow it from another terminal with `make practice-log OUT=models/fullday`.
+
 **4. Finish with closer dodging** (after the full run; keep it only if it crashes no more than before)
 
 ```sh
