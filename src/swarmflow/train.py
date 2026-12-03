@@ -142,9 +142,12 @@ class Worker:
         self.ring = deque(maxlen=4)
         self.restores = 0
         self.start_episode()
+        # The first episode ends at a random step, so parallel environments do not all fly the same phase at once.
+        self.cut = int(rng.integers(1, int(round(config.duration / config.dt)) + 1))
 
     def start_episode(self):
         scenario = str(self.rng.choice(self.scenarios))
+        self.cut = None
         self.env = SwarmEnv(replace(self.config, **sample_sensing(self.rng, self.sensing)), scenario)
         self.observations, _ = self.env.reset(seed=int(self.rng.integers(*TRAINING_SEEDS)))
         self.restores = 0
@@ -159,7 +162,10 @@ class Worker:
                   "reward": np.array([reward[a] for a in agents], dtype=np.float32),
                   "terminated": np.array([term[a] for a in agents], dtype=np.float32),
                   "ended": np.array([term[a] or trunc[a] for a in agents], dtype=np.float32)}
-        if env.agents:
+        if env.agents and self.cut is not None and env.steps >= self.cut:
+            result.update(done=True, ended=np.ones_like(result["ended"]))
+            self.start_episode()
+        elif env.agents:
             if self.failure_reset and env.steps % self.interval == 0:
                 self.ring.append(env.capture_state())
             self.observations = final

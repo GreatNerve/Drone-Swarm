@@ -160,3 +160,18 @@ def test_a_new_stage_without_cloning_starts_with_fresh_exploration(tmp_path):
                    resume=first.with_name("best.pt"), bc_coef=0.0, **TINY)
     ppo = [row for row in read_jsonl(tmp_path / "b" / "training.jsonl") if row["type"] == "ppo"]
     assert ppo[0]["action_std"] > 0.19 and ppo[0]["bc_coef"] == 0.0
+
+
+def test_parallel_environments_fly_different_phases():
+    from swarmflow.train import Worker
+    config = Config(drones=2, duration=2.0)
+    workers = [Worker(config, ["hold"], np.random.default_rng([0, i]), False) for i in range(8)]
+    cuts = 0
+    for _ in range(40):
+        for worker in workers:
+            result = worker.step([np.zeros(3)] * 2)
+            if result["done"] and result["summary"] is None:
+                cuts += 1
+                assert result["ended"].all() and not result["terminated"].any()
+    assert cuts >= 6
+    assert len({worker.env.steps for worker in workers}) > 4
