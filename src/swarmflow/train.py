@@ -442,6 +442,8 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
         if checkpoint["format"] != CHECKPOINT_FORMAT:
             raise ValueError(f"{resume} is a {checkpoint['format']} checkpoint trained with the old reward and "
                              "network; start a fresh run")
+        if (checkpoint.get("network") or {}).get("memory"):
+            raise ValueError("PPO training cannot continue a model with memory; use `swarmflow practice --resume`")
         if Config(**checkpoint["config"]).to_dict() != config.to_dict():
             raise ValueError("Resume checkpoint has incompatible environment configuration")
         previous = checkpoint.get("training") or {}

@@ -77,20 +77,25 @@ def size_config(config, drones):
 
 # ---- network size math ----
 
+SLOT_INPUTS = 9  # extra inputs per object row with slot_features
+
 def _set_sizes(width, gap, threat):
     return 7 + (3 if gap else 0) + (3 if threat else 0), (4 if threat else 1), width // 2
 
 
-def actor_parameters(width, gap_features=False, threat_features=False):
+def actor_parameters(width, gap_features=False, threat_features=False, memory=0, slot_features=False):
     """Parameters of the deployed actor (policy.ActorOnly)."""
     w = width
     inputs, queries, half = _set_sizes(w, gap_features, threat_features)
     per_set = (inputs * half + half + half * w + w + queries * w + 3 * w * w + 3 * w + w * w + w
                + ((queries * w * w + w) if threat_features else 0))
-    return (17 * w + w) + 2 * per_set + (3 * w * 2 * w + 2 * w) + (2 * w * w + w) + (3 * w + 3)
+    recall = 3 * memory * (w + memory + 2) + 3 * memory + 3 if memory else 0
+    return ((17 * w + w) + 2 * per_set + (3 * w * 2 * w + 2 * w) + (2 * w * w + w) + (3 * w + 3) + recall
+            + (SLOT_INPUTS * half if slot_features else 0))
 
 
-def actor_macs(width, gap_features=False, threat_features=False, neighbors=6, obstacles=6):
+def actor_macs(width, gap_features=False, threat_features=False, neighbors=6, obstacles=6, memory=0,
+               slot_features=False):
     """Multiply-accumulates for one drone decision (one observation), counting every matrix product."""
     w = width
     inputs, queries, half = _set_sizes(w, gap_features, threat_features)
@@ -100,10 +105,12 @@ def actor_macs(width, gap_features=False, threat_features=False, neighbors=6, ob
         attention = queries * w * w + 2 * k * w * w + 2 * queries * k * w + queries * w * w
         return mlp + attention + (queries * w * w if threat_features else 0)
 
-    return 17 * w + set_encoder(neighbors) + set_encoder(obstacles) + 3 * w * 2 * w + 2 * w * w + w * 3
+    return (17 * w + set_encoder(neighbors) + set_encoder(obstacles) + 3 * w * 2 * w + 2 * w * w + w * 3
+            + 3 * memory * (w + memory) + 3 * memory + (SLOT_INPUTS * obstacles * half if slot_features else 0))
 
 
-def actor_activations(width, gap_features=False, threat_features=False, neighbors=6, obstacles=6):
+def actor_activations(width, gap_features=False, threat_features=False, neighbors=6, obstacles=6, memory=0,
+                      slot_features=False):
     """Upper bound on float activations for one decision: every intermediate tensor held at once."""
     w = width
     inputs, queries, half = _set_sizes(w, gap_features, threat_features)
@@ -112,7 +119,8 @@ def actor_activations(width, gap_features=False, threat_features=False, neighbor
         return (k * 8 + k * inputs + k * half + k * w + 2 * k * w + queries * w + queries * k + 2 * queries * w
                 + (w if threat_features else 0))
 
-    return 17 + w + set_encoder(neighbors) + set_encoder(obstacles) + 3 * w + 2 * w + w + 3
+    slot = SLOT_INPUTS * obstacles if slot_features else 0
+    return 17 + w + set_encoder(neighbors) + set_encoder(obstacles) + 3 * w + 2 * w + w + 3 + 5 * memory + slot
 
 
 def esp32_estimate(weight_bytes, activation_bytes, macs, precision, period_s):
@@ -401,10 +409,11 @@ def deployment_part(checkpoint, output):
     network = data.get("network") or {"width": 64}
     width, gap, threat = int(network.get("width", 64)), bool(network.get("gap_features")), \
         bool(network.get("threat_features"))
+    memory, slot = int(network.get("memory") or 0), bool(network.get("slot_features"))
     reference = LearnedController(checkpoint)
     config = reference.config
-    macs = actor_macs(width, gap, threat, config.neighbors, config.obstacles)
-    activation_bytes = 4 * actor_activations(width, gap, threat, config.neighbors, config.obstacles)
+    macs = actor_macs(width, gap, threat, config.neighbors, config.obstacles, memory, slot)
+    activation_bytes = 4 * actor_activations(width, gap, threat, config.neighbors, config.obstacles, memory, slot)
     samples = quantize._sample_observations(config, ["crossing", "multi_crossing"], reference, seeds=1, every=8)
     reference_actions = quantize._actions(reference, samples)
     flights = {}
@@ -454,7 +463,7 @@ def deployment_part(checkpoint, output):
             row["failures_vs_fp32"] = row["flight_check"]["failures"] - fp32["flight_check"]["failures"]
     return {"checkpoint": portable_path(checkpoint), "network": network, "observation_rows":
             {"neighbors": config.neighbors, "obstacles": config.obstacles},
-            "analytic_parameters": actor_parameters(width, gap, threat), "macs_per_decision": macs,
+            "analytic_parameters": actor_parameters(width, gap, threat, memory, slot), "macs_per_decision": macs,
             "cpu_threads": 1, "action_error_samples": int(reference_actions.size // 3),
             "flight_check_source": portable_path(report_path) if flights else None,
             "esp32_assumptions": {**ESP32, "note": ESP32_NOTE}, "variants": rows}

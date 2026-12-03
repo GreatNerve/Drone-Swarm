@@ -6,13 +6,15 @@ Flight response, observations and reward match env.py (tests/test_gpusim.py). Cr
 import numpy as np
 import torch
 
-from .config import Config, sample_sensing
+from .config import REALISTIC_SENSING, Config, sample_sensing
 from .env import (CLOSING_SPEED_CAP_M_S, GROUND_HEADWAY_S, GROUND_MARGIN_M, NEIGHBOR_HEADWAY_S, NEIGHBOR_MARGIN_M,
                   OBSTACLE_HEADWAY_S, OBSTACLE_MARGIN_M, OBSTACLE_WEIGHT, REWARD_ERROR_CAP_M, TRACKING_WEIGHT, SwarmEnv)
 from .scenarios import formation, scenario_world
 
 NEVER = 1e6
-MAX_DELAY = 4
+MIN_HISTORY = 4
+BLOCK_STEPS = 40  # everything that depends on time alone is computed this many steps ahead
+DANGER_OBJECTS = 12  # only the closest objects can be within the reward's danger margin
 LOOK_AHEAD = (0.0, 1.0, 2.0, 3.2)
 SENSING_KEYS = ("noise", "dropout", "gps_noise", "gps_bias", "packet_loss")
 KINDS = ("turn", "terrain_follow", "canyon_run", "agile_leader", "gust")
@@ -25,6 +27,32 @@ def limit_norm(vector, limit):
 def closing_risk(gap, closing, base, headway):
     margin = base + headway * closing.clamp(0.0, CLOSING_SPEED_CAP_M_S)
     return (1.0 - gap / margin).clamp(0.0, 1.0) ** 2
+
+
+class _LimitBlame(torch.autograd.Function):
+    @staticmethod
+    def forward(ctx, limit, envs, *tensors):
+        ctx.limit, ctx.envs = limit, envs
+        return tuple(t.view_as(t) for t in tensors)
+
+    @staticmethod
+    def backward(ctx, *grads):
+        flat = [None if g is None else g.reshape(ctx.envs, -1) for g in grads]
+        size = sum(f.pow(2).sum(1) for f in flat if f is not None).sqrt()
+        share = torch.where(torch.isfinite(size), (ctx.limit / size.clamp(min=1e-30)).clamp(max=1.0), 0.0)[:, None]
+        return (None, None, *(None if g is None else (f.nan_to_num(0.0, 0.0, 0.0) * share).view_as(g)
+                              for g, f in zip(grads, flat)))
+
+
+def limit_blame(limit, envs, *tensors):
+    """The tensors unchanged; going back, each flight's joint gradient is scaled down to at most `limit`."""
+    return _LimitBlame.apply(limit, envs, *tensors)
+
+
+def practice_shares(rates, focus):
+    """Share of practice per flight type: `focus` of it follows the crash rates, the rest is split equally."""
+    weights = np.asarray(rates, dtype=float) + 0.02  # one crash in a quiet type must not take it all
+    return (1 - focus) / len(weights) + focus * weights / weights.sum()
 
 
 def build_worlds(config, scenarios, seeds):
@@ -71,13 +99,21 @@ class GpuSwarm:
         self.pool = {k: torch.as_tensor(v, device=device, dtype=dtype if v.dtype == np.float64 else None)
                      for k, v in build_worlds(config, scenarios, seeds).items()}
         self.worlds = self.pool["speed"].shape[0]
+        self.per_type = self.worlds // len(scenarios)
+        self.shares = None  # practice share of every flight type; None: equal
+        self.world = torch.zeros(envs, dtype=torch.long, device=device)
         self.offsets = self._tensor(formation(config.drones, config.spacing, config.geometry))
+        self.behind = self._tensor([config.stand_off, 0., 0.])
+        self.wind = self._tensor([0., 1.2, 0.2])
+        self.radii = torch.full((envs, config.drones), config.radius, dtype=dtype, device=device)
         n = config.drones
+        slowest = max(config.latency, sensing * REALISTIC_SENSING["latency"])
+        history = max(MIN_HISTORY, int(round(slowest / config.dt)) + 1)  # broadcasts kept for delayed delivery
         self.eye = torch.eye(n, dtype=torch.bool, device=device)
         self.w = {k: v[torch.zeros(envs, dtype=torch.long, device=device)] for k, v in self.pool.items()}
         self.s = {key: torch.zeros(envs, *shape, dtype=dtype, device=device) for key, shape in {
-            "pos": (n, 3), "vel": (n, 3), "cmd": (n, 3), "bias": (n, 3), "fix": (n, 3), "sent_pos": (MAX_DELAY, n, 3),
-            "sent_vel": (MAX_DELAY, n, 3), "heard_pos": (n, n, 3), "heard_vel": (n, n, 3), "heard_step": (n, n)}.items()}
+            "pos": (n, 3), "vel": (n, 3), "cmd": (n, 3), "bias": (n, 3), "fix": (n, 3), "sent_pos": (history, n, 3),
+            "sent_vel": (history, n, 3), "heard_pos": (n, n, 3), "heard_vel": (n, n, 3), "heard_step": (n, n)}.items()}
         self.step_count = torch.zeros(envs, dtype=torch.long, device=device)
         self.delay = torch.zeros(envs, dtype=torch.long, device=device)
         self.sense = {k: torch.zeros(envs, dtype=dtype, device=device) for k in SENSING_KEYS}
@@ -95,9 +131,9 @@ class GpuSwarm:
     # World -------------------------------------------------------------------------------------------------------
 
     def ground(self, x, y):
-        """Ground height at [envs, k] points."""
+        """Ground height at [..., envs, k] points."""
         hills = self.w["hills"]
-        if not bool(hills.any()):
+        if not self.any_hills:
             return torch.zeros_like(x)
         height = (1.15 * torch.sin(0.55 * x) * (0.7 + 0.3 * torch.cos(0.3 * y)) + 0.75 * torch.sin(0.33 * x + 1.0)
                   + 0.5 * torch.sin(0.95 * x) * torch.cos(0.45 * y) + 0.28 * torch.sin(0.2 * x - 0.28 * y))
@@ -129,11 +165,11 @@ class GpuSwarm:
 
     def slots(self, target, velocity):
         c = self.config
-        slots = target[:, None] - self._tensor([c.stand_off, 0., 0.]) + self.offsets
-        if bool(self.w["hills"].any()):
-            fast = velocity[:, :2].norm(dim=-1) >= 0.3
-            vx = torch.where(fast, velocity[:, 0], torch.full_like(velocity[:, 0], max(c.target_speed, 1.2)))[:, None]
-            vy = torch.where(fast, velocity[:, 1], torch.zeros_like(velocity[:, 1]))[:, None]
+        slots = target[..., None, :] - self.behind + self.offsets
+        if self.any_hills:
+            fast = velocity[..., :2].norm(dim=-1) >= 0.3
+            vx = torch.where(fast, velocity[..., 0], torch.full_like(velocity[..., 0], max(c.target_speed, 1.2)))[..., None]
+            vy = torch.where(fast, velocity[..., 1], torch.zeros_like(velocity[..., 1]))[..., None]
             need = torch.stack([self.ground(slots[..., 0] + a * vx, slots[..., 1] + a * vy) for a in LOOK_AHEAD]).amax(0)
             climbed = torch.maximum(slots[..., 2], need + c.radius + 0.22)
             z = torch.where(self.w["hills"][:, None], climbed, slots[..., 2])
@@ -141,7 +177,7 @@ class GpuSwarm:
         return slots
 
     def obstacles(self, t):
-        w, t = self.w, t[:, None]
+        w, t = self.w, t[..., None]
         first, second = w["obs_turn"][..., 0], w["obs_turn"][..., 1]
         v = w["obs_velocity"]
         legs = (torch.minimum(t, first) - w["obs_start"], (torch.minimum(t, second) - first).clamp(min=0.0),
@@ -152,6 +188,35 @@ class GpuSwarm:
         active = (w["obs_start"] <= t) & (t < w["obs_end"])
         return position, velocity, active
 
+    @torch.no_grad()
+    def _block(self):
+        """Per step ahead: target velocity, slots, objects (position, speed, active), failed drones, time left and the
+        velocity change of every substep's gust."""
+        c = self.config
+        steps = self.step_count + torch.arange(BLOCK_STEPS + 1, device=self.device)[:, None]
+        t = steps.to(self.dtype) * c.dt
+        target, velocity = self.target(t)
+        late = (t - c.dt + 1e-6 >= self.w["failure_time"]) & (steps > 0)
+        off = late[..., None] & (torch.arange(c.drones, device=self.device) == self.w["failed"][:, None])
+        h = c.dt / c.substeps
+        at = (steps - 1).to(self.dtype)[..., None] * c.dt + h * torch.arange(c.substeps, device=self.device)
+        blown = (self.w["gust"][:, None] & (at >= 7) & (at < 9)).to(self.dtype)
+        parts = (velocity, self.slots(target, velocity), *self.obstacles(t), off, (1 - t / c.duration).clamp(min=0.0),
+                 blown[..., None, None] * (self.wind * h))
+        return list(zip(*(part.unbind(0) for part in parts)))
+
+    def scene(self):
+        """_block's values for the current step."""
+        if self._scenes is None or self._at >= len(self._scenes):
+            self._scenes, self._at = self._block(), 0
+        return self._scenes[self._at]
+
+    def floor(self):
+        """Ground height under every drone."""
+        if self._floor is None:
+            self._floor = self.ground(self.s["pos"][..., 0], self.s["pos"][..., 1])
+        return self._floor
+
     # Episodes ----------------------------------------------------------------------------------------------------
 
     @torch.no_grad()
@@ -160,10 +225,12 @@ class GpuSwarm:
         if len(index) == 0:
             return
         c, n, count = self.config, self.config.drones, len(index)
-        chosen = (torch.as_tensor(self.rng.integers(self.worlds, size=count), device=self.device)
-                  if worlds is None else worlds)
-        for key in self.w:
-            self.w[key][index] = self.pool[key][chosen]
+        if worlds is None:
+            worlds = self.rng.integers(self.worlds, size=count)
+            if self.shares is not None:
+                worlds = (self.rng.choice(len(self.shares), size=count, p=self.shares) * self.per_type
+                          + worlds % self.per_type)
+        self._place(index, torch.as_tensor(worlds, device=self.device))
         sensing = [sample_sensing(self.rng, self.sensing) for _ in range(count)]
         for key in SENSING_KEYS:
             self.sense[key][index] = self._tensor([s.get(key, getattr(c, key)) for s in sensing])
@@ -177,87 +244,134 @@ class GpuSwarm:
         s["cmd"][index] = s["vel"][index]
         s["bias"][index] = self.sense["gps_bias"][index, None, None] * self._randn(count, n, 3)
         s["fix"][index] = s["bias"][index]
-        s["sent_pos"][index] = (s["pos"] + s["fix"])[index, None].expand(count, MAX_DELAY, n, 3).clone()
-        s["sent_vel"][index] = s["vel"][index, None].expand(count, MAX_DELAY, n, 3).clone()
+        s["sent_pos"][index] = (s["pos"] + s["fix"])[index, None].expand(count, s["sent_pos"].shape[1], n, 3).clone()
+        s["sent_vel"][index] = s["vel"][index, None].expand(count, s["sent_pos"].shape[1], n, 3).clone()
         s["heard_pos"][index] = (s["pos"] + s["fix"])[index, None].expand(count, n, n, 3).clone()
         s["heard_vel"][index] = s["vel"][index, None].expand(count, n, n, 3).clone()
         s["heard_step"][index] = 0
 
+    def _place(self, index, worlds):
+        self.world[index] = worlds
+        for key in self.w:
+            self.w[key][index] = self.pool[key][worlds]
+        self.any_hills, self._scenes, self._floor = bool(self.w["hills"].any()), None, None
+
+    def scenario(self):
+        """Flight type index of every environment."""
+        return self.world // self.per_type
+
+    def moment(self, index, mark=None):
+        """Everything needed to fly on from `mark` (a mark() of the current flights), one row per environment."""
+        state, steps = mark or self.mark()
+        return {**{k: v[index].detach() for k, v in state.items()}, "step_count": steps[index],
+                "world": self.world[index], "delay": self.delay[index],
+                **{f"sense_{k}": v[index] for k, v in self.sense.items()}}
+
+    def mark(self):
+        """The current state; steps never change it in place."""
+        return self.s, self.step_count
+
+    @torch.no_grad()
+    def restore(self, index, moment):
+        """Continue environments `index` from saved moments. Call between detach() and the next step."""
+        self._place(index, moment["world"])
+        self.step_count[index], self.delay[index] = moment["step_count"], moment["delay"]
+        for key in self.s:
+            self.s[key][index] = moment[key]
+        for key in SENSING_KEYS:
+            self.sense[key][index] = moment[f"sense_{key}"]
+
     def detach(self):
-        self.s = {k: v.detach().clone() for k, v in self.s.items()}
+        self.s, self._floor = {k: v.detach().clone() for k, v in self.s.items()}, None
+
+    def fade(self, keep):
+        """Let only `keep` of the gradient of later steps reach earlier ones."""
+        self.s = {k: keep * v + (1 - keep) * v.detach() for k, v in self.s.items()}
+
+    def limit_blame(self, limit, memory=None):
+        """Cap what each flight's later steps can send back through its state; returns the capped memory."""
+        keys = [k for k, v in self.s.items() if v.requires_grad]
+        extra = () if memory is None else (memory,)
+        floor, *capped = limit_blame(limit, self.envs, self.floor(), *(self.s[k] for k in keys), *extra)
+        self.s, self._floor = {**self.s, **dict(zip(keys, capped))}, floor
+        return capped[-1] if extra else None
 
     def time(self):
         return self.step_count.to(self.dtype) * self.config.dt
 
-    def disabled(self):
-        """Drones that had failed before the latest step, as SwarmEnv counts them."""
-        late = (self.time() - self.config.dt + 1e-6 >= self.w["failure_time"]) & (self.step_count > 0)
-        return late[:, None] & (torch.arange(self.config.drones, device=self.device) == self.w["failed"][:, None])
-
     # Observations ------------------------------------------------------------------------------------------------
 
-    def _nearest(self, rel, vel, radii, valid, count):
-        """Nearest `count` valid rows: rel and vel are [envs, drones, rows, 3]."""
-        distance = rel.detach().norm(dim=-1)
+    @torch.no_grad()
+    def _nearest(self, distance, valid, count):
+        """Indices [envs, drones, k] of the closest valid rows in sensor range, and which of them exist."""
         distance = torch.where(valid & (distance <= self.config.sensor_range), distance,
                                torch.full_like(distance, float("inf")))
-        k = min(count, distance.shape[-1])
-        near, order = distance.topk(k, dim=-1, largest=False)
-        found = torch.isfinite(near)
-        found = found & (self._rand(*near.shape) >= self.sense["dropout"][:, None, None])
-        pick = order[..., None].expand(*order.shape, 3)
-        noise = self.sense["noise"][:, None, None, None] * self._randn(*order.shape, 3)
-        rows = torch.cat((rel.gather(2, pick) + noise, vel.gather(2, pick), radii.gather(2, order)[..., None],
-                          torch.ones_like(near)[..., None]), -1)
-        rows = torch.where(found[..., None], rows, torch.zeros_like(rows))
-        if k < count:
-            rows = torch.cat((rows, rows.new_zeros(*rows.shape[:2], count - k, 8)), 2)
+        near, order = distance.topk(min(count, distance.shape[-1]), dim=-1, largest=False)
+        return order, torch.isfinite(near)
+
+    def _rows(self, rel, vel, radii, found, count, clean):
+        if not clean:
+            found = found & (self._rand(*found.shape) >= self.sense["dropout"][:, None, None])
+            rel = rel + self.sense["noise"][:, None, None, None] * self._randn(*rel.shape)
+        rows = torch.cat((rel, vel, radii[..., None], torch.ones_like(radii)[..., None]), -1) * found[..., None]
+        if rows.shape[2] < count:
+            rows = torch.cat((rows, rows.new_zeros(*rows.shape[:2], count - rows.shape[2], 8)), 2)
         return rows
 
-    def observe(self):
-        """Observation dict with every key flattened to [envs * drones, ...]."""
-        c, s, n, b, t = self.config, self.s, self.config.drones, self.envs, self.time()
-        target, velocity = self.target(t)
-        slots, off = self.slots(target, velocity), self.disabled()
-        estimates = s["pos"] + s["fix"]
-        fresh = ((self.step_count[:, None, None] - s["heard_step"]) * c.dt
-                 <= self.delay[:, None, None] * c.dt + c.stale_after + 1e-6)
-        height = estimates[..., 2] - self.ground(s["pos"][..., 0], s["pos"][..., 1])
-        left = (1 - t / c.duration).clamp(min=0.0)[:, None].expand(b, n)
+    def observe(self, clean=False):
+        """Observation dict with every key flattened to [envs * drones, ...]; clean: perfect sensing, as
+        SwarmEnv.clean_observations (draws no random numbers)."""
+        c, s, n, b = self.config, self.s, self.config.drones, self.envs
+        velocity, slots, position, speed, active, off, left, _ = self.scene()
+        known = ~self.eye & ~off[:, None, :]
+        if clean:
+            estimates, heard_pos, heard_vel = s["pos"], s["pos"][:, None], s["vel"][:, None]
+        else:
+            estimates, heard_pos, heard_vel = s["pos"] + s["fix"], s["heard_pos"], s["heard_vel"]
+            known = known & ((self.step_count[:, None, None] - s["heard_step"]) * c.dt
+                             <= self.delay[:, None, None] * c.dt + c.stale_after + 1e-6)
+        height = estimates[..., 2] - self.floor()
         own = torch.cat((slots - estimates, s["vel"], velocity[:, None].expand(b, n, 3), s["cmd"],
-                         self.offsets.expand(b, n, 3), height[..., None], left[..., None]), -1)
-        neighbors = self._nearest(s["heard_pos"] - estimates[:, :, None], s["heard_vel"] - s["vel"][:, :, None],
-                                  torch.full((b, n, n), c.radius, dtype=self.dtype, device=self.device),
-                                  ~self.eye & ~off[:, None, :] & fresh, c.neighbors)
-        position, speed, active = self.obstacles(t)
+                         self.offsets.expand(b, n, 3), height[..., None], left[:, None, None].expand(b, n, 1)), -1)
+        rel, vel = heard_pos - estimates[:, :, None], heard_vel - s["vel"][:, :, None]
+        order, found = self._nearest(rel.detach().norm(dim=-1), known, c.neighbors)
+        pick = order[..., None].expand(*order.shape, 3)
+        neighbors = self._rows(rel.gather(2, pick), vel.gather(2, pick),
+                               torch.full_like(order, c.radius, dtype=self.dtype), found, c.neighbors, clean)
+        # Every moving object, then the failed drones.
         position, speed = torch.cat((position, s["pos"]), 1), torch.cat((speed, s["vel"]), 1)
-        radii = torch.cat((self.w["obs_radius"], torch.full((b, n), c.radius, dtype=self.dtype, device=self.device)), 1)
+        radii = torch.cat((self.w["obs_radius"], self.radii), 1)
         valid = torch.cat((active[:, None].expand(b, n, -1), off[:, None, :] & ~self.eye), -1)
-        objects = self._nearest(position[:, None] - s["pos"][:, :, None], speed[:, None] - s["vel"][:, :, None],
-                                radii[:, None].expand(b, n, -1), valid, c.obstacles)
+        with torch.no_grad():
+            distance = (position[:, None] - s["pos"][:, :, None]).norm(dim=-1)
+        order, found = self._nearest(distance, valid, c.obstacles)
+        objects = self._rows(self._take(position, order) - s["pos"][:, :, None],
+                             self._take(speed, order) - s["vel"][:, :, None],
+                             radii.gather(1, order.flatten(1)).view_as(order), found, c.obstacles, clean)
         return {"self": own.flatten(0, 1), "neighbors": neighbors.flatten(0, 1), "obstacles": objects.flatten(0, 1)}
+
+    @staticmethod
+    def _take(values, order):
+        """Rows `order` [envs, drones, k] of values [envs, rows, 3]."""
+        index = order.flatten(1)[..., None].expand(-1, -1, 3)
+        return values.gather(1, index).unflatten(1, order.shape[1:])
 
     # Flight ------------------------------------------------------------------------------------------------------
 
     def step(self, actions):
         """Fly one control step; returns per-drone reward (without the crash penalty), surface gap and slot error."""
         c, s, b, n = self.config, self.s, self.envs, self.config.drones
-        started = self.time()
-        self.step_count = self.step_count + 1
-        off = self.disabled()
+        self.step_count, self._at = self.step_count + 1, self._at + 1 if self._scenes else 0
+        velocity, slots, position, speed, active, off, _, gusts = self.scene()
         previous = s["cmd"]
         command = limit_norm(actions.reshape(b, n, 3) * c.max_speed, c.max_speed)
         command = torch.where(off[..., None], self.w["drift"][:, None].expand(b, n, 3), command)
         pos, vel, h = s["pos"], s["vel"], c.dt / c.substeps
-        wind = self._tensor([0., 1.2, 0.2])
-        for sub in range(c.substeps):
-            at = started + sub * h
-            gust = (self.w["gust"] & (at >= 7) & (at < 9)).to(self.dtype)[:, None, None] * wind
-            vel = vel + (limit_norm((command - vel) / c.response_time, c.max_accel) + gust) * h
-            pos = pos + vel * h
-        t = self.time()
-        target, velocity = self.target(t)
-        slots = self.slots(target, velocity)
+        for push in gusts.unbind(1):
+            wanted = command - vel  # reached at response_time, or slower at the acceleration limit
+            gain = (c.max_accel * h / wanted.norm(dim=-1, keepdim=True).clamp(min=1e-12)).clamp(max=h / c.response_time)
+            vel = torch.addcmul(vel, wanted, gain) + push
+            pos = torch.add(pos, vel, alpha=h)
         errors = (pos - slots).norm(dim=-1)
         velocity_error = (vel - velocity[:, None]).norm(dim=-1)
         differences = (command - previous).norm(dim=-1) / c.dt
@@ -269,21 +383,25 @@ class GpuSwarm:
         pair_risk = closing_risk(pair_gap, closing, NEIGHBOR_MARGIN_M, NEIGHBOR_HEADWAY_S)
         proximity = NEIGHBOR_MARGIN_M ** 2 * pair_risk.amax(-1)
 
-        height = pos[..., 2] - self.ground(pos[..., 0], pos[..., 1])
-        rise = (self.ground(pos[..., 0] + 0.05 * vel[..., 0], pos[..., 1] + 0.05 * vel[..., 1])
-                - self.ground(pos[..., 0], pos[..., 1])) / 0.05
+        ahead = torch.cat((pos, pos + 0.05 * vel), 1)
+        floor, floor_ahead = self.ground(ahead[..., 0], ahead[..., 1]).chunk(2, 1)
+        height = pos[..., 2] - floor
+        rise = (floor_ahead - floor) / 0.05
         danger = closing_risk(height - c.radius, rise - vel[..., 2], GROUND_MARGIN_M, GROUND_HEADWAY_S)
 
-        position, speed, active = self.obstacles(t)
-        offset = pos[:, :, None] - position[:, None]
-        distance = offset.norm(dim=-1)
-        gap = torch.where(active[:, None], distance - self.w["obs_radius"][:, None] - c.radius,
-                          torch.full_like(distance, 1e3))
-        closing = -(offset * (vel[:, :, None] - speed[:, None])).sum(-1) / distance.clamp(min=1e-9)
-        danger = danger + closing_risk(gap, closing, OBSTACLE_MARGIN_M, OBSTACLE_HEADWAY_S).sum(-1)
         to_failed = torch.where(off[:, None, :] & ~self.eye, pair_gap, torch.full_like(pair_gap, 1e3))
-        failed_closing = -((pos[:, :, None] - pos[:, None]) * relative).sum(-1) / pair.clamp(min=1e-9)
-        danger = danger + closing_risk(to_failed, failed_closing, OBSTACLE_MARGIN_M, OBSTACLE_HEADWAY_S).sum(-1)
+        with torch.no_grad():
+            distance = (pos[:, :, None] - position[:, None]).norm(dim=-1) - self.w["obs_radius"][:, None]
+            distance = torch.where(active[:, None], distance, torch.full_like(distance, 1e3))
+            nearest, order = distance.topk(min(DANGER_OBJECTS, distance.shape[-1]), dim=-1, largest=False)
+            radius = self.w["obs_radius"].gather(1, order.flatten(1)).view_as(order)
+            center, speed = self._take(position, order), self._take(speed, order)
+        offset = pos[:, :, None] - center
+        distance = offset.norm(dim=-1)
+        gap = torch.where(nearest < 1e3, distance - radius - c.radius, torch.full_like(distance, 1e3))
+        object_closing = -(offset * (vel[:, :, None] - speed)).sum(-1) / distance.clamp(min=1e-9)
+        danger = danger + closing_risk(torch.cat((gap, to_failed), -1), torch.cat((object_closing, closing), -1),
+                                       OBSTACLE_MARGIN_M, OBSTACLE_HEADWAY_S).sum(-1)
 
         capped = errors.clamp(max=REWARD_ERROR_CAP_M)
         tracking = torch.where(capped <= 1.0, capped ** 2, 2.0 * capped - 1.0)
@@ -294,6 +412,7 @@ class GpuSwarm:
         reward = c.dt * (1.0 - cost) * on
         gaps = torch.stack((pair_gap.amin(-1), gap.amin(-1), height - c.radius), -1)
         self._sense(pos, vel, command)
+        self._floor = floor
         return {"reward": reward, "gaps": gaps, "errors": errors, "on": on, "relative_speed": velocity_error}
 
     def _sense(self, pos, vel, command):

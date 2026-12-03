@@ -31,6 +31,18 @@ make run                           # viewer with the best model and its "Did the
 
 Training can be stopped with Ctrl+C and continued with the same command as often as you like (train an hour, test, train another hour), works the same on macOS, Windows and Linux, and keeps the computer awake by itself. After training, `models/showcase/quantized/` holds fp32 / fp16 / int8 copies of the model with an accuracy and size report (`make quantize` to rebuild with other presets). The showcase also reports the model behind an optional safety filter, separately from the policy alone. See [guide.md](guide.md) sections 2, 4 and 5.
 
+### Full-day run without a teacher (NVIDIA GPU)
+
+```sh
+python -m pip install torch --index-url https://download.pytorch.org/whl/cu126  # PyTorch for the NVIDIA GPU
+python -m pip install -e ".[dev]"
+python -c "import torch; print(torch.cuda.is_available())"  # must print True
+python -m swarmflow practice --device cuda --hours 24       # run again to continue after a stop
+python -m swarmflow showcase models/practice-seed0          # when it has finished
+```
+
+Use an output folder without an older run in it (`--output models/another-name`). Every 1,000,000 steps it prints `[eval] ... score`; the best model is kept in `best.pt`. `--slot-features` is a new, unproven option: try it in its own folder and stop it if its score after 1,000,000 steps is below the run without it.
+
 [training.md](training.md) explains the training method, the code, and why the earlier 2–5 minute runs did not learn. Use `make help` to list all commands. Extra baseline eval targets: `eval-heldout` (seeds 100000+), `eval-noisy`, `eval-dense`.
 
 ## Run the interactive laboratory

@@ -49,10 +49,12 @@ def test_every_swarm_size_builds_a_valid_environment():
     assert benchmark.sensing_config(benchmark.sensing_config(base, 2.0), 0.0).gps_noise == 0.0
 
 
-@pytest.mark.parametrize("width,gap,threat", [(32, False, False), (64, True, False), (128, True, True)])
-def test_size_estimates_match_the_network(width, gap, threat):
-    model = ActorOnly(width, gap, threat)
-    assert benchmark.actor_parameters(width, gap, threat) == sum(p.numel() for p in model.parameters())
+@pytest.mark.parametrize("width,gap,threat,memory,slot", [
+    (32, False, False, 0, False), (64, True, False, 0, False), (128, True, True, 0, False), (128, True, True, 32, False),
+    (128, True, True, 32, True)])
+def test_size_estimates_match_the_network(width, gap, threat, memory, slot):
+    model = ActorOnly(width, gap, threat, memory=memory, slot_features=slot)
+    assert benchmark.actor_parameters(width, gap, threat, memory, slot) == sum(p.numel() for p in model.parameters())
     linear = []
     hooks = [m.register_forward_hook(lambda m, i, o: linear.append(o[..., :1].numel() * m.in_features * m.out_features))
              for m in model.modules() if type(m) is nn.Linear]
@@ -63,7 +65,8 @@ def test_size_estimates_match_the_network(width, gap, threat):
         hook.remove()
     queries = 4 if threat else 1
     attention = 2 * (queries * width * width + 2 * 6 * width * width + 2 * queries * 6 * width + queries * width * width)
-    assert benchmark.actor_macs(width, gap, threat, 6, 6) == sum(linear) + attention
+    recall = 3 * memory * (width + memory)
+    assert benchmark.actor_macs(width, gap, threat, 6, 6, memory, slot) == sum(linear) + attention + recall
     estimate = benchmark.esp32_estimate(100_000, 10_000, 1_000_000, "int8", 0.05)
     assert estimate["estimated_ms_per_decision"] == pytest.approx(1000 * 1e6 / (240e6 * 0.5))
     assert estimate["feasible_estimate"] and estimate["weights_and_activations_fit_sram"]

@@ -37,7 +37,7 @@ VARIANTS = {
                        "description": "8-bit weights per channel; the final action layer stays float32"},
 }
 DEFAULT_VARIANTS = ("fp32", "fp16", "int8", "int8-dynamic")
-ACTOR_PREFIXES = ("own.", "neighbors.", "obstacles.", "trunk.", "actor.")
+ACTOR_PREFIXES = ("own.", "neighbors.", "obstacles.", "trunk.", "actor.", "recall.", "remember.")
 SAMPLE_SEED_START = 7000  # observations for the action-error check; not a training, selection or test seed
 
 
@@ -75,7 +75,7 @@ def build_variant(data, name, source=None):
         if settings["precision"] == "fp16":
             weights[key] = value.half()
         elif (settings["precision"] == "int8" and value.dim() == 2
-              and not (settings["keep_head"] and key.startswith("actor."))):
+              and not (settings["keep_head"] and key.startswith(("actor.", "remember.")))):
             weights[key], scales[key] = _quantize(value, settings["per_channel"])
         else:
             weights[key] = value
@@ -84,7 +84,8 @@ def build_variant(data, name, source=None):
             "settings": {k: v for k, v in settings.items() if k != "description"},
             "network": {"width": int(network.get("width", 64)), "gap_features": bool(network.get("gap_features")),
                         "threat_features": bool(network.get("threat_features")),
-                        "residual": bool(network.get("residual"))},
+                        "residual": bool(network.get("residual")), "memory": int(network.get("memory") or 0),
+                        "slot_features": bool(network.get("slot_features"))},
             "config": data["config"], "weights": weights, "scales": scales,
             "source_checkpoint": portable_path(source) if source else None,
             "environment_steps": data.get("environment_steps"), "training": data.get("training"),

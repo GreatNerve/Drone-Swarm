@@ -5,7 +5,7 @@ import torch
 from swarmflow.baseline import SlotController
 from swarmflow.config import Config
 from swarmflow.env import SwarmEnv
-from swarmflow.policy import ActorCritic, ActorOnly, ModelController, stack_observations, tensors
+from swarmflow.policy import ActorCritic, ActorOnly, ModelController, SetEncoder, stack_observations, tensors
 
 
 def _residual_model():
@@ -55,3 +55,13 @@ def test_base_is_finite_at_the_speed_limit(goal):
     with torch.no_grad():
         action = model.act({"self": own, "neighbors": rows, "obstacles": rows})
     assert torch.isfinite(action).all() and float(action.abs().max()) < 1
+
+
+def test_attention_pooling_equals_the_torch_module():
+    torch.manual_seed(0)
+    pool = SetEncoder(64, gap_features=True, threat_features=True).eval()
+    encoded, padding = torch.randn(5, 6, 64), torch.rand(5, 6) > 0.6
+    padding[:, 0] = False
+    with torch.no_grad():
+        expected, _ = pool.attn(pool.query.expand(5, -1, -1), encoded, encoded, key_padding_mask=padding)
+        torch.testing.assert_close(pool._attend(encoded, padding), expected)

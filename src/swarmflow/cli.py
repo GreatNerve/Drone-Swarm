@@ -163,6 +163,8 @@ def main():
     practice.add_argument("--scenarios", nargs="+", choices=SCENARIOS)
     practice.add_argument("--output", help="Run folder (default: models/practice-seedN)")
     practice.add_argument("--resume", help="Start a new run from this checkpoint's weights")
+    practice.add_argument("--slot-features", action="store_true", help="Also tell the model how objects will pass its "
+                                                                        "slot (new, not yet proven)")
     practice.add_argument("--device", default="auto", choices=("auto", "cpu", "mps", "cuda"))
     for command in (training, pipeline, practice):
         command.add_argument("--allow-sleep", action="store_true",
@@ -328,7 +330,8 @@ def main():
             with keep_awake(not args.allow_sleep):
                 best = grad_train(args.scenarios or SHOWCASE_SCENARIOS, args.output or f"models/practice-seed{args.seed}",
                                   args.total_steps, args.envs, seed=args.seed, device=pick_device(args.device),
-                                  workers=args.workers, resume=args.resume, stop_at=stop_at)
+                                  workers=args.workers, resume=args.resume, stop_at=stop_at,
+                                  slot_features=args.slot_features)
             print(f"Finished. Test it with: python -m swarmflow showcase {best.parent}")
             return
         if args.command == "train":

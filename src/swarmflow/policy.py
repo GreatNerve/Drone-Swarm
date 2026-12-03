@@ -51,15 +51,19 @@ class SetEncoder(nn.Module):
     With threat_features each row also gets its time to closest approach and the surface gap at that
     moment (constant relative velocity), and THREAT_QUERIES learned queries pool the set, so a second
     object closing in is not averaged away behind the one being dodged.
+
+    With slot_features each row also says how and when it will pass this drone and this drone's slot, so the drone
+    can tell whether flying back to its slot is safe.
     """
 
-    def __init__(self, width=64, gap_features=False, threat_features=False):
+    def __init__(self, width=64, gap_features=False, threat_features=False, slot_features=False):
         super().__init__()
         if threat_features and not gap_features:
             raise ValueError("threat_features needs gap_features")
+        self.slot_features = slot_features
         self.gap_features = gap_features
         self.threat_features = threat_features
-        inputs = 7 + (3 if gap_features else 0) + (3 if threat_features else 0)
+        inputs = 7 + (3 if gap_features else 0) + (3 if threat_features else 0) + (9 if slot_features else 0)
         self.net = nn.Sequential(nn.Linear(inputs, width // 2), nn.Tanh(),
                                  nn.Linear(width // 2, width), nn.Tanh())
         queries = THREAT_QUERIES if threat_features else 1
@@ -69,10 +73,29 @@ class SetEncoder(nn.Module):
             nn.init.normal_(self.query, std=0.5)
             self.merge = nn.Sequential(nn.Linear(queries * width, width), nn.Tanh())
         self.attn = nn.MultiheadAttention(width, max(2, width // 32), batch_first=True)
+        self.register_buffer("scale", torch.tensor([7., 7, 7, 6, 6, 6, 1.5]), persistent=False)
 
-    def forward(self, rows):
+    def _attend(self, encoded, padding):
+        """self.attn(query, encoded, encoded, key_padding_mask=padding), without its overhead for short rows."""
+        attn, width = self.attn, encoded.size(-1)
+        heads = (attn.num_heads, width // attn.num_heads)
+        query = F.linear(self.query, attn.in_proj_weight[:width], attn.in_proj_bias[:width])
+        key, value = F.linear(encoded, attn.in_proj_weight[width:], attn.in_proj_bias[width:]).chunk(2, -1)
+        query, key, value = (x.unflatten(-1, heads).transpose(1, 2) for x in (query, key, value))
+        scores = (query / math.sqrt(heads[1])) @ key.transpose(-1, -2)
+        weights = scores.masked_fill(padding[:, None, None], float("-inf")).softmax(-1)
+        return attn.out_proj((weights @ value).transpose(1, 2).flatten(2))
+
+    @staticmethod
+    def _pass(relative, velocity, radius):
+        """Offset, time and surface gap at the closest moment of a straight pass."""
+        ttc = (-(relative * velocity).sum(-1) / (velocity * velocity).sum(-1).clamp(min=1e-6)).clamp(0.0, THREAT_HORIZON_S)
+        miss = relative + velocity * ttc.unsqueeze(-1)
+        return miss, ttc, miss.norm(dim=-1) - radius - DRONE_RADIUS_M
+
+    def forward(self, rows, own=None):
         mask = rows[..., 7]
-        features = rows[..., :7] / rows.new_tensor([7, 7, 7, 6, 6, 6, 1.5])
+        features = rows[..., :7] / self.scale
         if self.gap_features:
             relative, velocity = rows[..., :3], rows[..., 3:6]
             distance = relative.norm(dim=-1).clamp(min=1e-6)
@@ -86,14 +109,17 @@ class SetEncoder(nn.Module):
             approach = (relative + velocity * ttc.unsqueeze(-1)).norm(dim=-1) - rows[..., 6] - DRONE_RADIUS_M
             features = torch.cat((features, torch.stack(
                 (ttc / THREAT_HORIZON_S, approach / 2.0, torch.exp(-approach.clamp(min=0.0) / 0.3)), dim=-1)), dim=-1)
+        if self.slot_features:
+            relative, velocity, own = rows[..., :3], rows[..., 3:6], own.unsqueeze(-2)
+            miss, _, _ = self._pass(relative, velocity, rows[..., 6])
+            slot_miss, ttc, gap = self._pass(relative - own[..., :3], velocity + own[..., 3:6] - own[..., 6:9], rows[..., 6])
+            features = torch.cat((features, miss.clamp(-2.0, 2.0) / 2.0, slot_miss.clamp(-2.0, 2.0) / 2.0, torch.stack(
+                (ttc / THREAT_HORIZON_S, (gap / 2.0).clamp(max=2.0), torch.exp(-gap.clamp(min=0.0) / 0.3)), dim=-1)), dim=-1)
         encoded = self.net(features)
         padding = mask == 0
         empty = padding.all(-1)
-        if empty.any():
-            padding = padding.clone()
-            padding[empty] = False
-        pooled, _ = self.attn(self.query.expand(encoded.size(0), -1, -1), encoded, encoded,
-                              key_padding_mask=padding, need_weights=False)
+        padding = padding & ~empty.unsqueeze(-1)
+        pooled = self._attend(encoded, padding)
         out = self.merge(pooled.flatten(1)) if self.threat_features else pooled.squeeze(1)
         return torch.where(empty.unsqueeze(-1), out.new_zeros(out.shape), out)
 
@@ -101,51 +127,82 @@ class SetEncoder(nn.Module):
 class Encoder(nn.Module):
     """Self MLP plus masked attention pooling over neighbors and obstacles, reduced to `width` features."""
 
-    def __init__(self, width=64, gap_features=False, threat_features=False):
+    def __init__(self, width=64, gap_features=False, threat_features=False, slot_features=False):
         super().__init__()
         self.own = nn.Sequential(nn.Linear(17, width), nn.Tanh())
         self.neighbors = SetEncoder(width, gap_features, threat_features)
-        self.obstacles = SetEncoder(width, gap_features, threat_features)
+        self.obstacles = SetEncoder(width, gap_features, threat_features, slot_features)
         self.trunk = nn.Sequential(nn.Linear(3 * width, 2 * width), nn.Tanh(), nn.Linear(2 * width, width), nn.Tanh())
+        self.register_buffer("scale", torch.tensor([5., 5, 5, 3, 3, 3, 3, 3, 3, 3, 3, 3, 5, 5, 5, 10, 1]), persistent=False)
 
     def encode(self, observation):
         own = observation["self"]
-        scale = own.new_tensor([5, 5, 5, 3, 3, 3, 3, 3, 3, 3, 3, 3, 5, 5, 5, 10, 1])
-        encoded = torch.cat((self.own(own / scale), self.neighbors(observation["neighbors"]),
-                             self.obstacles(observation["obstacles"])), dim=-1)
+        encoded = torch.cat((self.own(own / self.scale), self.neighbors(observation["neighbors"]),
+                             self.obstacles(observation["obstacles"], own)), dim=-1)
         return self.trunk(encoded)
 
 
-class ActorCritic(Encoder):
+class Actor(Encoder):
+    """Encoder and action head. With memory, a small GRU remembers earlier steps and adds its own correction."""
+
+    def __init__(self, width, gap_features, threat_features, residual, memory, slot_features=False):
+        super().__init__(width, gap_features, threat_features, slot_features)
+        self.slot_features = slot_features
+        self.width = width
+        self.gap_features = gap_features
+        self.threat_features = threat_features
+        self.residual = residual
+        self.memory = memory
+        self.actor = nn.Linear(width, 3)
+
+    def _add_memory(self):
+        if self.memory:
+            self.recall = nn.GRUCell(self.width, self.memory)
+            self.remember = nn.Linear(self.memory, 3)
+            nn.init.zeros_(self.remember.weight)
+            nn.init.zeros_(self.remember.bias)
+
+    def act_from_hidden(self, hidden, own=None, state=None):
+        raw = self.actor(hidden)
+        if state is not None:
+            raw = raw + self.remember(state)
+        return raw + slot_base(own) if self.residual else raw
+
+    def act_step(self, observation, state=None):
+        """Pre-tanh action and the memory for the next step (None without memory); state None starts a flight."""
+        hidden = self.encode(observation)
+        state = self.recall(hidden, state) if self.memory else None
+        return self.act_from_hidden(hidden, observation["self"], state), state
+
+    def act(self, observation):
+        """Deterministic action in [-1, 1]: the squashed mean, as used for evaluation and viewing."""
+        return self.act_step(observation)[0].tanh()
+
+
+class ActorCritic(Actor):
     """Shared per-drone policy. With separate_critic the value function has its own encoder,
     so value-loss gradients cannot overwrite the features the actor relies on."""
 
     def __init__(self, central_critic=False, separate_critic=False, init_log_std=-1.0, width=64,
-                 min_log_std=-5.0, gap_features=False, threat_features=False, residual=False):
-        super().__init__(width, gap_features, threat_features)
-        self.residual = residual
+                 min_log_std=-5.0, gap_features=False, threat_features=False, residual=False, memory=0,
+                 slot_features=False):
+        super().__init__(width, gap_features, threat_features, residual, memory, slot_features)
         self.central_critic = central_critic
         self.separate_critic = separate_critic
-        self.width = width
         self.min_log_std = min_log_std
-        self.gap_features = gap_features
-        self.threat_features = threat_features
-        self.actor = nn.Linear(width, 3)
         self.critic = nn.Linear(width, 1)
         if central_critic:
             self.central = nn.Sequential(nn.Linear(width, width), nn.Tanh(), nn.Linear(width, 1))
         self.log_std = nn.Parameter(torch.full((3,), float(init_log_std)))
-        self.critic_encoder = Encoder(width, gap_features, threat_features) if separate_critic else None
+        self.critic_encoder = Encoder(width, gap_features, threat_features, slot_features) if separate_critic else None
         nn.init.orthogonal_(self.actor.weight, 0.01)
         nn.init.zeros_(self.actor.bias)
+        self._add_memory()
 
     def network_spec(self):
         return {"width": self.width, "min_log_std": float(self.min_log_std), "gap_features": self.gap_features,
-                "threat_features": self.threat_features, "residual": self.residual}
-
-    def act_from_hidden(self, hidden, own=None):
-        raw = self.actor(hidden)
-        return raw + slot_base(own) if self.residual else raw
+                "threat_features": self.threat_features, "residual": self.residual, "memory": self.memory,
+                "slot_features": self.slot_features}
 
     def value_local(self, hidden):
         return self.critic(hidden).squeeze(-1)
@@ -165,10 +222,6 @@ class ActorCritic(Encoder):
     def forward(self, observation, n_agents=None):
         hidden = self.encode(observation)
         return self.act_from_hidden(hidden, observation["self"]), self._value(self._critic_hidden(observation, hidden), n_agents)
-
-    def act(self, observation):
-        """Deterministic action in [-1, 1]: the squashed mean, as used for evaluation and viewing."""
-        return self.act_from_hidden(self.encode(observation), observation["self"]).tanh()
 
     def value(self, observation, n_agents=None):
         hidden = self.critic_encoder.encode(observation) if self.separate_critic else self.encode(observation)
@@ -206,32 +259,47 @@ class ActorCritic(Encoder):
         return self.log_probability(distribution, raw), distribution.entropy().sum(-1), value
 
 
-class ActorOnly(Encoder):
+class ActorOnly(Actor):
     """The deployed part of ActorCritic: encoder and action head, without critic or exploration noise."""
 
-    def __init__(self, width=64, gap_features=False, threat_features=False, residual=False, **_):
-        super().__init__(width, gap_features, threat_features)
-        self.residual = residual
-        self.width = width
-        self.gap_features = gap_features
-        self.threat_features = threat_features
-        self.actor = nn.Linear(width, 3)
+    def __init__(self, width=64, gap_features=False, threat_features=False, residual=False, memory=0,
+                 slot_features=False, **_):
+        super().__init__(width, gap_features, threat_features, residual, memory, slot_features)
+        self._add_memory()
 
-    def act(self, observation):
-        raw = self.actor(self.encode(observation))
-        return (raw + slot_base(observation["self"]) if self.residual else raw).tanh()
+
+def without_broken_readings(batch, last=None):
+    """Object and neighbour rows with a non-finite number count as not seen; own readings repeat the last good ones."""
+    clean = {}
+    for key, rows in batch.items():
+        good = torch.isfinite(rows)
+        if good.all():
+            clean[key] = rows
+        elif key == "self":
+            before = last if last is not None and last.shape == rows.shape else torch.zeros_like(rows)
+            clean[key] = torch.where(good, rows, before)
+        else:
+            clean[key] = torch.where(good.all(-1, keepdim=True), rows, torch.zeros_like(rows))
+    return clean
 
 
 class ModelController:
-    """Drives a team with the deterministic policy of an in-memory model."""
+    """Drives a team with the deterministic policy of an in-memory model. A model's memory clears when a flight
+    starts (time left is 1)."""
 
     def __init__(self, model, device="cpu"):
         self.model = model
         self.device = device
+        self.state, self.own = None, None
 
     def __call__(self, observations):
+        batch = without_broken_readings(tensors(stack_observations(observations), self.device), self.own)
+        self.own = batch["self"]
+        if self.state is not None and (len(self.state) != len(batch["self"]) or (batch["self"][:, 16] >= 1).any()):
+            self.state = None
         with torch.no_grad():
-            action = self.model.act(tensors(stack_observations(observations), self.device))
+            raw, self.state = self.model.act_step(batch, self.state)
+            action = raw.tanh()
         return dict(zip(observations, action.cpu().numpy()))
 
 
