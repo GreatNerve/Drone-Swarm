@@ -27,6 +27,8 @@ CRASH_WEIGHT = 150.0  # per second and metre of missing room
 LOST_ERROR_M = 8.0
 NEAR_MISS_M = 0.05  # practice pieces that come closer than this are flown again and count for the flight type's share
 MAX_REPLAYS = 8
+HORIZON = 40
+EVAL_UPDATES = 200  # the practice command scores the model this often
 BREAKDOWN_DROP = 0.1  # a score this far below the best is a breakdown: continue from the best model, carefully
 MAX_RETURNS = 3  # in a row without a new best: then practice goes on as it is
 SETTINGS = ("scenarios", "total_steps", "envs", "horizon", "seed", "lr", "final_lr", "gamma", "lam", "noise", "width",
@@ -157,7 +159,7 @@ def grad_train(scenarios=SHOWCASE_SCENARIOS, output="models/practice-seed0", tot
     n, length, n_steps = config.drones, int(round(config.duration / config.dt)), envs * horizon
     # First flights are cut at different moments, so every later batch covers all flight phases.
     cut = torch.arange(envs, device=device) % max(1, length // horizon)
-    rng, bank, replayed = np.random.default_rng([seed, progress["updates"]]), CrashBank(), np.full(envs, -1)
+    rng, bank, replayed = np.random.default_rng([seed, progress["updates"]]), CrashBank(max(256, envs)), np.full(envs, -1)
     crashed_by_type, flown_by_type = np.zeros(len(flown)), np.zeros(len(flown))
     state = torch.zeros(envs * n, memory, device=device) if memory else None
     session, already = time.monotonic(), progress["seconds"]
@@ -173,7 +175,7 @@ def grad_train(scenarios=SHOWCASE_SCENARIOS, output="models/practice-seed0", tot
                                              "actor_optimizer": actor_opt.state_dict(),
                                              "critic_optimizer": critic_opt.state_dict()}}), target / "latest.pt")
 
-    with Pool(resolve_workers(workers)) as pool, StopRequest(stop_at) as stop:
+    with Pool(0 if str(device).startswith("cuda") else resolve_workers(workers)) as pool, StopRequest(stop_at) as stop:
         while True:
             done = min(1.0, progress["steps"] / total_steps)
             if progress["steps"] >= progress["next_eval"] or done >= 1.0:

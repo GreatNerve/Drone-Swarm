@@ -43,11 +43,13 @@ python -m pip install -e ".[dev]"
 python -c "import torch; print(torch.cuda.is_available())"
 ```
 
-**2. Try both versions first** (1 million steps each, about 10-15 minutes each on a laptop GPU)
+At the start of a new run the program measures the GPU (about 15 seconds) and picks how many flights to practise at once, so a bigger GPU is used fully. Set it by hand with `--envs`. Run length is counted in learning updates, so it means the same on any machine.
+
+**2. Try both versions first** (300 updates each)
 
 ```sh
-python -m swarmflow practice --device cuda --steps 1000000 --output models/trial-new
-python -m swarmflow practice --device cuda --steps 1000000 --no-slot-features --output models/trial-old
+python -m swarmflow practice --device cuda --updates 300 --output models/trial-new
+python -m swarmflow practice --device cuda --updates 300 --no-slot-features --output models/trial-old
 ```
 
 Compare the last `[eval] steps ... score` line of each. Keep the version with the higher score; a difference under about 0.003 can be luck. If neither is above 0.944 (about where earlier models got stuck), do not start the full run: it would probably stay stuck at the same level.
@@ -58,7 +60,7 @@ Compare the last `[eval] steps ... score` line of each. Keep the version with th
 python -m swarmflow practice --device cuda --output models/fullday
 ```
 
-It does 20 million steps (estimated 4 hours on an RTX 3050 laptop; for about 20 hours add `--steps 100000000`). Choose another length with `--steps` on the first start; it cannot be changed later. Ctrl+C saves, and the same command continues. Every 1 million steps it prints a score; the best model is kept in `models/fullday/best.pt`. Always use a new folder for a new run. If the score is below 0.90 at 1 million steps, stop.
+It does 4,000 updates. Choose another length with `--updates` on the first start; length and number of flights cannot be changed later. Ctrl+C saves, and the same command continues. Every 200 updates it prints a score; the best model is kept in `models/fullday/best.pt`. Always use a new folder for a new run. If the score is below 0.90 after 400 updates, stop.
 
 **4. Test the model**
 

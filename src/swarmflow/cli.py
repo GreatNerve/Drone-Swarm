@@ -157,8 +157,9 @@ def main():
     pipeline.add_argument("--no-browser", action="store_true", help="With --view, do not open a browser window")
     practice = commands.add_parser("practice", help="Train without a teacher on the GPU simulator (recommended); re-run "
                                                     "the same command to continue after a stop")
-    practice.add_argument("--steps", dest="total_steps", type=int, default=20_000_000)
-    practice.add_argument("--envs", type=int, default=128, help="Flights at once; 128 needs about 3 GB of GPU memory")
+    practice.add_argument("--updates", type=int, default=4000, help="Learning updates (the run length on any machine)")
+    practice.add_argument("--steps", dest="total_steps", type=int, help="Run length in steps instead of --updates")
+    practice.add_argument("--envs", type=int, help="Flights at once (default: measured to fit this machine)")
     practice.add_argument("--seed", type=int, default=0)
     practice.add_argument("--scenarios", nargs="+", choices=SCENARIOS)
     practice.add_argument("--output", help="Run folder (default: models/practice-seedN)")
@@ -327,11 +328,20 @@ def main():
         if args.command == "practice":
             from .awake import keep_awake
             from .curriculum import SHOWCASE_SCENARIOS
-            from .gradtrain import grad_train
+            from .autoscale import DEFAULT_ENVS, auto_envs
+            from .gradtrain import EVAL_UPDATES, HORIZON, grad_train
             from .parallel import pick_device
+            device, output = pick_device(args.device), Path(args.output or f"models/practice-seed{args.seed}")
             with keep_awake(not args.allow_sleep):
-                best = grad_train(args.scenarios or SHOWCASE_SCENARIOS, args.output or f"models/practice-seed{args.seed}",
-                                  args.total_steps, args.envs, seed=args.seed, device=pick_device(args.device),
+                envs = args.envs
+                if envs is None:  # a continued run keeps its own number
+                    started = (output / "latest.pt").exists() or (output / "finished.json").exists()
+                    envs = DEFAULT_ENVS if started else auto_envs(device)
+                steps = args.total_steps or args.updates * envs * HORIZON
+                if not (output / "latest.pt").exists():
+                    print(f"{envs} flights at once, {steps:,} steps ({steps // (envs * HORIZON):,} updates)", flush=True)
+                best = grad_train(args.scenarios or SHOWCASE_SCENARIOS, output, steps, envs, horizon=HORIZON,
+                                  eval_every=EVAL_UPDATES * envs * HORIZON, seed=args.seed, device=device,
                                   workers=args.workers, resume=args.resume, stop_at=stop_at,
                                   slot_features=args.slot_features, grad_keep=0.955 if args.blame_recent else 1.0,
                                   extra=() if args.scenarios else PRACTICE_SCENARIOS)
