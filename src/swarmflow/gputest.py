@@ -5,6 +5,7 @@ import torch
 from .env import SwarmEnv
 from .evaluate import aggregate
 from .gpusim import GpuSwarm
+from .tracker import Trackers
 
 
 @torch.no_grad()
@@ -27,11 +28,12 @@ def gpu_summary(model, config, scenarios, seeds, device="cuda"):
     sim._floor = None
     state = torch.zeros(len(flights) * config.drones, model.memory, device=device) if model.memory else None
     positions, velocities, gaps, errors, healthy = [], [], [], [], []
-    observation = sim.observe()
+    trackers = Trackers(getattr(model, "hold", 0), config.dt)
+    observation = trackers(sim.observe())
     for _ in range(int(round(config.duration / config.dt))):
         raw, state = model.act_step(observation, state)
         out = sim.step(raw.tanh())
-        observation = sim.observe()
+        observation = trackers(sim.observe())
         positions.append(sim.s["pos"])
         velocities.append(sim.s["vel"])
         gaps.append(out["gaps"].flatten(1))

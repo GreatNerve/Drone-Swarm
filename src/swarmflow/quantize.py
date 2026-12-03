@@ -86,7 +86,7 @@ def build_variant(data, name, source=None):
                         "threat_features": bool(network.get("threat_features")),
                         "residual": bool(network.get("residual")), "memory": int(network.get("memory") or 0),
                         "slot_features": bool(network.get("slot_features")),
-                        "quiet": float(network.get("quiet") or 0.0)},
+                        "quiet": float(network.get("quiet") or 0.0), "hold": int(network.get("hold") or 0)},
             "config": data["config"], "weights": weights, "scales": scales,
             "source_checkpoint": portable_path(source) if source else None,
             "environment_steps": data.get("environment_steps"), "training": data.get("training"),

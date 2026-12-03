@@ -31,6 +31,7 @@ HORIZON = 40
 EVAL_UPDATES = 200  # the practice command scores the model this often
 BREAKDOWN_DROP = 0.1  # a score this far below the best is a breakdown: continue from the best model, carefully
 CLOSE = {"care": 0.3, "crash_room": 0.12, "precise": 6.0, "quiet": 0.12}  # practice --close: dodge closer, fly more exactly
+HOLD_STEPS = 3  # saved models remember vanished objects this long in flight; practice itself does not
 MAX_RETURNS = 3  # in a row without a new best: then practice goes on as it is
 SETTINGS = ("scenarios", "total_steps", "envs", "horizon", "seed", "lr", "final_lr", "gamma", "lam", "noise", "width",
             "sensing", "crash_weight", "crash_room", "training_seeds", "eval_every", "eval_seeds", "memory",
@@ -131,7 +132,7 @@ def grad_train(scenarios=SHOWCASE_SCENARIOS, output="models/practice-seed0", tot
     write_json_atomic(target / "config.json", {**settings, "config": config.to_dict()})
     torch.manual_seed(seed)
     model, slow, mean = (ActorCritic(separate_critic=True, width=width, gap_features=True, threat_features=True,
-                                     residual=True, memory=memory, slot_features=slot_features, quiet=quiet) for _ in range(3))
+                                     residual=True, memory=memory, slot_features=slot_features, quiet=quiet, hold=HOLD_STEPS) for _ in range(3))
     torch.nn.init.zeros_(model.actor.weight)  # the first flight steers to its slot and knows no dodging
     if saved:
         model.load_state_dict(saved["model"])

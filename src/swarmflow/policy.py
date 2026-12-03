@@ -8,6 +8,7 @@ from torch.nn import functional as F
 
 from .config import Config
 from .files import load_torch
+from .tracker import Trackers
 
 CHECKPOINT_FORMATS = ("swarmflow-v1", "swarmflow-v2", "swarmflow-v3", "swarmflow-v4")
 CHECKPOINT_FORMAT = "swarmflow-v4"
@@ -145,9 +146,10 @@ class Encoder(nn.Module):
 class Actor(Encoder):
     """Encoder and action head. With memory, a small GRU remembers earlier steps and adds its own correction."""
 
-    def __init__(self, width, gap_features, threat_features, residual, memory, slot_features=False, quiet=0.0):
+    def __init__(self, width, gap_features, threat_features, residual, memory, slot_features=False, quiet=0.0, hold=0):
         super().__init__(width, gap_features, threat_features, slot_features)
         self.slot_features = slot_features
+        self.hold = hold  # steps a vanished object or neighbour is remembered in flight (see tracker.py)
         self.quiet = quiet  # learned corrections much smaller than this hardly count, so calm flight stays exact
         self.width = width
         self.gap_features = gap_features
@@ -189,8 +191,8 @@ class ActorCritic(Actor):
 
     def __init__(self, central_critic=False, separate_critic=False, init_log_std=-1.0, width=64,
                  min_log_std=-5.0, gap_features=False, threat_features=False, residual=False, memory=0,
-                 slot_features=False, quiet=0.0):
-        super().__init__(width, gap_features, threat_features, residual, memory, slot_features, quiet)
+                 slot_features=False, quiet=0.0, hold=0):
+        super().__init__(width, gap_features, threat_features, residual, memory, slot_features, quiet, hold)
         self.central_critic = central_critic
         self.separate_critic = separate_critic
         self.min_log_std = min_log_std
@@ -206,7 +208,7 @@ class ActorCritic(Actor):
     def network_spec(self):
         return {"width": self.width, "min_log_std": float(self.min_log_std), "gap_features": self.gap_features,
                 "threat_features": self.threat_features, "residual": self.residual, "memory": self.memory,
-                "slot_features": self.slot_features, "quiet": float(self.quiet)}
+                "slot_features": self.slot_features, "quiet": float(self.quiet), "hold": int(self.hold)}
 
     def value_local(self, hidden):
         return self.critic(hidden).squeeze(-1)
@@ -267,8 +269,8 @@ class ActorOnly(Actor):
     """The deployed part of ActorCritic: encoder and action head, without critic or exploration noise."""
 
     def __init__(self, width=64, gap_features=False, threat_features=False, residual=False, memory=0,
-                 slot_features=False, quiet=0.0, **_):
-        super().__init__(width, gap_features, threat_features, residual, memory, slot_features, quiet)
+                 slot_features=False, quiet=0.0, hold=0, **_):
+        super().__init__(width, gap_features, threat_features, residual, memory, slot_features, quiet, hold)
         self._add_memory()
 
 
@@ -295,12 +297,16 @@ class ModelController:
         self.model = model
         self.device = device
         self.state, self.own = None, None
+        self.trackers = Trackers(getattr(model, "hold", 0), Config().dt)
 
     def __call__(self, observations):
         batch = without_broken_readings(tensors(stack_observations(observations), self.device), self.own)
         self.own = batch["self"]
         if self.state is not None and (len(self.state) != len(batch["self"]) or (batch["self"][:, 16] >= 1).any()):
             self.state = None
+        if (batch["self"][:, 16] >= 1).any():
+            self.trackers.reset()
+        batch = self.trackers(batch)
         with torch.no_grad():
             raw, self.state = self.model.act_step(batch, self.state)
             action = raw.tanh()

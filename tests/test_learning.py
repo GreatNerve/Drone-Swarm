@@ -114,7 +114,7 @@ def test_resumed_stage_clones_its_scenarios_and_keeps_an_imitation_loss(tmp_path
     resumed = LearnedController(tmp_path / "b" / "latest.pt")
     assert resumed.metadata["network"] == {"width": 32, "min_log_std": -3.0, "gap_features": False,
                                            "threat_features": False, "residual": False, "memory": 0,
-                                           "slot_features": False, "quiet": 0.0}
+                                           "slot_features": False, "quiet": 0.0, "hold": 0}
     assert resumed.model.width == 32
 
 
