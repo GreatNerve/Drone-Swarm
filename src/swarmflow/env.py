@@ -12,6 +12,7 @@ from .scenarios import (SCENARIOS, Obstacle, crossing, formation, ground_height,
 
 REWARD_ERROR_CAP_M = 5.0
 FAILURE_PENALTY = 100.0
+TRACKING_WEIGHT = 3.0  # linear cost per metre up to 1 m; the quadratic alone lets PPO drift 0.3-0.5 m off the slots
 OBSTACLE_MARGIN_M = 1.0
 OBSTACLE_WEIGHT = 3.0
 # Risk zones grow with closing speed: margin = base + headway x closing speed (capped), so fast objects warn earlier.
@@ -537,7 +538,7 @@ class SwarmEnv(ParallelEnv):
         c = self.config
         capped = np.minimum(errors, REWARD_ERROR_CAP_M)
         tracking = np.where(capped <= 1.0, capped ** 2, 2.0 * capped - 1.0)
-        cost = (tracking + 0.12 * np.minimum(velocity_error, 3.0) ** 2 + 6 * proximity
+        cost = (tracking + TRACKING_WEIGHT * np.minimum(errors, 1.0) + 0.12 * np.minimum(velocity_error, 3.0) ** 2 + 6 * proximity
                 + OBSTACLE_WEIGHT * np.minimum(danger, 2.0)
                 + 0.005 * np.sum(self.commands ** 2, axis=1) + 0.001 * np.minimum(differences, 20.0) ** 2)
         reward = c.dt * (1.0 - cost)

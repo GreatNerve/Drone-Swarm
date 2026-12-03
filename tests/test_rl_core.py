@@ -8,7 +8,7 @@ import pytest
 from swarmflow import Config, SwarmEnv
 from swarmflow import cli, curriculum
 from swarmflow import train as training
-from swarmflow.env import (CLOSING_SPEED_CAP_M_S, FAILURE_PENALTY, NEIGHBOR_MARGIN_M, OBSTACLE_WEIGHT,
+from swarmflow.env import (CLOSING_SPEED_CAP_M_S, FAILURE_PENALTY, NEIGHBOR_MARGIN_M, OBSTACLE_WEIGHT, TRACKING_WEIGHT,
                            REWARD_ERROR_CAP_M, closing_risk)
 from swarmflow.files import read_jsonl
 from swarmflow.scenarios import Obstacle
@@ -85,7 +85,7 @@ def test_reward_stays_bounded_under_extreme_closing_speeds():
     assert not any(terminated.values())
     dt = env.config.dt
     capped = REWARD_ERROR_CAP_M
-    worst_cost = ((2 * capped - 1) + 0.12 * 9 + 6 * NEIGHBOR_MARGIN_M ** 2 + OBSTACLE_WEIGHT * 2
+    worst_cost = ((2 * capped - 1) + TRACKING_WEIGHT + 0.12 * 9 + 6 * NEIGHBOR_MARGIN_M ** 2 + OBSTACLE_WEIGHT * 2
                   + 0.005 * 9 + 0.001 * 400)
     assert all(np.isfinite(r) and r >= dt * (1 - worst_cost) - 1e-9 for r in reward.values())
     assert min(reward.values()) / (1 - 0.99) > -FAILURE_PENALTY

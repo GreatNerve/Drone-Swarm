@@ -35,6 +35,7 @@ class Stage:
     lr: float = 3e-4
     failure_reset: bool = False
     hard_weight: float = 1.0
+    init_log_std: float | None = None
 
 
 # Version 2: every stage clones the teacher on its own scenarios, keeps that data as an imitation
@@ -56,27 +57,29 @@ class Stage:
 # Version 10: imitation fades to 0 by 60% of each stage's PPO (then pure PPO), and closing-speed-aware risk rewards.
 # Version 11: 16 environments x 128 steps per update (was 8 x 256: the same 16,384 samples, but twice the parallel
 # work for worker processes); every environment and cloning lane has its own random stream (train.py).
-PIPELINE_VERSION = 11
+# Version 12: staggered episodes, 64 environments (PPO batches covered one flight phase), a linear tracking cost and
+# less exploration noise (0.08) in stages 2-3, height above ground, and budgets for a full-day run.
+PIPELINE_VERSION = 12
 
 STAGES = {
     1: Stage(1, "Formation keeping: hold, follow, turn and an agile target",
-             ("hold", "follow", "turn", "agile_leader"), 1_000_000, clone_steps=10_000, dagger_rounds=3),
+             ("hold", "follow", "turn", "agile_leader"), 4_000_000, clone_steps=10_000, dagger_rounds=3),
     2: Stage(2, "Moving obstacles: crossing, overlapping, pop-up and manoeuvring objects, a failed drone, keeping "
                 "the stage 1 tasks",
              ("hold", "follow", "turn", "agile_leader", "crossing", "head_on", "multi_crossing", "recover_crossing",
-              "popup", "manoeuvring", "drone_failure"), 1_000_000, resume_from=1,
-             clone_steps=20_000, dagger_rounds=3, lr=1e-4, failure_reset=True),
+              "popup", "manoeuvring", "drone_failure"), 12_000_000, resume_from=1,
+             clone_steps=20_000, dagger_rounds=3, lr=1e-4, failure_reset=True, init_log_std=-2.5),
     3: Stage(3, "Full benchmark: repeated crossings, wind gusts, static obstacles, pillars, canyon and hills, keeping "
                 "the earlier tasks",
-             SHOWCASE_SCENARIOS, 1_400_000, resume_from=2,
-             clone_steps=30_000, dagger_rounds=3, lr=1e-4, failure_reset=True),
+             SHOWCASE_SCENARIOS, 16_000_000, resume_from=2,
+             clone_steps=30_000, dagger_rounds=3, lr=1e-4, failure_reset=True, init_log_std=-2.5),
 }
 
-# Shared PPO settings for every stage; 16 environments x 128 steps x 8 drones = 16,384 samples per update.
-# GAE (gamma 0.99, lambda 0.95) looks about 20 steps ahead, so bootstrapping at 128 instead of 256 steps barely
-# changes the advantages, while 16 episodes per batch are more varied and keep up to 16 worker processes busy.
-COMMON = {"envs": 16, "horizon": 128, "epochs": 5, "minibatch": 2048, "eval_every": 100_000,
-          "eval_seeds": 20, "snapshot_every": 500_000, "width": 128, "min_log_std": -3.0,
+# Shared PPO settings for every stage; 64 environments x 128 steps x 8 drones = 65,536 samples per update.
+# GAE (gamma 0.99, lambda 0.95) looks about 20 steps ahead, so bootstrapping at 128 steps barely
+# changes the advantages; 64 staggered episodes per batch cover every flight phase and scenario.
+COMMON = {"envs": 64, "horizon": 128, "epochs": 5, "minibatch": 4096, "eval_every": 500_000,
+          "eval_seeds": 20, "snapshot_every": 2_000_000, "width": 128, "min_log_std": -3.0,
           "entropy": 0.0, "bc_coef": 1.0, "bc_coef_end": 0.0, "bc_fade": 0.6, "teacher_margins": (0.7, 0.3),
           "gap_features": True, "threat_features": True, "sensor_randomization": 1.5,
           "pipeline_version": PIPELINE_VERSION}
@@ -98,8 +101,10 @@ def stage_arguments(number, seed=0, models_dir=MODELS_DIR, teacher=True):
     args = {**COMMON, "stage": number, "seed": seed, "scenarios": list(stage.scenarios),
             "eval_scenarios": list(stage.scenarios), "total_steps": stage.steps,
             "clone_steps": stage.clone_steps, "dagger_rounds": stage.dagger_rounds,
-            "lr": stage.lr, "failure_reset": stage.failure_reset, "hard_weight": stage.hard_weight,
+            "lr": stage.lr, "init_log_std": stage.init_log_std, "failure_reset": stage.failure_reset, "hard_weight": stage.hard_weight,
             "output": str(stage_dir(number, seed, models_dir)), **({} if teacher else NO_TEACHER)}
+    if not teacher and number == 1:
+        args["lr"] = 1e-3  # from scratch; 3e-4 is for polishing a clone
     if stage.resume_from:
         args["resume"] = str(stage_dir(stage.resume_from, seed, models_dir) / "best.pt")
     return args

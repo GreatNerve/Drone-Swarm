@@ -727,7 +727,7 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
                     demo = _demo_tensors(data, labels, device, config.radius, hyper["hard_weight"])
                 if resume:
                     with torch.no_grad():
-                        model.log_std.clamp_(min=init_log_std)
+                        model.log_std.fill_(init_log_std)
                 state["phase"] = "ppo"
                 clone_optimizer = None
             elif (clone_steps and hyper["bc_coef"] > 0 and total_steps > 0
@@ -745,7 +745,7 @@ def train(config, scenarios, total_steps=10000, horizon=128, epochs=4, seed=0,
             del data, labels
             if resume and not same_folder and not clone_steps:
                 with torch.no_grad():  # a new stage without cloning still starts with fresh exploration
-                    model.log_std.clamp_(min=init_log_std)
+                    model.log_std.fill_(init_log_std)
             if total_steps > 0:
                 if not state["start_validated"] or (continue_run and not progress):
                     validate("start")
