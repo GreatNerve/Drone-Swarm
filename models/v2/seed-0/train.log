@@ -1,0 +1,704 @@
+training device=cpu seed=0
+bptt 1/200 loss=0.31066
+bptt 2/200 loss=0.30440
+bptt 3/200 loss=0.30548
+bptt 4/200 loss=0.32232
+bptt 5/200 loss=0.29467
+bptt 6/200 loss=0.30841
+bptt 7/200 loss=0.29749
+bptt 8/200 loss=0.27256
+bptt 9/200 loss=0.27393
+bptt 10/200 loss=0.30206
+bptt 11/200 loss=0.28538
+bptt 12/200 loss=0.28993
+bptt 13/200 loss=0.29799
+bptt 14/200 loss=0.27759
+bptt 15/200 loss=0.28316
+bptt 16/200 loss=0.25059
+bptt 17/200 loss=0.28925
+bptt 18/200 loss=0.27704
+bptt 19/200 loss=0.25129
+bptt 20/200 loss=0.28359
+bptt 21/200 loss=0.27852
+bptt 22/200 loss=0.26629
+bptt 23/200 loss=0.28841
+bptt 24/200 loss=0.26083
+bptt 25/200 loss=0.26394
+bptt 26/200 loss=0.26591
+bptt 27/200 loss=0.27325
+bptt 28/200 loss=0.25190
+bptt 29/200 loss=0.23937
+bptt 30/200 loss=0.25921
+bptt 31/200 loss=0.27162
+bptt 32/200 loss=0.25026
+bptt 33/200 loss=0.25754
+bptt 34/200 loss=0.24503
+bptt 35/200 loss=0.24463
+bptt 36/200 loss=0.24000
+bptt 37/200 loss=0.22985
+bptt 38/200 loss=0.23090
+bptt 39/200 loss=0.24013
+bptt 40/200 loss=0.23271
+bptt 41/200 loss=0.22396
+bptt 42/200 loss=0.25041
+bptt 43/200 loss=0.23747
+bptt 44/200 loss=0.23915
+bptt 45/200 loss=0.23229
+bptt 46/200 loss=0.22391
+bptt 47/200 loss=0.23160
+bptt 48/200 loss=0.22688
+bptt 49/200 loss=0.23012
+bptt 50/200 loss=0.23997
+bptt 51/200 loss=0.20478
+bptt 52/200 loss=0.22758
+bptt 53/200 loss=0.22056
+bptt 54/200 loss=0.22995
+bptt 55/200 loss=0.23104
+bptt 56/200 loss=0.23146
+bptt 57/200 loss=0.21998
+bptt 58/200 loss=0.22105
+bptt 59/200 loss=0.22109
+bptt 60/200 loss=0.21325
+bptt 61/200 loss=0.23110
+bptt 62/200 loss=0.21804
+bptt 63/200 loss=0.19710
+bptt 64/200 loss=0.20904
+bptt 65/200 loss=0.21719
+bptt 66/200 loss=0.21309
+bptt 67/200 loss=0.21328
+bptt 68/200 loss=0.21003
+bptt 69/200 loss=0.21197
+bptt 70/200 loss=0.20752
+bptt 71/200 loss=0.21034
+bptt 72/200 loss=0.20957
+bptt 73/200 loss=0.21566
+bptt 74/200 loss=0.20771
+bptt 75/200 loss=0.20516
+bptt 76/200 loss=0.19819
+bptt 77/200 loss=0.20703
+bptt 78/200 loss=0.22524
+bptt 79/200 loss=0.21089
+bptt 80/200 loss=0.21455
+bptt 81/200 loss=0.20494
+bptt 82/200 loss=0.20343
+bptt 83/200 loss=0.20450
+bptt 84/200 loss=0.20919
+bptt 85/200 loss=0.22115
+bptt 86/200 loss=0.20716
+bptt 87/200 loss=0.21657
+bptt 88/200 loss=0.18825
+bptt 89/200 loss=0.21257
+bptt 90/200 loss=0.19147
+bptt 91/200 loss=0.21042
+bptt 92/200 loss=0.21999
+bptt 93/200 loss=0.20493
+bptt 94/200 loss=0.19987
+bptt 95/200 loss=0.20678
+bptt 96/200 loss=0.21056
+bptt 97/200 loss=0.19525
+bptt 98/200 loss=0.20998
+bptt 99/200 loss=0.18401
+bptt 100/200 loss=0.22153
+bptt 101/200 loss=0.20836
+bptt 102/200 loss=0.20729
+bptt 103/200 loss=0.20769
+bptt 104/200 loss=0.19266
+bptt 105/200 loss=0.20372
+bptt 106/200 loss=0.19171
+bptt 107/200 loss=0.20877
+bptt 108/200 loss=0.20043
+bptt 109/200 loss=0.20141
+bptt 110/200 loss=0.20968
+bptt 111/200 loss=0.19903
+bptt 112/200 loss=0.18122
+bptt 113/200 loss=0.19625
+bptt 114/200 loss=0.19678
+bptt 115/200 loss=0.20369
+bptt 116/200 loss=0.20511
+bptt 117/200 loss=0.18121
+bptt 118/200 loss=0.19857
+bptt 119/200 loss=0.20190
+bptt 120/200 loss=0.20105
+bptt 121/200 loss=0.21383
+bptt 122/200 loss=0.20802
+bptt 123/200 loss=0.19983
+bptt 124/200 loss=0.18970
+bptt 125/200 loss=0.18163
+bptt 126/200 loss=0.19524
+bptt 127/200 loss=0.20603
+bptt 128/200 loss=0.19258
+bptt 129/200 loss=0.18432
+bptt 130/200 loss=0.19152
+bptt 131/200 loss=0.18364
+bptt 132/200 loss=0.19284
+bptt 133/200 loss=0.18089
+bptt 134/200 loss=0.19664
+bptt 135/200 loss=0.20196
+bptt 136/200 loss=0.17928
+bptt 137/200 loss=0.18219
+bptt 138/200 loss=0.19442
+bptt 139/200 loss=0.20023
+bptt 140/200 loss=0.19308
+bptt 141/200 loss=0.18233
+bptt 142/200 loss=0.18590
+bptt 143/200 loss=0.18789
+bptt 144/200 loss=0.19847
+bptt 145/200 loss=0.19298
+bptt 146/200 loss=0.20205
+bptt 147/200 loss=0.18702
+bptt 148/200 loss=0.20765
+bptt 149/200 loss=0.18056
+bptt 150/200 loss=0.17866
+bptt 151/200 loss=0.19870
+bptt 152/200 loss=0.18869
+bptt 153/200 loss=0.19506
+bptt 154/200 loss=0.17938
+bptt 155/200 loss=0.17528
+bptt 156/200 loss=0.18025
+bptt 157/200 loss=0.17984
+bptt 158/200 loss=0.18700
+bptt 159/200 loss=0.18823
+bptt 160/200 loss=0.19204
+bptt 161/200 loss=0.17552
+bptt 162/200 loss=0.19375
+bptt 163/200 loss=0.18382
+bptt 164/200 loss=0.19529
+bptt 165/200 loss=0.18329
+bptt 166/200 loss=0.17869
+bptt 167/200 loss=0.17616
+bptt 168/200 loss=0.18774
+bptt 169/200 loss=0.17952
+bptt 170/200 loss=0.18387
+bptt 171/200 loss=0.19702
+bptt 172/200 loss=0.19917
+bptt 173/200 loss=0.18043
+bptt 174/200 loss=0.18539
+bptt 175/200 loss=0.19507
+bptt 176/200 loss=0.16716
+bptt 177/200 loss=0.18667
+bptt 178/200 loss=0.17522
+bptt 179/200 loss=0.17577
+bptt 180/200 loss=0.17335
+bptt 181/200 loss=0.17343
+bptt 182/200 loss=0.18043
+bptt 183/200 loss=0.17777
+bptt 184/200 loss=0.17595
+bptt 185/200 loss=0.18120
+bptt 186/200 loss=0.18599
+bptt 187/200 loss=0.19067
+bptt 188/200 loss=0.17309
+bptt 189/200 loss=0.18051
+bptt 190/200 loss=0.16943
+bptt 191/200 loss=0.17646
+bptt 192/200 loss=0.16919
+bptt 193/200 loss=0.19325
+bptt 194/200 loss=0.17632
+bptt 195/200 loss=0.18503
+bptt 196/200 loss=0.18040
+bptt 197/200 loss=0.17266
+bptt 198/200 loss=0.18099
+bptt 199/200 loss=0.18371
+bptt 200/200 loss=0.17117
+models\v2\seed-0\bptt.pt
+training device=cpu seed=0
+ego-ppo 1/500 agent_steps=2784 loss=1957.01550
+ego-ppo 2/500 agent_steps=2464 loss=1264.67542
+ego-ppo 3/500 agent_steps=2560 loss=1321.77759
+ego-ppo 4/500 agent_steps=2720 loss=2068.99390
+ego-ppo 5/500 agent_steps=2688 loss=2269.77344
+ego-ppo 6/500 agent_steps=2592 loss=1909.88354
+ego-ppo 7/500 agent_steps=2592 loss=1868.08594
+ego-ppo 8/500 agent_steps=2656 loss=2435.69751
+ego-ppo 9/500 agent_steps=2528 loss=1886.38708
+ego-ppo 10/500 agent_steps=2304 loss=1125.02441
+ego-ppo 11/500 agent_steps=2880 loss=2802.21631
+ego-ppo 12/500 agent_steps=2816 loss=2690.44287
+ego-ppo 13/500 agent_steps=2400 loss=1147.10828
+ego-ppo 14/500 agent_steps=2496 loss=1548.21497
+ego-ppo 15/500 agent_steps=1952 loss=935.07050
+ego-ppo 16/500 agent_steps=2144 loss=826.84534
+ego-ppo 17/500 agent_steps=2208 loss=1284.64270
+ego-ppo 18/500 agent_steps=1888 loss=1110.41602
+ego-ppo 19/500 agent_steps=2112 loss=910.15668
+ego-ppo 20/500 agent_steps=2304 loss=762.88660
+ego-ppo 21/500 agent_steps=2176 loss=929.46436
+ego-ppo 22/500 agent_steps=2208 loss=812.15167
+ego-ppo 23/500 agent_steps=2368 loss=751.56238
+ego-ppo 24/500 agent_steps=2560 loss=1477.27271
+ego-ppo 25/500 agent_steps=2496 loss=821.90369
+ego-ppo 26/500 agent_steps=2432 loss=554.78516
+ego-ppo 27/500 agent_steps=2528 loss=682.96545
+ego-ppo 28/500 agent_steps=2080 loss=299.89764
+ego-ppo 29/500 agent_steps=2496 loss=544.06580
+ego-ppo 30/500 agent_steps=2496 loss=584.39001
+ego-ppo 31/500 agent_steps=2272 loss=691.49030
+ego-ppo 32/500 agent_steps=2592 loss=450.48111
+ego-ppo 33/500 agent_steps=2496 loss=463.09909
+ego-ppo 34/500 agent_steps=2848 loss=556.53351
+ego-ppo 35/500 agent_steps=2720 loss=325.69894
+ego-ppo 36/500 agent_steps=3200 loss=514.60791
+ego-ppo 37/500 agent_steps=2720 loss=402.15939
+ego-ppo 38/500 agent_steps=2912 loss=358.43515
+ego-ppo 39/500 agent_steps=2912 loss=293.64923
+ego-ppo 40/500 agent_steps=3040 loss=448.47678
+ego-ppo 41/500 agent_steps=2912 loss=238.38412
+ego-ppo 42/500 agent_steps=2912 loss=270.48270
+ego-ppo 43/500 agent_steps=2976 loss=281.01575
+ego-ppo 44/500 agent_steps=2720 loss=163.81023
+ego-ppo 45/500 agent_steps=2784 loss=125.57845
+ego-ppo 46/500 agent_steps=2880 loss=240.45352
+ego-ppo 47/500 agent_steps=2912 loss=155.65018
+ego-ppo 48/500 agent_steps=2752 loss=124.39958
+ego-ppo 49/500 agent_steps=2560 loss=113.42609
+ego-ppo 50/500 agent_steps=2976 loss=168.04897
+ego-ppo 51/500 agent_steps=3232 loss=266.87900
+ego-ppo 52/500 agent_steps=2624 loss=130.15260
+ego-ppo 53/500 agent_steps=3168 loss=322.30118
+ego-ppo 54/500 agent_steps=3200 loss=228.87334
+ego-ppo 55/500 agent_steps=2944 loss=210.83415
+ego-ppo 56/500 agent_steps=2784 loss=162.51549
+ego-ppo 57/500 agent_steps=2720 loss=241.32097
+ego-ppo 58/500 agent_steps=2784 loss=193.16040
+ego-ppo 59/500 agent_steps=2976 loss=254.60776
+ego-ppo 60/500 agent_steps=2656 loss=255.33604
+ego-ppo 61/500 agent_steps=2816 loss=629.44360
+ego-ppo 62/500 agent_steps=2336 loss=231.51897
+ego-ppo 63/500 agent_steps=2528 loss=332.26398
+ego-ppo 64/500 agent_steps=2752 loss=454.36890
+ego-ppo 65/500 agent_steps=2848 loss=338.25876
+ego-ppo 66/500 agent_steps=2912 loss=279.82379
+ego-ppo 67/500 agent_steps=2976 loss=314.86417
+ego-ppo 68/500 agent_steps=2496 loss=233.76346
+ego-ppo 69/500 agent_steps=2912 loss=268.61755
+ego-ppo 70/500 agent_steps=3232 loss=582.27856
+ego-ppo 71/500 agent_steps=2656 loss=218.12787
+ego-ppo 72/500 agent_steps=2880 loss=224.81421
+ego-ppo 73/500 agent_steps=3200 loss=550.48419
+ego-ppo 74/500 agent_steps=2944 loss=362.95139
+ego-ppo 75/500 agent_steps=3328 loss=450.27100
+ego-ppo 76/500 agent_steps=3744 loss=1067.56506
+ego-ppo 77/500 agent_steps=3616 loss=859.09320
+ego-ppo 78/500 agent_steps=3424 loss=453.92700
+ego-ppo 79/500 agent_steps=3808 loss=796.61621
+ego-ppo 80/500 agent_steps=3680 loss=496.47342
+ego-ppo 81/500 agent_steps=2880 loss=317.53275
+ego-ppo 82/500 agent_steps=3360 loss=384.79309
+ego-ppo 83/500 agent_steps=3296 loss=367.20004
+ego-ppo 84/500 agent_steps=3008 loss=340.79184
+ego-ppo 85/500 agent_steps=3264 loss=311.20450
+ego-ppo 86/500 agent_steps=3008 loss=304.36868
+ego-ppo 87/500 agent_steps=2976 loss=433.98889
+ego-ppo 88/500 agent_steps=2592 loss=370.47638
+ego-ppo 89/500 agent_steps=3296 loss=530.87701
+ego-ppo 90/500 agent_steps=2976 loss=392.27917
+ego-ppo 91/500 agent_steps=2816 loss=285.12045
+ego-ppo 92/500 agent_steps=2848 loss=496.95984
+ego-ppo 93/500 agent_steps=2272 loss=405.77936
+ego-ppo 94/500 agent_steps=2560 loss=311.57742
+ego-ppo 95/500 agent_steps=2560 loss=453.31390
+ego-ppo 96/500 agent_steps=2624 loss=414.53201
+ego-ppo 97/500 agent_steps=2624 loss=445.21365
+ego-ppo 98/500 agent_steps=2400 loss=357.84601
+ego-ppo 99/500 agent_steps=2336 loss=366.74304
+ego-ppo 100/500 agent_steps=2528 loss=360.65152
+ego-ppo 101/500 agent_steps=2816 loss=735.61292
+ego-ppo 102/500 agent_steps=2496 loss=462.72180
+ego-ppo 103/500 agent_steps=2688 loss=368.55502
+ego-ppo 104/500 agent_steps=2560 loss=573.98676
+ego-ppo 105/500 agent_steps=2528 loss=748.71454
+ego-ppo 106/500 agent_steps=2688 loss=842.71918
+ego-ppo 107/500 agent_steps=2464 loss=483.60184
+ego-ppo 108/500 agent_steps=2464 loss=604.85016
+ego-ppo 109/500 agent_steps=2368 loss=538.99493
+ego-ppo 110/500 agent_steps=2592 loss=457.38272
+ego-ppo 111/500 agent_steps=2560 loss=453.51642
+ego-ppo 112/500 agent_steps=2688 loss=523.41522
+ego-ppo 113/500 agent_steps=2528 loss=425.43625
+ego-ppo 114/500 agent_steps=2560 loss=357.25500
+ego-ppo 115/500 agent_steps=2848 loss=948.89526
+ego-ppo 116/500 agent_steps=2752 loss=642.54651
+ego-ppo 117/500 agent_steps=2784 loss=519.23315
+ego-ppo 118/500 agent_steps=2304 loss=346.14728
+ego-ppo 119/500 agent_steps=2720 loss=599.47003
+ego-ppo 120/500 agent_steps=2752 loss=882.08929
+ego-ppo 121/500 agent_steps=3136 loss=1356.53821
+ego-ppo 122/500 agent_steps=2624 loss=659.22858
+ego-ppo 123/500 agent_steps=3136 loss=1308.92834
+ego-ppo 124/500 agent_steps=2720 loss=632.00446
+ego-ppo 125/500 agent_steps=2560 loss=661.22284
+ego-ppo 126/500 agent_steps=2432 loss=672.57196
+ego-ppo 127/500 agent_steps=2592 loss=1133.42468
+ego-ppo 128/500 agent_steps=2336 loss=574.59497
+ego-ppo 129/500 agent_steps=2464 loss=852.93445
+ego-ppo 130/500 agent_steps=2112 loss=805.80927
+ego-ppo 131/500 agent_steps=2112 loss=616.31671
+ego-ppo 132/500 agent_steps=2048 loss=486.17285
+ego-ppo 133/500 agent_steps=2112 loss=668.14838
+ego-ppo 134/500 agent_steps=1984 loss=589.40137
+ego-ppo 135/500 agent_steps=2016 loss=464.50842
+ego-ppo 136/500 agent_steps=2016 loss=473.09744
+ego-ppo 137/500 agent_steps=1856 loss=482.60391
+ego-ppo 138/500 agent_steps=1888 loss=560.55597
+ego-ppo 139/500 agent_steps=1824 loss=555.51636
+ego-ppo 140/500 agent_steps=1824 loss=491.27884
+ego-ppo 141/500 agent_steps=1888 loss=393.28888
+ego-ppo 142/500 agent_steps=1696 loss=509.42279
+ego-ppo 143/500 agent_steps=1856 loss=404.22144
+ego-ppo 144/500 agent_steps=1856 loss=361.41156
+ego-ppo 145/500 agent_steps=1856 loss=407.31543
+ego-ppo 146/500 agent_steps=1952 loss=340.98050
+ego-ppo 147/500 agent_steps=1984 loss=382.61783
+ego-ppo 148/500 agent_steps=1888 loss=782.69745
+ego-ppo 149/500 agent_steps=1824 loss=454.10269
+ego-ppo 150/500 agent_steps=1888 loss=468.21561
+ego-ppo 151/500 agent_steps=1728 loss=442.59750
+ego-ppo 152/500 agent_steps=1696 loss=813.38214
+ego-ppo 153/500 agent_steps=1696 loss=440.89874
+ego-ppo 154/500 agent_steps=1760 loss=382.31598
+ego-ppo 155/500 agent_steps=1728 loss=388.31458
+ego-ppo 156/500 agent_steps=1760 loss=466.85211
+ego-ppo 157/500 agent_steps=1760 loss=458.99921
+ego-ppo 158/500 agent_steps=1728 loss=508.66589
+ego-ppo 159/500 agent_steps=1728 loss=762.13916
+ego-ppo 160/500 agent_steps=1824 loss=471.34180
+ego-ppo 161/500 agent_steps=1728 loss=457.65332
+ego-ppo 162/500 agent_steps=1760 loss=501.47638
+ego-ppo 163/500 agent_steps=1792 loss=456.26495
+ego-ppo 164/500 agent_steps=1856 loss=800.28333
+ego-ppo 165/500 agent_steps=1760 loss=474.40640
+ego-ppo 166/500 agent_steps=1856 loss=799.60138
+ego-ppo 167/500 agent_steps=1856 loss=547.97803
+ego-ppo 168/500 agent_steps=1920 loss=501.60071
+ego-ppo 169/500 agent_steps=1824 loss=477.02750
+ego-ppo 170/500 agent_steps=1856 loss=584.51654
+ego-ppo 171/500 agent_steps=1696 loss=545.22058
+ego-ppo 172/500 agent_steps=1728 loss=534.74292
+ego-ppo 173/500 agent_steps=1760 loss=1030.15735
+ego-ppo 174/500 agent_steps=1696 loss=544.10181
+ego-ppo 175/500 agent_steps=1696 loss=950.27991
+ego-ppo 176/500 agent_steps=1632 loss=486.91321
+ego-ppo 177/500 agent_steps=1632 loss=495.72601
+ego-ppo 178/500 agent_steps=1664 loss=510.24161
+ego-ppo 179/500 agent_steps=1568 loss=458.66440
+ego-ppo 180/500 agent_steps=1632 loss=841.70129
+ego-ppo 181/500 agent_steps=1632 loss=704.12347
+ego-ppo 182/500 agent_steps=1568 loss=477.56778
+ego-ppo 183/500 agent_steps=1568 loss=440.98163
+ego-ppo 184/500 agent_steps=1600 loss=297.16226
+ego-ppo 185/500 agent_steps=1600 loss=351.31442
+ego-ppo 186/500 agent_steps=1632 loss=968.01227
+ego-ppo 187/500 agent_steps=1536 loss=351.16858
+ego-ppo 188/500 agent_steps=1664 loss=266.39163
+ego-ppo 189/500 agent_steps=1664 loss=289.30475
+ego-ppo 190/500 agent_steps=1600 loss=249.02110
+ego-ppo 191/500 agent_steps=1600 loss=297.01706
+ego-ppo 192/500 agent_steps=1568 loss=359.86472
+ego-ppo 193/500 agent_steps=1600 loss=217.46713
+ego-ppo 194/500 agent_steps=1664 loss=254.21677
+ego-ppo 195/500 agent_steps=1696 loss=388.57050
+ego-ppo 196/500 agent_steps=1568 loss=207.26637
+ego-ppo 197/500 agent_steps=1696 loss=307.68652
+ego-ppo 198/500 agent_steps=1696 loss=331.71567
+ego-ppo 199/500 agent_steps=1632 loss=216.81403
+ego-ppo 200/500 agent_steps=1696 loss=259.70178
+ego-ppo 201/500 agent_steps=1696 loss=224.79137
+ego-ppo 202/500 agent_steps=1760 loss=342.05206
+ego-ppo 203/500 agent_steps=1792 loss=296.20877
+ego-ppo 204/500 agent_steps=1728 loss=366.11011
+ego-ppo 205/500 agent_steps=1728 loss=236.03024
+ego-ppo 206/500 agent_steps=1696 loss=277.43607
+ego-ppo 207/500 agent_steps=1824 loss=476.53787
+ego-ppo 208/500 agent_steps=1728 loss=192.85187
+ego-ppo 209/500 agent_steps=1984 loss=379.73099
+ego-ppo 210/500 agent_steps=1792 loss=229.83379
+ego-ppo 211/500 agent_steps=1952 loss=209.90340
+ego-ppo 212/500 agent_steps=2016 loss=237.31052
+ego-ppo 213/500 agent_steps=1984 loss=310.95288
+ego-ppo 214/500 agent_steps=2016 loss=407.78488
+ego-ppo 215/500 agent_steps=1952 loss=292.56418
+ego-ppo 216/500 agent_steps=2048 loss=343.30112
+ego-ppo 217/500 agent_steps=2080 loss=338.02106
+ego-ppo 218/500 agent_steps=2080 loss=397.47205
+ego-ppo 219/500 agent_steps=2144 loss=800.87860
+ego-ppo 220/500 agent_steps=1952 loss=668.96136
+ego-ppo 221/500 agent_steps=1856 loss=486.85718
+ego-ppo 222/500 agent_steps=1952 loss=512.90637
+ego-ppo 223/500 agent_steps=2048 loss=900.97699
+ego-ppo 224/500 agent_steps=1952 loss=442.49228
+ego-ppo 225/500 agent_steps=1952 loss=454.82843
+ego-ppo 226/500 agent_steps=1984 loss=333.25134
+ego-ppo 227/500 agent_steps=1920 loss=436.24326
+ego-ppo 228/500 agent_steps=2016 loss=654.87830
+ego-ppo 229/500 agent_steps=1824 loss=341.46747
+ego-ppo 230/500 agent_steps=1984 loss=407.71552
+ego-ppo 231/500 agent_steps=2016 loss=404.35135
+ego-ppo 232/500 agent_steps=2144 loss=300.01529
+ego-ppo 233/500 agent_steps=1856 loss=416.16095
+ego-ppo 234/500 agent_steps=1792 loss=473.83389
+ego-ppo 235/500 agent_steps=1856 loss=689.62970
+ego-ppo 236/500 agent_steps=1888 loss=703.84149
+ego-ppo 237/500 agent_steps=1824 loss=301.44244
+ego-ppo 238/500 agent_steps=1792 loss=781.29340
+ego-ppo 239/500 agent_steps=1888 loss=288.99774
+ego-ppo 240/500 agent_steps=1760 loss=293.40128
+ego-ppo 241/500 agent_steps=1824 loss=201.94540
+ego-ppo 242/500 agent_steps=1824 loss=249.04980
+ego-ppo 243/500 agent_steps=1824 loss=296.07388
+ego-ppo 244/500 agent_steps=1664 loss=225.35840
+ego-ppo 245/500 agent_steps=1696 loss=291.59158
+ego-ppo 246/500 agent_steps=1824 loss=255.15862
+ego-ppo 247/500 agent_steps=1760 loss=566.60712
+ego-ppo 248/500 agent_steps=1696 loss=265.84302
+ego-ppo 249/500 agent_steps=1792 loss=374.52881
+ego-ppo 250/500 agent_steps=1664 loss=293.69119
+ego-ppo 251/500 agent_steps=1696 loss=331.13052
+ego-ppo 252/500 agent_steps=1728 loss=285.62939
+ego-ppo 253/500 agent_steps=1856 loss=418.16797
+ego-ppo 254/500 agent_steps=1760 loss=352.08264
+ego-ppo 255/500 agent_steps=1664 loss=339.80441
+ego-ppo 256/500 agent_steps=1664 loss=235.44130
+ego-ppo 257/500 agent_steps=1760 loss=785.69519
+ego-ppo 258/500 agent_steps=1792 loss=476.82333
+ego-ppo 259/500 agent_steps=1760 loss=215.76862
+ego-ppo 260/500 agent_steps=1760 loss=528.08521
+ego-ppo 261/500 agent_steps=1888 loss=459.15872
+ego-ppo 262/500 agent_steps=1824 loss=228.92244
+ego-ppo 263/500 agent_steps=1824 loss=309.72342
+ego-ppo 264/500 agent_steps=1760 loss=673.32666
+ego-ppo 265/500 agent_steps=1792 loss=271.10382
+ego-ppo 266/500 agent_steps=1856 loss=332.84756
+ego-ppo 267/500 agent_steps=1888 loss=351.92767
+ego-ppo 268/500 agent_steps=1824 loss=269.75247
+ego-ppo 269/500 agent_steps=1952 loss=319.20798
+ego-ppo 270/500 agent_steps=1920 loss=378.44568
+ego-ppo 271/500 agent_steps=1984 loss=376.50037
+ego-ppo 272/500 agent_steps=2048 loss=500.84396
+ego-ppo 273/500 agent_steps=2144 loss=628.73639
+ego-ppo 274/500 agent_steps=1952 loss=212.24384
+ego-ppo 275/500 agent_steps=1952 loss=314.63745
+ego-ppo 276/500 agent_steps=2080 loss=202.05014
+ego-ppo 277/500 agent_steps=2080 loss=251.77487
+ego-ppo 278/500 agent_steps=2176 loss=349.10718
+ego-ppo 279/500 agent_steps=1984 loss=241.38823
+ego-ppo 280/500 agent_steps=2048 loss=219.63936
+ego-ppo 281/500 agent_steps=2336 loss=201.16382
+ego-ppo 282/500 agent_steps=2336 loss=231.00433
+ego-ppo 283/500 agent_steps=2176 loss=193.01117
+ego-ppo 284/500 agent_steps=2464 loss=184.82668
+ego-ppo 285/500 agent_steps=2688 loss=251.98776
+ego-ppo 286/500 agent_steps=2464 loss=222.29924
+ego-ppo 287/500 agent_steps=2592 loss=243.38641
+ego-ppo 288/500 agent_steps=2944 loss=268.00647
+ego-ppo 289/500 agent_steps=2976 loss=214.69498
+ego-ppo 290/500 agent_steps=3168 loss=525.48206
+ego-ppo 291/500 agent_steps=3008 loss=337.36905
+ego-ppo 292/500 agent_steps=3136 loss=240.32899
+ego-ppo 293/500 agent_steps=3264 loss=485.32935
+ego-ppo 294/500 agent_steps=3904 loss=1033.84973
+ego-ppo 295/500 agent_steps=3104 loss=474.35648
+ego-ppo 296/500 agent_steps=3520 loss=743.16827
+ego-ppo 297/500 agent_steps=3744 loss=626.70923
+ego-ppo 298/500 agent_steps=3392 loss=466.58240
+ego-ppo 299/500 agent_steps=3552 loss=501.95990
+ego-ppo 300/500 agent_steps=3296 loss=652.49805
+ego-ppo 301/500 agent_steps=3680 loss=642.79681
+ego-ppo 302/500 agent_steps=3136 loss=654.13983
+ego-ppo 303/500 agent_steps=3168 loss=457.53546
+ego-ppo 304/500 agent_steps=2816 loss=430.29749
+ego-ppo 305/500 agent_steps=3264 loss=485.22955
+ego-ppo 306/500 agent_steps=3136 loss=516.54578
+ego-ppo 307/500 agent_steps=2496 loss=376.67368
+ego-ppo 308/500 agent_steps=2688 loss=466.05658
+ego-ppo 309/500 agent_steps=2720 loss=445.96005
+ego-ppo 310/500 agent_steps=2464 loss=492.15826
+ego-ppo 311/500 agent_steps=2816 loss=490.24603
+ego-ppo 312/500 agent_steps=2720 loss=599.39868
+ego-ppo 313/500 agent_steps=2720 loss=411.28845
+ego-ppo 314/500 agent_steps=2944 loss=597.61499
+ego-ppo 315/500 agent_steps=2688 loss=575.83270
+ego-ppo 316/500 agent_steps=2848 loss=553.42157
+ego-ppo 317/500 agent_steps=2656 loss=630.40533
+ego-ppo 318/500 agent_steps=2656 loss=764.85022
+ego-ppo 319/500 agent_steps=2400 loss=507.23007
+ego-ppo 320/500 agent_steps=2400 loss=630.19940
+ego-ppo 321/500 agent_steps=2496 loss=636.27582
+ego-ppo 322/500 agent_steps=2560 loss=1041.84778
+ego-ppo 323/500 agent_steps=2368 loss=975.27673
+ego-ppo 324/500 agent_steps=2112 loss=560.12427
+ego-ppo 325/500 agent_steps=2528 loss=409.19595
+ego-ppo 326/500 agent_steps=2272 loss=616.65485
+ego-ppo 327/500 agent_steps=2080 loss=553.55310
+ego-ppo 328/500 agent_steps=2304 loss=589.24658
+ego-ppo 329/500 agent_steps=2144 loss=417.63580
+ego-ppo 330/500 agent_steps=2048 loss=498.03647
+ego-ppo 331/500 agent_steps=2048 loss=497.96069
+ego-ppo 332/500 agent_steps=2112 loss=730.95105
+ego-ppo 333/500 agent_steps=1920 loss=379.69189
+ego-ppo 334/500 agent_steps=1952 loss=451.01978
+ego-ppo 335/500 agent_steps=2048 loss=536.04333
+ego-ppo 336/500 agent_steps=1728 loss=236.06398
+ego-ppo 337/500 agent_steps=1824 loss=364.04703
+ego-ppo 338/500 agent_steps=1760 loss=252.75133
+ego-ppo 339/500 agent_steps=1728 loss=191.18671
+ego-ppo 340/500 agent_steps=1792 loss=606.95319
+ego-ppo 341/500 agent_steps=1728 loss=368.32333
+ego-ppo 342/500 agent_steps=1696 loss=255.19322
+ego-ppo 343/500 agent_steps=1792 loss=261.01395
+ego-ppo 344/500 agent_steps=1824 loss=290.58768
+ego-ppo 345/500 agent_steps=1792 loss=366.21710
+ego-ppo 346/500 agent_steps=1728 loss=344.26517
+ego-ppo 347/500 agent_steps=1792 loss=356.32843
+ego-ppo 348/500 agent_steps=1792 loss=471.35614
+ego-ppo 349/500 agent_steps=1920 loss=557.16003
+ego-ppo 350/500 agent_steps=1792 loss=357.85861
+ego-ppo 351/500 agent_steps=1696 loss=353.63660
+ego-ppo 352/500 agent_steps=1792 loss=408.74142
+ego-ppo 353/500 agent_steps=1824 loss=376.99661
+ego-ppo 354/500 agent_steps=1792 loss=268.91513
+ego-ppo 355/500 agent_steps=1824 loss=230.93661
+ego-ppo 356/500 agent_steps=1888 loss=246.07028
+ego-ppo 357/500 agent_steps=1824 loss=318.81027
+ego-ppo 358/500 agent_steps=1952 loss=325.79303
+ego-ppo 359/500 agent_steps=1824 loss=320.64124
+ego-ppo 360/500 agent_steps=1888 loss=580.74854
+ego-ppo 361/500 agent_steps=2048 loss=784.52692
+ego-ppo 362/500 agent_steps=1920 loss=567.85883
+ego-ppo 363/500 agent_steps=1920 loss=624.33337
+ego-ppo 364/500 agent_steps=1920 loss=326.72406
+ego-ppo 365/500 agent_steps=1920 loss=341.58212
+ego-ppo 366/500 agent_steps=1888 loss=377.52322
+ego-ppo 367/500 agent_steps=2144 loss=429.64447
+ego-ppo 368/500 agent_steps=2016 loss=323.48718
+ego-ppo 369/500 agent_steps=2080 loss=603.01215
+ego-ppo 370/500 agent_steps=2112 loss=411.57965
+ego-ppo 371/500 agent_steps=1856 loss=263.48547
+ego-ppo 372/500 agent_steps=1920 loss=286.52197
+ego-ppo 373/500 agent_steps=1984 loss=292.10666
+ego-ppo 374/500 agent_steps=1952 loss=319.61276
+ego-ppo 375/500 agent_steps=1984 loss=392.41486
+ego-ppo 376/500 agent_steps=2016 loss=430.62241
+ego-ppo 377/500 agent_steps=2112 loss=326.20120
+ego-ppo 378/500 agent_steps=2240 loss=340.77481
+ego-ppo 379/500 agent_steps=2048 loss=232.42766
+ego-ppo 380/500 agent_steps=2144 loss=347.60803
+ego-ppo 381/500 agent_steps=2368 loss=378.23221
+ego-ppo 382/500 agent_steps=2048 loss=315.35458
+ego-ppo 383/500 agent_steps=2208 loss=358.09433
+ego-ppo 384/500 agent_steps=2656 loss=579.25775
+ego-ppo 385/500 agent_steps=2688 loss=828.08740
+ego-ppo 386/500 agent_steps=2528 loss=552.45789
+ego-ppo 387/500 agent_steps=2400 loss=538.83734
+ego-ppo 388/500 agent_steps=2304 loss=456.36053
+ego-ppo 389/500 agent_steps=2720 loss=648.11432
+ego-ppo 390/500 agent_steps=2624 loss=566.24188
+ego-ppo 391/500 agent_steps=2688 loss=412.93890
+ego-ppo 392/500 agent_steps=2400 loss=612.67230
+ego-ppo 393/500 agent_steps=2624 loss=650.07782
+ego-ppo 394/500 agent_steps=2720 loss=523.22339
+ego-ppo 395/500 agent_steps=3040 loss=856.83691
+ego-ppo 396/500 agent_steps=2496 loss=791.92358
+ego-ppo 397/500 agent_steps=2720 loss=666.86566
+ego-ppo 398/500 agent_steps=2816 loss=929.62561
+ego-ppo 399/500 agent_steps=2432 loss=1152.45166
+ego-ppo 400/500 agent_steps=2784 loss=707.07050
+ego-ppo 401/500 agent_steps=3136 loss=856.13483
+ego-ppo 402/500 agent_steps=2688 loss=593.82654
+ego-ppo 403/500 agent_steps=2656 loss=697.87622
+ego-ppo 404/500 agent_steps=3168 loss=809.26489
+ego-ppo 405/500 agent_steps=3200 loss=1034.70654
+ego-ppo 406/500 agent_steps=2880 loss=602.47955
+ego-ppo 407/500 agent_steps=3104 loss=610.23737
+ego-ppo 408/500 agent_steps=2976 loss=805.90253
+ego-ppo 409/500 agent_steps=2976 loss=578.65717
+ego-ppo 410/500 agent_steps=3008 loss=531.05469
+ego-ppo 411/500 agent_steps=2752 loss=558.98389
+ego-ppo 412/500 agent_steps=2656 loss=419.59460
+ego-ppo 413/500 agent_steps=2656 loss=651.29724
+ego-ppo 414/500 agent_steps=2592 loss=1016.33826
+ego-ppo 415/500 agent_steps=2976 loss=551.19397
+ego-ppo 416/500 agent_steps=2496 loss=915.37665
+ego-ppo 417/500 agent_steps=2944 loss=781.85876
+ego-ppo 418/500 agent_steps=3008 loss=398.86026
+ego-ppo 419/500 agent_steps=2752 loss=643.17920
+ego-ppo 420/500 agent_steps=2688 loss=863.21484
+ego-ppo 421/500 agent_steps=3072 loss=338.21719
+ego-ppo 422/500 agent_steps=2528 loss=549.23889
+ego-ppo 423/500 agent_steps=3040 loss=432.85083
+ego-ppo 424/500 agent_steps=2848 loss=538.76862
+ego-ppo 425/500 agent_steps=2976 loss=513.07910
+ego-ppo 426/500 agent_steps=3168 loss=630.14514
+ego-ppo 427/500 agent_steps=2816 loss=333.51816
+ego-ppo 428/500 agent_steps=3232 loss=559.25012
+ego-ppo 429/500 agent_steps=2784 loss=485.27896
+ego-ppo 430/500 agent_steps=2656 loss=580.12903
+ego-ppo 431/500 agent_steps=2912 loss=498.55930
+ego-ppo 432/500 agent_steps=2976 loss=489.94226
+ego-ppo 433/500 agent_steps=2848 loss=299.56360
+ego-ppo 434/500 agent_steps=3168 loss=326.56094
+ego-ppo 435/500 agent_steps=2432 loss=524.47058
+ego-ppo 436/500 agent_steps=2720 loss=447.40097
+ego-ppo 437/500 agent_steps=2880 loss=467.81900
+ego-ppo 438/500 agent_steps=2688 loss=403.13184
+ego-ppo 439/500 agent_steps=2592 loss=357.75836
+ego-ppo 440/500 agent_steps=2912 loss=503.98654
+ego-ppo 441/500 agent_steps=2976 loss=401.83002
+ego-ppo 442/500 agent_steps=2464 loss=485.97903
+ego-ppo 443/500 agent_steps=2784 loss=533.34369
+ego-ppo 444/500 agent_steps=2656 loss=520.39709
+ego-ppo 445/500 agent_steps=2784 loss=278.40903
+ego-ppo 446/500 agent_steps=3168 loss=427.38010
+ego-ppo 447/500 agent_steps=2592 loss=486.70920
+ego-ppo 448/500 agent_steps=3104 loss=420.86533
+ego-ppo 449/500 agent_steps=2944 loss=332.47171
+ego-ppo 450/500 agent_steps=2912 loss=367.27026
+ego-ppo 451/500 agent_steps=3264 loss=382.75836
+ego-ppo 452/500 agent_steps=3168 loss=369.46124
+ego-ppo 453/500 agent_steps=2976 loss=419.85355
+ego-ppo 454/500 agent_steps=2976 loss=394.84293
+ego-ppo 455/500 agent_steps=3424 loss=349.29538
+ego-ppo 456/500 agent_steps=4032 loss=415.81732
+ego-ppo 457/500 agent_steps=3456 loss=413.74161
+ego-ppo 458/500 agent_steps=3680 loss=274.68256
+ego-ppo 459/500 agent_steps=3296 loss=341.93155
+ego-ppo 460/500 agent_steps=3072 loss=403.24387
+ego-ppo 461/500 agent_steps=2816 loss=382.11234
+ego-ppo 462/500 agent_steps=2848 loss=365.43430
+ego-ppo 463/500 agent_steps=2720 loss=349.96881
+ego-ppo 464/500 agent_steps=2976 loss=317.41849
+ego-ppo 465/500 agent_steps=3616 loss=557.72333
+ego-ppo 466/500 agent_steps=2944 loss=303.29837
+ego-ppo 467/500 agent_steps=2784 loss=356.03378
+ego-ppo 468/500 agent_steps=2880 loss=385.11298
+ego-ppo 469/500 agent_steps=2880 loss=349.79343
+ego-ppo 470/500 agent_steps=2752 loss=373.89191
+ego-ppo 471/500 agent_steps=2752 loss=338.85342
+ego-ppo 472/500 agent_steps=3296 loss=402.21182
+ego-ppo 473/500 agent_steps=3072 loss=256.63281
+ego-ppo 474/500 agent_steps=3072 loss=274.47430
+ego-ppo 475/500 agent_steps=2976 loss=298.55383
+ego-ppo 476/500 agent_steps=2880 loss=240.06006
+ego-ppo 477/500 agent_steps=3552 loss=360.44626
+ego-ppo 478/500 agent_steps=3584 loss=343.47101
+ego-ppo 479/500 agent_steps=3328 loss=273.17944
+ego-ppo 480/500 agent_steps=3840 loss=433.54163
+ego-ppo 481/500 agent_steps=3616 loss=305.89722
+ego-ppo 482/500 agent_steps=3552 loss=266.47061
+ego-ppo 483/500 agent_steps=3680 loss=297.42224
+ego-ppo 484/500 agent_steps=3168 loss=329.21304
+ego-ppo 485/500 agent_steps=3200 loss=417.22327
+ego-ppo 486/500 agent_steps=2976 loss=372.42709
+ego-ppo 487/500 agent_steps=2784 loss=320.55008
+ego-ppo 488/500 agent_steps=3136 loss=267.66815
+ego-ppo 489/500 agent_steps=3328 loss=620.63544
+ego-ppo 490/500 agent_steps=3200 loss=488.51019
+ego-ppo 491/500 agent_steps=2720 loss=230.19327
+ego-ppo 492/500 agent_steps=2912 loss=384.09879
+ego-ppo 493/500 agent_steps=2752 loss=300.31961
+ego-ppo 494/500 agent_steps=2752 loss=211.28116
+ego-ppo 495/500 agent_steps=3264 loss=349.18585
+ego-ppo 496/500 agent_steps=3200 loss=254.13620
+ego-ppo 497/500 agent_steps=3424 loss=310.31308
+ego-ppo 498/500 agent_steps=3488 loss=394.11304
+ego-ppo 499/500 agent_steps=3264 loss=250.53117
+ego-ppo 500/500 agent_steps=3680 loss=360.79797
+models\v2\seed-0\ppo.pt
