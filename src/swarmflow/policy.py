@@ -17,6 +17,15 @@ OBSERVATION_KEYS = ("self", "neighbors", "obstacles")
 DRONE_RADIUS_M = Config().radius
 THREAT_HORIZON_S = 3.0
 THREAT_QUERIES = 4
+BASE_GAIN = 1.8  # SlotController's slot gain
+BASE_SPEED = Config().max_speed
+
+
+def slot_base(own):
+    """Pre-tanh action of SlotController (fly to the slot, no avoidance); a residual policy learns what to add."""
+    command = own[..., 6:9] + BASE_GAIN * own[..., :3]
+    command = command / command.norm(dim=-1, keepdim=True).clamp(min=BASE_SPEED)
+    return command.clamp(-0.95, 0.95).atanh()
 
 
 def stack_observations(observations):
@@ -112,8 +121,9 @@ class ActorCritic(Encoder):
     so value-loss gradients cannot overwrite the features the actor relies on."""
 
     def __init__(self, central_critic=False, separate_critic=False, init_log_std=-1.0, width=64,
-                 min_log_std=-5.0, gap_features=False, threat_features=False):
+                 min_log_std=-5.0, gap_features=False, threat_features=False, residual=False):
         super().__init__(width, gap_features, threat_features)
+        self.residual = residual
         self.central_critic = central_critic
         self.separate_critic = separate_critic
         self.width = width
@@ -131,10 +141,11 @@ class ActorCritic(Encoder):
 
     def network_spec(self):
         return {"width": self.width, "min_log_std": float(self.min_log_std), "gap_features": self.gap_features,
-                "threat_features": self.threat_features}
+                "threat_features": self.threat_features, "residual": self.residual}
 
-    def act_from_hidden(self, hidden):
-        return self.actor(hidden)
+    def act_from_hidden(self, hidden, own=None):
+        raw = self.actor(hidden)
+        return raw + slot_base(own) if self.residual else raw
 
     def value_local(self, hidden):
         return self.critic(hidden).squeeze(-1)
@@ -153,11 +164,11 @@ class ActorCritic(Encoder):
 
     def forward(self, observation, n_agents=None):
         hidden = self.encode(observation)
-        return self.act_from_hidden(hidden), self._value(self._critic_hidden(observation, hidden), n_agents)
+        return self.act_from_hidden(hidden, observation["self"]), self._value(self._critic_hidden(observation, hidden), n_agents)
 
     def act(self, observation):
         """Deterministic action in [-1, 1]: the squashed mean, as used for evaluation and viewing."""
-        return self.act_from_hidden(self.encode(observation)).tanh()
+        return self.act_from_hidden(self.encode(observation), observation["self"]).tanh()
 
     def value(self, observation, n_agents=None):
         hidden = self.critic_encoder.encode(observation) if self.separate_critic else self.encode(observation)
@@ -178,7 +189,7 @@ class ActorCritic(Encoder):
     def distribution(self, observation, n_agents=None):
         hidden = self.encode(observation)
         value = self._value(self._critic_hidden(observation, hidden), n_agents)
-        return Normal(self.act_from_hidden(hidden), self.log_std.clamp(self.min_log_std, 1).exp()), value
+        return Normal(self.act_from_hidden(hidden, observation["self"]), self.log_std.clamp(self.min_log_std, 1).exp()), value
 
     @staticmethod
     def log_probability(distribution, raw):
@@ -198,15 +209,17 @@ class ActorCritic(Encoder):
 class ActorOnly(Encoder):
     """The deployed part of ActorCritic: encoder and action head, without critic or exploration noise."""
 
-    def __init__(self, width=64, gap_features=False, threat_features=False, **_):
+    def __init__(self, width=64, gap_features=False, threat_features=False, residual=False, **_):
         super().__init__(width, gap_features, threat_features)
+        self.residual = residual
         self.width = width
         self.gap_features = gap_features
         self.threat_features = threat_features
         self.actor = nn.Linear(width, 3)
 
     def act(self, observation):
-        return self.actor(self.encode(observation)).tanh()
+        raw = self.actor(self.encode(observation))
+        return (raw + slot_base(observation["self"]) if self.residual else raw).tanh()
 
 
 class ModelController:

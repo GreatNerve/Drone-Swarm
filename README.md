@@ -98,6 +98,7 @@ make run train                     # the same with the live viewer (python -m sw
 make train-full-multi              # seeds 0 1 2; the showcase keeps the best seed
 make train-stage1                  # or one stage at a time (train-stage2, train-stage3, continue-stageN, eval-stageN)
 make showcase                      # choose the best run, test it on held-out seeds, store it in models/showcase
+python -m swarmflow practice       # no teacher, GPU simulator; then: python -m swarmflow showcase models/practice-seed0
 ```
 
 Each stage writes `models/stageN-seedS/` with `best.pt` (best validated checkpoint), `latest.pt` (for continuing), logs and settings; the next stage starts from the previous stage's `best.pt`. PPO's reported `steps` count environment advances summed over the 8 parallel environments; multiply by the drone count for agent transitions. Default training is **parameter-sharing IPPO with a separate local critic**; use `--critic central` for a MAPPO-style value head and `--failure-reset` for pre-collision restores. Checkpoints from before this pipeline (`swarmflow-v1/v2` in `runs/`) can still be viewed but not resumed.
@@ -136,6 +137,7 @@ Training realism (curriculum stages 2-4): neighbour radio with delay, packet los
 - `src/swarmflow/env.py`, `scenarios.py`, `config.py`: environment, scenarios and experiment contract.
 - `src/swarmflow/baseline.py`: predictive and slot-only controllers.
 - `src/swarmflow/policy.py`, `train.py`, `evaluate.py`: learning and measurement.
+- `src/swarmflow/gpusim.py`, `gradtrain.py`: batched GPU simulator and teacher-free training through it (`practice`).
 - `src/swarmflow/curriculum.py`: training stages, the resumable pipeline, and the showcase (best model + held-out test).
 - `src/swarmflow/shield.py`, `quantize.py`: the optional safety filter and the post-training quantization.
 - `src/swarmflow/files.py`, `awake.py`: crash-safe checkpoint and log files on every OS, and keeping the computer awake.

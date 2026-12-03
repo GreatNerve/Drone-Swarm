@@ -155,7 +155,16 @@ def main():
                           help="Also open the viewer: live training progress, then the best model")
     pipeline.add_argument("--port", type=int, default=8765, help="Viewer port for --view")
     pipeline.add_argument("--no-browser", action="store_true", help="With --view, do not open a browser window")
-    for command in (training, pipeline):
+    practice = commands.add_parser("practice", help="Train without a teacher on the GPU simulator (recommended); re-run "
+                                                    "the same command to continue after a stop")
+    practice.add_argument("--steps", dest="total_steps", type=int, default=20_000_000)
+    practice.add_argument("--envs", type=int, default=128, help="Flights at once; 128 needs about 3 GB of GPU memory")
+    practice.add_argument("--seed", type=int, default=0)
+    practice.add_argument("--scenarios", nargs="+", choices=SCENARIOS)
+    practice.add_argument("--output", help="Run folder (default: models/practice-seedN)")
+    practice.add_argument("--resume", help="Start a new run from this checkpoint's weights")
+    practice.add_argument("--device", default="auto", choices=("auto", "cpu", "mps", "cuda"))
+    for command in (training, pipeline, practice):
         command.add_argument("--allow-sleep", action="store_true",
                              help="Let the computer sleep during training (by default sleep is blocked)")
         session = command.add_mutually_exclusive_group()
@@ -217,7 +226,7 @@ def main():
     bench.add_argument("--no-filter", action="store_true", help="Skip the held-out test behind the safety filter")
     bench.add_argument("--no-figures", action="store_true")
 
-    for command in (evaluation, training, pipeline, showcase, quantize, bench, preflight):
+    for command in (evaluation, training, pipeline, practice, showcase, quantize, bench, preflight):
         command.add_argument("--workers", type=int,
                              help="Worker processes for environments, teacher labels and evaluation episodes "
                                   "(default: CPU count - 1, for training at most --envs; 0 or 1: in this process). "
@@ -279,7 +288,7 @@ def main():
                       "gps_bias", "latency", "packet_loss") if getattr(args, key, None) is not None}
         if getattr(args, "realistic_sensing", False):
             overrides = {**REALISTIC_SENSING, **overrides}
-        if args.command in ("pipeline", "train"):
+        if args.command in ("pipeline", "train", "practice"):
             budget = args.hours * 3600 if args.hours is not None else (
                 args.minutes * 60 if args.minutes is not None else None)
             if budget is not None and budget <= 0:
@@ -310,6 +319,17 @@ def main():
             finally:
                 if viewer is not None and viewer.poll() is None:
                     viewer.terminate()
+            return
+        if args.command == "practice":
+            from .awake import keep_awake
+            from .curriculum import SHOWCASE_SCENARIOS
+            from .gradtrain import grad_train
+            from .parallel import pick_device
+            with keep_awake(not args.allow_sleep):
+                best = grad_train(args.scenarios or SHOWCASE_SCENARIOS, args.output or f"models/practice-seed{args.seed}",
+                                  args.total_steps, args.envs, seed=args.seed, device=pick_device(args.device),
+                                  workers=args.workers, resume=args.resume, stop_at=stop_at)
+            print(f"Finished. Test it with: python -m swarmflow showcase {best.parent}")
             return
         if args.command == "train":
             from .awake import keep_awake
@@ -348,6 +368,8 @@ def main():
     except (ValueError, FileNotFoundError) as error:
         parser.error(str(error))
     except KeyboardInterrupt:
+        if args.command == "practice":
+            return
         if args.command in ("pipeline", "train") and stop_at is not None and time.monotonic() >= stop_at:
             _session_ended(args)
             return
