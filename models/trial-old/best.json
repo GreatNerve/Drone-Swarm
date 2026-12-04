@@ -1,0 +1,350 @@
+{
+  "score": 0.9196140733931212,
+  "plain_score": 0.9266694092256487,
+  "success_rate": 0.9972222222222222,
+  "mean_slot_rmse_m": 0.2750170073819776,
+  "events": 278,
+  "recovered_events": 276,
+  "summary": {
+    "hold": {
+      "episodes": 20,
+      "failures": 0,
+      "collisions": 0,
+      "success_rate": 1.0,
+      "mean_slot_rmse_m": 0.04591488885592439,
+      "slot_rmse_std_m": 0.00036337125097445663,
+      "slot_rmse_ci95_m": {
+        "low": 0.04575563438354777,
+        "high": 0.046074143328301
+      },
+      "min_surface_clearance_m": 0.7625426039928794,
+      "events": 0,
+      "recovered_events": 0,
+      "mean_recovery_s_conditional": null,
+      "max_recovery_s_conditional": null
+    },
+    "follow": {
+      "episodes": 20,
+      "failures": 0,
+      "collisions": 0,
+      "success_rate": 1.0,
+      "mean_slot_rmse_m": 0.04041189429680016,
+      "slot_rmse_std_m": 0.00041737317195384685,
+      "slot_rmse_ci95_m": {
+        "low": 0.04022897243904335,
+        "high": 0.04059481615455696
+      },
+      "min_surface_clearance_m": 0.7625426039928794,
+      "events": 0,
+      "recovered_events": 0,
+      "mean_recovery_s_conditional": null,
+      "max_recovery_s_conditional": null
+    },
+    "crossing": {
+      "episodes": 20,
+      "failures": 0,
+      "collisions": 0,
+      "success_rate": 1.0,
+      "mean_slot_rmse_m": 0.23670712694792906,
+      "slot_rmse_std_m": 0.012637310093252268,
+      "slot_rmse_ci95_m": {
+        "low": 0.23116858160136283,
+        "high": 0.24224567229449528
+      },
+      "min_surface_clearance_m": 0.2199028993518959,
+      "events": 20,
+      "recovered_events": 20,
+      "mean_recovery_s_conditional": 1.0278506985308684,
+      "max_recovery_s_conditional": 1.0498719513248354
+    },
+    "head_on": {
+      "episodes": 20,
+      "failures": 0,
+      "collisions": 0,
+      "success_rate": 1.0,
+      "mean_slot_rmse_m": 0.2625416559577082,
+      "slot_rmse_std_m": 0.00879206130283665,
+      "slot_rmse_ci95_m": {
+        "low": 0.2586883651975525,
+        "high": 0.26639494671786385
+      },
+      "min_surface_clearance_m": 0.1931143804001878,
+      "events": 20,
+      "recovered_events": 20,
+      "mean_recovery_s_conditional": 1.0278294330789426,
+      "max_recovery_s_conditional": 1.0574259240533639
+    },
+    "double_crossing": {
+      "episodes": 20,
+      "failures": 0,
+      "collisions": 0,
+      "success_rate": 1.0,
+      "mean_slot_rmse_m": 0.35578854522246484,
+      "slot_rmse_std_m": 0.012564916280541419,
+      "slot_rmse_ci95_m": {
+        "low": 0.3502817278632275,
+        "high": 0.3612953625817022
+      },
+      "min_surface_clearance_m": 0.13407854548721942,
+      "events": 40,
+      "recovered_events": 40,
+      "mean_recovery_s_conditional": 1.0328705448143605,
+      "max_recovery_s_conditional": 1.208416792714555
+    },
+    "multi_crossing": {
+      "episodes": 20,
+      "failures": 0,
+      "collisions": 0,
+      "success_rate": 1.0,
+      "mean_slot_rmse_m": 0.40804106082808406,
+      "slot_rmse_std_m": 0.06498080724798412,
+      "slot_rmse_ci95_m": {
+        "low": 0.37956196638918055,
+        "high": 0.43652015526698756
+      },
+      "min_surface_clearance_m": 0.13246543495570917,
+      "events": 63,
+      "recovered_events": 63,
+      "mean_recovery_s_conditional": 1.0293295155347457,
+      "max_recovery_s_conditional": 1.0675577987924232
+    },
+    "recover_crossing": {
+      "episodes": 20,
+      "failures": 1,
+      "collisions": 1,
+      "success_rate": 0.95,
+      "mean_slot_rmse_m": 0.349065998819714,
+      "slot_rmse_std_m": 0.037539701211512025,
+      "slot_rmse_ci95_m": {
+        "low": 0.3326134993619755,
+        "high": 0.36551849827745253
+      },
+      "min_surface_clearance_m": -0.02966824216884667,
+      "events": 40,
+      "recovered_events": 38,
+      "mean_recovery_s_conditional": 1.0228876524743302,
+      "max_recovery_s_conditional": 1.0493951684190925
+    },
+    "popup": {
+      "episodes": 20,
+      "failures": 0,
+      "collisions": 0,
+      "success_rate": 1.0,
+      "mean_slot_rmse_m": 0.3479541386810791,
+      "slot_rmse_std_m": 0.09132127617809674,
+      "slot_rmse_ci95_m": {
+        "low": 0.3079308247411328,
+        "high": 0.3879774526210254
+      },
+      "min_surface_clearance_m": 0.1682099987546155,
+      "events": 43,
+      "recovered_events": 43,
+      "mean_recovery_s_conditional": 1.0255715693075704,
+      "max_recovery_s_conditional": 1.0474367268590754
+    },
+    "manoeuvring": {
+      "episodes": 20,
+      "failures": 0,
+      "collisions": 0,
+      "success_rate": 1.0,
+      "mean_slot_rmse_m": 0.31662373098494123,
+      "slot_rmse_std_m": 0.05420349871017625,
+      "slot_rmse_ci95_m": {
+        "low": 0.2928680002690231,
+        "high": 0.34037946170085936
+      },
+      "min_surface_clearance_m": 0.016782868848406407,
+      "events": 32,
+      "recovered_events": 32,
+      "mean_recovery_s_conditional": 1.0298202562704843,
+      "max_recovery_s_conditional": 1.121261773705287
+    },
+    "drone_failure": {
+      "episodes": 20,
+      "failures": 0,
+      "collisions": 0,
+      "success_rate": 1.0,
+      "mean_slot_rmse_m": 0.1269086559113889,
+      "slot_rmse_std_m": 0.03781726419494293,
+      "slot_rmse_ci95_m": {
+        "low": 0.11033450911264849,
+        "high": 0.1434828027101293
+      },
+      "min_surface_clearance_m": 0.43780143568147756,
+      "events": 20,
+      "recovered_events": 20,
+      "mean_recovery_s_conditional": 1.0,
+      "max_recovery_s_conditional": 1.0
+    },
+    "turn": {
+      "episodes": 20,
+      "failures": 0,
+      "collisions": 0,
+      "success_rate": 1.0,
+      "mean_slot_rmse_m": 0.04319165023394976,
+      "slot_rmse_std_m": 0.00040276611467046056,
+      "slot_rmse_ci95_m": {
+        "low": 0.043015130201308184,
+        "high": 0.04336817026659134
+      },
+      "min_surface_clearance_m": 0.7625426039928794,
+      "events": 0,
+      "recovered_events": 0,
+      "mean_recovery_s_conditional": null,
+      "max_recovery_s_conditional": null
+    },
+    "agile_leader": {
+      "episodes": 20,
+      "failures": 0,
+      "collisions": 0,
+      "success_rate": 1.0,
+      "mean_slot_rmse_m": 0.07168508470121657,
+      "slot_rmse_std_m": 0.00021946603548721373,
+      "slot_rmse_ci95_m": {
+        "low": 0.07158889947029262,
+        "high": 0.07178126993214051
+      },
+      "min_surface_clearance_m": 0.7625426039928794,
+      "events": 0,
+      "recovered_events": 0,
+      "mean_recovery_s_conditional": null,
+      "max_recovery_s_conditional": null
+    },
+    "gust": {
+      "episodes": 20,
+      "failures": 0,
+      "collisions": 0,
+      "success_rate": 1.0,
+      "mean_slot_rmse_m": 0.056664806822570246,
+      "slot_rmse_std_m": 0.00030661585852862004,
+      "slot_rmse_ci95_m": {
+        "low": 0.05653042649765096,
+        "high": 0.056799187147489535
+      },
+      "min_surface_clearance_m": 0.7625426039928794,
+      "events": 0,
+      "recovered_events": 0,
+      "mean_recovery_s_conditional": null,
+      "max_recovery_s_conditional": null
+    },
+    "slalom": {
+      "episodes": 20,
+      "failures": 0,
+      "collisions": 0,
+      "success_rate": 1.0,
+      "mean_slot_rmse_m": 0.5738733237653749,
+      "slot_rmse_std_m": 0.05277133634421019,
+      "slot_rmse_ci95_m": {
+        "low": 0.5507452658808597,
+        "high": 0.5970013816498901
+      },
+      "min_surface_clearance_m": 0.12003716987269031,
+      "events": 0,
+      "recovered_events": 0,
+      "mean_recovery_s_conditional": null,
+      "max_recovery_s_conditional": null
+    },
+    "dense": {
+      "episodes": 20,
+      "failures": 0,
+      "collisions": 0,
+      "success_rate": 1.0,
+      "mean_slot_rmse_m": 0.8883832926611053,
+      "slot_rmse_std_m": 0.08584159189408745,
+      "slot_rmse_ci95_m": {
+        "low": 0.8507615562457983,
+        "high": 0.9260050290764122
+      },
+      "min_surface_clearance_m": 0.05416401271657212,
+      "events": 0,
+      "recovered_events": 0,
+      "mean_recovery_s_conditional": null,
+      "max_recovery_s_conditional": null
+    },
+    "pillar_field": {
+      "episodes": 20,
+      "failures": 0,
+      "collisions": 0,
+      "success_rate": 1.0,
+      "mean_slot_rmse_m": 0.5182894041017101,
+      "slot_rmse_std_m": 0.0772092608851489,
+      "slot_rmse_ci95_m": {
+        "low": 0.4844509535586952,
+        "high": 0.5521278546447249
+      },
+      "min_surface_clearance_m": 0.11759243718681817,
+      "events": 0,
+      "recovered_events": 0,
+      "mean_recovery_s_conditional": null,
+      "max_recovery_s_conditional": null
+    },
+    "canyon_run": {
+      "episodes": 20,
+      "failures": 0,
+      "collisions": 0,
+      "success_rate": 1.0,
+      "mean_slot_rmse_m": 0.14599570111162324,
+      "slot_rmse_std_m": 0.00020088741678426264,
+      "slot_rmse_ci95_m": {
+        "low": 0.14590765831935146,
+        "high": 0.14608374390389503
+      },
+      "min_surface_clearance_m": 0.6035129658804397,
+      "events": 0,
+      "recovered_events": 0,
+      "mean_recovery_s_conditional": null,
+      "max_recovery_s_conditional": null
+    },
+    "terrain_follow": {
+      "episodes": 20,
+      "failures": 0,
+      "collisions": 0,
+      "success_rate": 1.0,
+      "mean_slot_rmse_m": 0.16226517297201332,
+      "slot_rmse_std_m": 0.02483330767243563,
+      "slot_rmse_ci95_m": {
+        "low": 0.1513814960159136,
+        "high": 0.17314884992811302
+      },
+      "min_surface_clearance_m": 0.761467449055596,
+      "events": 0,
+      "recovered_events": 0,
+      "mean_recovery_s_conditional": null,
+      "max_recovery_s_conditional": null
+    }
+  },
+  "averaged": true,
+  "latest_score": 0.9225756248307581,
+  "averaged_score": 0.9266694092256487,
+  "type": "evaluation",
+  "reason": "practice",
+  "bc_coef": 0.0,
+  "environment_steps": 1003520,
+  "scenarios": [
+    "hold",
+    "follow",
+    "crossing",
+    "head_on",
+    "double_crossing",
+    "multi_crossing",
+    "recover_crossing",
+    "popup",
+    "manoeuvring",
+    "drone_failure",
+    "turn",
+    "agile_leader",
+    "gust",
+    "slalom",
+    "dense",
+    "pillar_field",
+    "canyon_run",
+    "terrain_follow"
+  ],
+  "seeds": [
+    5000,
+    5019
+  ],
+  "best": true,
+  "returned_to_best": false,
+  "checkpoint": "best.pt"
+}
