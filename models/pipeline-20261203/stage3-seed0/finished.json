@@ -1,0 +1,9 @@
+{
+  "environment_steps": 21007616,
+  "target_environment_steps": 21007616,
+  "best_score": 0.918736798941218,
+  "best_environment_steps": 18508032,
+  "updates_this_run": 1954,
+  "training_seconds_this_run": 10031.2,
+  "training_seconds_total": 10415.5
+}
