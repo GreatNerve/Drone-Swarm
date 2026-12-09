@@ -10,7 +10,7 @@ from swarmflow import Config, SwarmEnv
 from swarmflow import quantize
 from swarmflow.curriculum import model_report
 from swarmflow.files import load_torch
-from swarmflow.policy import LearnedController
+from swarmflow.policy import CHECKPOINT_FORMAT, ActorCritic, LearnedController
 from swarmflow.train import train
 
 
@@ -91,3 +91,18 @@ def test_actor_only_files_cannot_be_trained_or_requantized(checkpoint, tmp_path)
         quantize.quantize_checkpoint(path, ["int8"], tmp_path / "q", seeds=0)
     with pytest.raises(ValueError, match="Unknown"):
         quantize.quantize_checkpoint(checkpoint, ["int4"], tmp_path / "q", seeds=0)
+
+
+@pytest.mark.parametrize("slot", [False, True])
+def test_features_survive_the_fp32_actor_variant(slot):
+    torch.manual_seed(0)
+    model = ActorCritic(separate_critic=True, width=32, gap_features=True, threat_features=True,
+                        slot_features=slot).eval()
+    data = {"format": CHECKPOINT_FORMAT, "model": model.state_dict(), "network": model.network_spec(),
+            "config": {}}
+    actor = quantize.load_actor(quantize.build_variant(data, "fp32"))
+    assert actor.neighbors.threat_features is True
+    assert actor.obstacles.slot_features is slot
+    example = quantize._example_input(actor)
+    with torch.no_grad():
+        torch.testing.assert_close(actor.act(example), model.act(example))

@@ -1,3 +1,4 @@
+.env
 .venv/
 .uv-cache/
 __pycache__/
@@ -7,3 +8,6 @@ build/
 # runs/
 .DS_Store
 no-push/
+runs/v2/
+models/v2/
+runs/phase5/

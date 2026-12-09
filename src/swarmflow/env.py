@@ -1,3 +1,4 @@
+from collections import deque
 from functools import lru_cache
 import copy
 import numpy as np
@@ -6,14 +7,38 @@ from pettingzoo import ParallelEnv
 
 from .config import Config
 from .geometry import limit_norm, swept_distance
-from .scenarios import (SCENARIOS, Obstacle, crossing, formation, ground_height, make_canyon_segment,
-                        make_obstacles, make_peaks, make_terrain, target_state)
+from .scenarios import (PRACTICE_SCENARIOS, SCENARIOS, Obstacle, crossing, formation, ground_height, make_canyon_segment,
+                        make_obstacles, make_peaks, make_terrain, scenario_world, target_state)
 
 REWARD_ERROR_CAP_M = 5.0
 FAILURE_PENALTY = 100.0
+TRACKING_WEIGHT = 3.0  # linear cost per metre up to 1 m; the quadratic alone lets PPO drift 0.3-0.5 m off the slots
 OBSTACLE_MARGIN_M = 1.0
 OBSTACLE_WEIGHT = 3.0
+# Risk zones grow with closing speed: margin = base + headway x closing speed (capped), so fast objects warn earlier.
+OBSTACLE_HEADWAY_S = 0.5
+GROUND_MARGIN_M = 0.2  # below the 0.22 m a slot keeps from the ground
+GROUND_HEADWAY_S = 0.25
+NEIGHBOR_MARGIN_M = 0.45
+NEIGHBOR_HEADWAY_S = 0.25
+CLOSING_SPEED_CAP_M_S = 4.0
 RECOVERY_WINDOW_S = 5.0
+FAILED_DRIFT_M_S = 0.15
+ARRAY_STATE = ("positions", "velocities", "commands", "accelerations", "returns", "guide_position", "guide_velocity",
+               "culprits", "disabled", "drift", "gps_bias", "gps_offset", "heard_positions", "heard_velocities",
+               "heard_step")
+
+
+def closing_speed(offset, relative_velocity):
+    """Rate (m/s) at which the centre distance shrinks; negative when moving apart."""
+    distance = np.linalg.norm(offset, axis=-1)
+    return -np.sum(offset * relative_velocity, axis=-1) / np.maximum(distance, 1e-9)
+
+
+def closing_risk(gap, closing, base, headway):
+    """(1 - gap / margin)² in [0, 1], with margin = base + headway · closing speed (capped; receding counts as 0)."""
+    margin = base + headway * np.clip(closing, 0.0, CLOSING_SPEED_CAP_M_S)
+    return np.clip(1.0 - gap / margin, 0.0, 1.0) ** 2
 
 
 class SwarmEnv(ParallelEnv):
@@ -21,7 +46,7 @@ class SwarmEnv(ParallelEnv):
 
     def __init__(self, config=None, scenario="crossing", render_mode=None):
         self.config = config or Config()
-        if scenario not in SCENARIOS:
+        if scenario not in SCENARIOS + PRACTICE_SCENARIOS:
             raise ValueError(f"Unknown scenario {scenario!r}. Choose from {SCENARIOS}")
         self.scenario = scenario
         self.render_mode = render_mode
@@ -49,7 +74,18 @@ class SwarmEnv(ParallelEnv):
         return spaces.Box(-1., 1., (3,), np.float32)
 
     def _terrain_world(self):
-        return "hills" if self.scenario == "terrain_follow" else self.config.world
+        return scenario_world(self.scenario, self.config.world)
+
+    def _height_above_ground(self, z):
+        """Height (m) over the ground below each drone, as a downward range sensor measures it."""
+        return z - ground_height(self.positions[:, 0], self.positions[:, 1], self._terrain_world(), self.peaks)
+
+    def _ground_risk(self):
+        ahead = self.positions[:, :2] + 0.05 * self.velocities[:, :2]
+        rise = (ground_height(ahead[:, 0], ahead[:, 1], self._terrain_world(), self.peaks)
+                - ground_height(self.positions[:, 0], self.positions[:, 1], self._terrain_world(), self.peaks)) / 0.05
+        return closing_risk(self._height_above_ground(self.positions[:, 2]) - self.config.radius,
+                            rise - self.velocities[:, 2], GROUND_MARGIN_M, GROUND_HEADWAY_S)
 
     def _min_fly_z(self, x, y):
         floor = ground_height(np.asarray(x), np.asarray(y), self._terrain_world(), getattr(self, "peaks", ()))
@@ -66,18 +102,31 @@ class SwarmEnv(ParallelEnv):
         target, velocity = self.target(time)
         slots = target - np.array([self.config.stand_off, 0., 0.]) + self.offsets
         if self._terrain_world() == "hills":
-            # Short look-ahead: climb late and stay close to the ridge, not high early.
-            speed = float(np.linalg.norm(velocity[:2]))
-            if speed >= 0.3:
-                vx, vy = float(velocity[0]), float(velocity[1])
-            else:
-                vx, vy = float(max(self.config.target_speed, 1.2)), 0.0
-            look = (0.0, 1.0, 2.0, 3.2)
-            for i in range(len(slots)):
-                need = max(self._min_fly_z(slots[i, 0] + t * vx,
-                                           slots[i, 1] + t * vy) for t in look)
-                slots[i, 2] = max(slots[i, 2], need)
+            slots[:, 2] = self._climbed(slots, velocity)
         return slots
+
+    def _climbed(self, slots, velocity):
+        # Short look-ahead: climb late and stay close to the ridge, not high early.
+        speed = float(np.linalg.norm(velocity[:2]))
+        if speed >= 0.3:
+            vx, vy = float(velocity[0]), float(velocity[1])
+        else:
+            vx, vy = float(max(self.config.target_speed, 1.2)), 0.0
+        look = (0.0, 1.0, 2.0, 3.2)
+        return np.array([max(slot[2], *(self._min_fly_z(slot[0] + t * vx, slot[1] + t * vy) for t in look))
+                         for slot in slots])
+
+    def slot_velocity(self):
+        """The leader's velocity, plus over hills how fast each slot climbs one response time ahead."""
+        c = self.config
+        target, velocity = self.target()
+        result = np.tile(velocity, (c.drones, 1))
+        if self._terrain_world() == "hills":
+            flat = target - np.array([c.stand_off, 0., 0.]) + self.offsets
+            level = np.array([velocity[0], velocity[1], 0.])
+            before, after = (self._climbed(flat + t * level, velocity) for t in (c.response_time, c.response_time + c.dt))
+            result[:, 2] += (after - before) / c.dt
+        return result
 
     def reset(self, seed=None, options=None):
         if seed is not None:
@@ -88,7 +137,7 @@ class SwarmEnv(ParallelEnv):
         self.steps = 0
         self.guide_position = np.array([2., 0., self.config.altitude])
         self.guide_velocity = np.zeros(3)
-        world = "hills" if self.scenario == "terrain_follow" else self.config.world
+        world = self._terrain_world()
         self.peaks = make_peaks(world, self.config, self.rng, 2.0, 22.0)
         self._peaks_built_to = 22.0
         self.positions = self.slots() + self.rng.uniform(-0.07, 0.07, (self.config.drones, 3))
@@ -97,6 +146,14 @@ class SwarmEnv(ParallelEnv):
         self.accelerations = np.zeros_like(self.positions)
         self.obstacle_list = make_obstacles(self.scenario, self.config, self.rng)
         self.obstacle_list.extend(make_terrain(world, self.config, self.rng, self.peaks))
+        self.disabled = np.zeros(self.config.drones, dtype=bool)
+        self.failed_drone, self.failure_time, self.drift = None, None, np.zeros(3)
+        if self.scenario == "drone_failure":
+            self.failed_drone = int(self.rng.integers(self.config.drones))
+            self.failure_time = float(self.rng.uniform(4.0, 8.0))
+            angle = float(self.rng.uniform(0, 2 * np.pi))
+            self.drift = np.array([np.cos(angle), np.sin(angle), 0.]) * float(self.rng.uniform(0, FAILED_DRIFT_M_S))
+        self._reset_sensing()
         self._last_stream = 0.0
         self._canyon_built_to = 22.0
         self.events = {}
@@ -186,18 +243,53 @@ class SwarmEnv(ParallelEnv):
             self.guide_velocity = limit_norm(command, self.config.max_speed)
         self.last_observations = self._observe()
 
-    def _object_rows(self, positions, velocities, radii, own, count):
+    def _reset_sensing(self):
+        c, n = self.config, self.config.drones
+        self.sensor_rng = np.random.default_rng(None if self.seed_value is None else [self.seed_value, 7])
+        self.delay = int(round(c.latency / c.dt))
+        self.gps_bias = self.sensor_rng.normal(0, c.gps_bias, (n, 3)) if c.gps_bias > 0 else np.zeros((n, 3))
+        self.gps_offset = self.gps_bias.copy()
+        message = (0, self.positions + self.gps_offset, self.velocities.copy())
+        self.history = deque([message] * (self.delay + 1), maxlen=self.delay + 1)
+        self.heard_positions = np.broadcast_to(message[1], (n, n, 3)).copy()  # [receiver, sender]
+        self.heard_velocities = np.broadcast_to(message[2], (n, n, 3)).copy()
+        self.heard_step = np.zeros((n, n), dtype=int)
+
+    def _sense(self):
+        """GPS fix of every drone and one radio broadcast; observations read them, physics never does.
+
+        Each drone knows itself by its GPS fix (true position + drifting bias + white noise) and its
+        neighbours by the fixes they broadcast `delay` steps ago; a lost packet leaves the last one received.
+        """
+        c, n = self.config, self.config.drones
+        if c.gps_bias > 0:
+            keep = np.exp(-c.dt / c.gps_tau)  # Ornstein-Uhlenbeck bias with stationary spread gps_bias
+            self.gps_bias = keep * self.gps_bias + c.gps_bias * np.sqrt(1 - keep ** 2) * self.sensor_rng.normal(
+                size=(n, 3))
+        self.gps_offset = self.gps_bias + (self.sensor_rng.normal(0, c.gps_noise, (n, 3)) if c.gps_noise > 0 else 0.)
+        self.history.append((self.steps, self.positions + self.gps_offset, self.velocities.copy()))
+        sent, positions, velocities = self.history[0]
+        heard = (self.sensor_rng.random((n, n)) >= c.packet_loss if c.packet_loss > 0
+                 else np.ones((n, n), dtype=bool))
+        self.heard_positions[heard] = np.broadcast_to(positions, (n, n, 3))[heard]
+        self.heard_velocities[heard] = np.broadcast_to(velocities, (n, n, 3))[heard]
+        self.heard_step[heard] = sent
+
+    def _object_rows(self, positions, velocities, radii, own, count, origin=None, clean=False):
         rows = np.zeros((count, 8), dtype=np.float32)
         if len(positions) == 0:
             return rows
-        rel = np.asarray(positions) - self.positions[own]
+        rel = np.asarray(positions) - (self.positions[own] if origin is None else origin)
         distances = np.linalg.norm(rel, axis=1)
         indices = np.argsort(distances, kind="stable")
         indices = indices[distances[indices] <= self.config.sensor_range][:count]
         for k, j in enumerate(indices):
-            if self.rng.random() < self.config.dropout:
+            if clean:  # no random draws, so computing clean rows never shifts the noise sequence
+                rows[k, :3] = rel[j]
+            elif self.rng.random() < self.config.dropout:
                 continue
-            rows[k, :3] = rel[j] + self.rng.normal(0, self.config.noise, 3)
+            else:
+                rows[k, :3] = rel[j] + self.rng.normal(0, self.config.noise, 3)
             rows[k, 3:6] = velocities[j] - self.velocities[own]
             rows[k, 6:] = [radii[j], 1.]
         return rows
@@ -237,24 +329,49 @@ class SwarmEnv(ParallelEnv):
             rows[slot, 7] = 1.0
         return rows
 
-    def _observe(self):
+    def sensing_realism(self):
+        c = self.config
+        return max(c.noise, c.dropout, c.gps_noise, c.gps_bias, c.latency, c.packet_loss) > 0
+
+    def clean_observations(self):
+        """Observations of the current state with perfect sensing (true positions, every neighbour heard now,
+        no row noise or dropout), e.g. for a privileged teacher; they draw no random numbers."""
+        return self._observe(clean=True) if self.sensing_realism() else self.last_observations
+
+    def _observe(self, clean=False):
         result = {}
         active = self.active_obstacles()
         positions = np.array([o.position(self.time) for o in active]).reshape(-1, 3)
-        velocities = np.array([o.velocity for o in active]).reshape(-1, 3)
+        velocities = np.array([o.velocity_at(self.time) for o in active]).reshape(-1, 3)
         radii = np.array([o.radius for o in active])
-        slots = self.slots()
+        slots, slot_velocity = self.slots(), self.slot_velocity()
+        c = self.config
+        estimates = self.positions if clean else self.positions + self.gps_offset
+        fresh = (self.steps - self.heard_step) * c.dt <= self.delay * c.dt + c.stale_after + 1e-9
+        if clean:
+            fresh = np.ones_like(fresh)
+            heard_positions = np.broadcast_to(self.positions, (c.drones, c.drones, 3))
+            heard_velocities = np.broadcast_to(self.velocities, (c.drones, c.drones, 3))
+        else:
+            heard_positions, heard_velocities = self.heard_positions, self.heard_velocities
+        heights = self._height_above_ground(estimates[:, 2])
         for i, agent in enumerate(self.possible_agents):
-            others = np.arange(self.config.drones) != i
-            own = np.concatenate((slots[i] - self.positions[i], self.velocities[i], self.target()[1],
-                                  self.commands[i], self.offsets[i], [self.positions[i, 2],
-                                  max(0., 1 - self.time / self.config.duration)]))
-            obstacles = self._object_rows(positions, velocities, radii, i, self.config.obstacles)
-            if self.config.rays > 0:
-                obstacles = self._fill_ray_rows(obstacles, i, positions, radii)
+            others = (np.arange(c.drones) != i) & ~self.disabled & fresh[i]
+            own = np.concatenate((slots[i] - estimates[i], self.velocities[i], slot_velocity[i],
+                                  self.commands[i], self.offsets[i], [heights[i],
+                                  max(0., 1 - self.time / c.duration)]))
+            sensed = (positions, velocities, radii)
+            failed = self.disabled & (np.arange(c.drones) != i)
+            if failed.any():  # a failed drone is silent on the radio and sensed as an object
+                sensed = (np.vstack((positions, self.positions[failed])),
+                          np.vstack((velocities, self.velocities[failed])),
+                          np.concatenate((radii, np.full(failed.sum(), c.radius))))
+            obstacles = self._object_rows(*sensed, i, c.obstacles, clean=clean)
+            if c.rays > 0:
+                obstacles = self._fill_ray_rows(obstacles, i, sensed[0], sensed[2])
             result[agent] = {"self": own.astype(np.float32),
-                "neighbors": self._object_rows(self.positions[others], self.velocities[others],
-                    np.full(np.sum(others), self.config.radius), i, self.config.neighbors),
+                "neighbors": self._object_rows(heard_positions[i, others], heard_velocities[i, others],
+                    np.full(np.sum(others), c.radius), i, c.neighbors, origin=estimates[i], clean=clean),
                 "obstacles": obstacles}
         return result
 
@@ -270,17 +387,38 @@ class SwarmEnv(ParallelEnv):
             lo, hi = max(start, obstacle.start), min(end, obstacle.end)
             if lo >= hi:
                 continue
-            alpha, beta = (lo - start) / (end - start), (hi - start) / (end - start)
-            p0 = before + alpha * (after - before)
-            p1 = before + beta * (after - before)
-            dist = swept_distance(p0 - obstacle.position(lo), p1 - obstacle.position(hi))
-            clearance = np.minimum(clearance, dist - c.radius - obstacle.radius)
+            # Split at velocity changes so each piece is linear for both bodies.
+            cuts = [lo, *(at for at, _ in obstacle.turns if lo < at < hi), hi]
+            for t0, t1 in zip(cuts, cuts[1:]):
+                p0 = before + (t0 - start) / (end - start) * (after - before)
+                p1 = before + (t1 - start) / (end - start) * (after - before)
+                dist = swept_distance(p0 - obstacle.position(t0), p1 - obstacle.position(t1))
+                clearance = np.minimum(clearance, dist - c.radius - obstacle.radius)
         return clearance
+
+    def _settle(self, event, settled):
+        if settled and not self.failure:
+            if event["settled_since_s"] is None:
+                event["settled_since_s"] = self.time
+        else:
+            event["settled_since_s"] = None
+        if event["settled_since_s"] is not None and self.time - event["settled_since_s"] + 1e-9 >= self.config.recovery_hold:
+            event["recovery_s"] = max(0., self.time - event["measured_from_s"])
 
     def _update_recovery(self):
         c = self.config
-        settled = (np.max(np.linalg.norm(self.positions - self.slots(), axis=1)) <= c.recovery_position and
-                   np.max(np.linalg.norm(self.velocities - self.target()[1], axis=1)) <= c.recovery_velocity)
+        healthy = ~self.disabled
+        settled = (np.max(np.linalg.norm(self.positions - self.slots(), axis=1)[healthy]) <= c.recovery_position and
+                   np.max(np.linalg.norm(self.velocities - self.target()[1], axis=1)[healthy]) <= c.recovery_velocity)
+        if self.failed_drone is not None and self.disabled[self.failed_drone]:
+            event = self.events.setdefault("drone-failure", {"start_s": self.failure_time, "clear_s": None,
+                     "measured_from_s": None, "recovery_s": None, "settled_since_s": None})
+            # Measured from when the failed drone is two spacings from every healthy slot (the swarm has passed it).
+            if event["clear_s"] is None and np.min(np.linalg.norm(
+                    self.slots()[healthy] - self.positions[self.failed_drone], axis=1)) >= 2 * c.spacing:
+                event["clear_s"] = event["measured_from_s"] = self.time
+            if event["clear_s"] is not None and event["recovery_s"] is None:
+                self._settle(event, settled)
         for obj in self.obstacle_list:
             if not obj.recovery or self.time < obj.start:
                 continue
@@ -296,13 +434,7 @@ class SwarmEnv(ParallelEnv):
                 event["measured_from_s"] = max(event["measured_from_s"], max(overlapping))
                 event["settled_since_s"] = None
                 continue
-            if settled and not self.failure:
-                if event["settled_since_s"] is None:
-                    event["settled_since_s"] = self.time
-            else:
-                event["settled_since_s"] = None
-            if event["settled_since_s"] is not None and self.time - event["settled_since_s"] + 1e-9 >= c.recovery_hold:
-                event["recovery_s"] = max(0., self.time - event["measured_from_s"])
+            self._settle(event, settled)
 
     def step(self, actions):
         if not self.agents:
@@ -315,8 +447,11 @@ class SwarmEnv(ParallelEnv):
         if np.any(np.abs(commands) > 1 + 1e-6):
             raise ValueError("Actions must lie in [-1, 1]")
         c = self.config
+        if self.failed_drone is not None and self.time + 1e-9 >= self.failure_time:
+            self.disabled[self.failed_drone] = True
         previous = self.commands.copy()
         self.commands = limit_norm(commands * c.max_speed, c.max_speed)
+        self.commands[self.disabled] = self.drift  # a failed drone ignores its action and drifts
         h = c.dt / c.substeps
         for sub in range(c.substeps):
             t0 = self.time + sub * h
@@ -343,8 +478,8 @@ class SwarmEnv(ParallelEnv):
                 self.collision = True
                 self.failure = "collision"
                 self.culprits |= clearance <= 0
-            world = "hills" if self.scenario == "terrain_follow" else c.world
-            floor = c.radius + ground_height(self.positions[:, 0], self.positions[:, 1], world, self.peaks)
+            floor = c.radius + ground_height(self.positions[:, 0], self.positions[:, 1], self._terrain_world(),
+                                             self.peaks)
             grounded = self.positions[:, 2] <= floor
             outside = (self.positions[:, 2] >= 10 - c.radius) | np.any(np.abs(self.positions[:, :2]) >= 60 - c.radius,
                                                                       axis=1)
@@ -360,24 +495,36 @@ class SwarmEnv(ParallelEnv):
         errors = np.linalg.norm(self.positions - self.slots(), axis=1)
         velocity_error = np.linalg.norm(self.velocities - self.target()[1], axis=1)
         differences = np.linalg.norm(self.commands - previous, axis=1) / c.dt
-        self.error_integral += float(np.mean(errors ** 2)) * c.dt
-        self.centroid_integral += float(np.linalg.norm(self.positions.mean(axis=0) - self.slots().mean(axis=0)) ** 2) * c.dt
-        self.smoothness_integral += float(np.mean(differences ** 2)) * c.dt
-        pair = np.linalg.norm(self.positions[:, None] - self.positions[None, :], axis=-1)
+        healthy = ~self.disabled
+        self.error_integral += float(np.mean(errors[healthy] ** 2)) * c.dt
+        self.centroid_integral += float(np.linalg.norm(self.positions[healthy].mean(axis=0)
+                                                       - self.slots()[healthy].mean(axis=0)) ** 2) * c.dt
+        self.smoothness_integral += float(np.mean(differences[healthy] ** 2)) * c.dt
+        offset = self.positions[:, None] - self.positions[None, :]
+        pair = np.linalg.norm(offset, axis=-1)
         np.fill_diagonal(pair, np.inf)
-        proximity = np.maximum(0, 0.45 - (pair.min(axis=1) - 2 * c.radius)) ** 2
-        danger = np.zeros(c.drones)
+        closing = closing_speed(offset, self.velocities[:, None] - self.velocities[None, :])
+        proximity = NEIGHBOR_MARGIN_M ** 2 * closing_risk(pair - 2 * c.radius, closing, NEIGHBOR_MARGIN_M,
+                                                          NEIGHBOR_HEADWAY_S).max(axis=1)
+        danger = self._ground_risk()
         for obj in self.active_obstacles():
-            gap = np.linalg.norm(self.positions - obj.position(self.time), axis=1) - obj.radius - c.radius
-            danger += np.maximum(0, 1 - gap / OBSTACLE_MARGIN_M) ** 2
+            offset = self.positions - obj.position(self.time)
+            gap = np.linalg.norm(offset, axis=1) - obj.radius - c.radius
+            closing = closing_speed(offset, self.velocities - obj.velocity_at(self.time))
+            danger += closing_risk(gap, closing, OBSTACLE_MARGIN_M, OBSTACLE_HEADWAY_S)
+        for f in np.flatnonzero(self.disabled):
+            offset = self.positions - self.positions[f]
+            gap = np.linalg.norm(offset, axis=1) - 2 * c.radius
+            gap[f] = np.inf
+            closing = closing_speed(offset, self.velocities - self.velocities[f])
+            danger += closing_risk(gap, closing, OBSTACLE_MARGIN_M, OBSTACLE_HEADWAY_S)
         reward = self._reward(errors, velocity_error, proximity, danger, differences)
         self.returns += reward
         self._update_recovery()
         if self.continuous and not self.failure:
             self._maybe_stream_world()
-            self.last_observations = self._observe()
-        else:
-            self.last_observations = self._observe()
+        self._sense()
+        self.last_observations = self._observe()
         terminated = bool(self.failure)
         truncated = (not self.continuous) and (not terminated) and self.time >= c.duration - 1e-9
         agents = self.agents[:]
@@ -394,18 +541,23 @@ class SwarmEnv(ParallelEnv):
 
         Every cost is capped, so even a badly drifted drone earns more (discounted) by staying
         alive than by ending the episode: ending early can never be the easiest way out.
+        proximity (nearest-neighbour risk, at most 0.45²) and danger (summed object risk, capped at 2) use
+        closing_risk, whose zone widens with closing speed but whose value stays in [0, 1], so the bound holds.
         The failure penalty goes to the drones that collided, grounded or left the world; the
         episode still ends for the whole team.
+        drone_failure: the failed drone stays in the physics (it can be hit) but earns 0, is never penalised and
+        is left out of slot metrics and recovery; its slot stays empty and the others keep their own slots.
         """
         c = self.config
         capped = np.minimum(errors, REWARD_ERROR_CAP_M)
         tracking = np.where(capped <= 1.0, capped ** 2, 2.0 * capped - 1.0)
-        cost = (tracking + 0.12 * np.minimum(velocity_error, 3.0) ** 2 + 6 * proximity
+        cost = (tracking + TRACKING_WEIGHT * np.minimum(errors, 1.0) + 0.12 * np.minimum(velocity_error, 3.0) ** 2 + 6 * proximity
                 + OBSTACLE_WEIGHT * np.minimum(danger, 2.0)
                 + 0.005 * np.sum(self.commands ** 2, axis=1) + 0.001 * np.minimum(differences, 20.0) ** 2)
         reward = c.dt * (1.0 - cost)
         if self.failure:
-            reward -= np.where(self.culprits, FAILURE_PENALTY, 0.0)
+            reward -= np.where(self.culprits & ~self.disabled, FAILURE_PENALTY, 0.0)
+        reward[self.disabled] = 0.0
         return reward
 
     def summary(self):
@@ -416,7 +568,7 @@ class SwarmEnv(ParallelEnv):
                 "slot_rmse_m": float(np.sqrt(self.error_integral / duration)),
                 "centroid_rmse_m": float(np.sqrt(self.centroid_integral / duration)),
                 "command_derivative_rms_m_s2": float(np.sqrt(self.smoothness_integral / duration)),
-                "mean_return": float(np.mean(self.returns)),
+                "mean_return": float(np.mean(self.returns)), "failed_drone": self.failed_drone,
                 "events": [{"name": k, **{p: v for p, v in e.items() if p != "settled_since_s"}}
                            for k, e in self.events.items()]}
 
@@ -426,35 +578,37 @@ class SwarmEnv(ParallelEnv):
                 "accelerations": self.accelerations.tolist(), "slots": self.slots().tolist(),
                 "target": self.target()[0].tolist(), "target_velocity": self.target()[1].tolist(),
                 "geometry": self.config.geometry,
-                "world": "hills" if self.scenario == "terrain_follow" else self.config.world,
+                "world": self._terrain_world(),
                 "radius": self.config.radius,
                 "peaks": [{"x": p[0], "y": p[1], "height": p[2], "width": p[3]} for p in self.peaks],
                 "obstacles": [{"position": o.position(self.time).tolist(), "radius": o.radius,
-                               "velocity": o.velocity.tolist(), "name": o.name} for o in self.active_obstacles()],
+                               "velocity": o.velocity_at(self.time).tolist(), "name": o.name} for o in self.active_obstacles()],
                 "metrics": self.summary()}
 
     def capture_state(self):
         state = {key: getattr(self, key) for key in
                  ("time", "steps", "collision", "failure", "min_clearance",
-                  "error_integral", "centroid_integral", "smoothness_integral", "seed_value")}
-        for key in ("positions", "velocities", "commands", "accelerations", "returns",
-                    "guide_position", "guide_velocity", "culprits"):
+                  "error_integral", "centroid_integral", "smoothness_integral", "seed_value",
+                  "failed_drone", "failure_time")}
+        for key in ARRAY_STATE:
             state[key] = getattr(self, key).copy()
-        for key in ("obstacle_list", "events", "last_observations", "peaks"):
+        for key in ("obstacle_list", "events", "last_observations", "peaks", "history"):
             state[key] = copy.deepcopy(getattr(self, key))
         state["agents"] = self.agents[:]
+        state["sensor_rng"] = copy.deepcopy(self.sensor_rng.bit_generator.state)
         return state
 
     def restore_state(self, state):
         for key in ("time", "steps", "collision", "failure", "min_clearance",
-                    "error_integral", "centroid_integral", "smoothness_integral", "seed_value"):
+                    "error_integral", "centroid_integral", "smoothness_integral", "seed_value",
+                    "failed_drone", "failure_time"):
             setattr(self, key, state[key])
-        for key in ("positions", "velocities", "commands", "accelerations", "returns",
-                    "guide_position", "guide_velocity", "culprits"):
+        for key in ARRAY_STATE:
             setattr(self, key, np.array(state[key], copy=True))
-        for key in ("obstacle_list", "events", "last_observations", "peaks"):
+        for key in ("obstacle_list", "events", "last_observations", "peaks", "history"):
             setattr(self, key, copy.deepcopy(state[key]))
         self.agents = list(state["agents"])
+        self.sensor_rng.bit_generator.state = copy.deepcopy(state["sensor_rng"])
 
     def close(self):
         pass

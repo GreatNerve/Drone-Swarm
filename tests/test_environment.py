@@ -178,3 +178,22 @@ def test_hills_auto_climb_and_hard_contact_still_ends():
     env.step({agent: np.zeros(3) for agent in env.agents})
     assert env.failure == "terrain"
     assert not env.agents
+
+
+def test_multi_crossing_objects_overlap_in_time():
+    for seed in range(10):
+        env = SwarmEnv(Config(), "multi_crossing")
+        env.reset(seed=seed)
+        objects = [o for o in env.obstacle_list if o.recovery]
+        assert 2 <= len(objects) <= 4
+        starts = [o.start for o in objects]
+        gaps = np.diff(starts)
+        assert np.all(gaps >= .4 - 1e-9) and np.all(gaps <= 4.0 + 1e-9) and np.all(gaps > 0)
+        assert any(later.start < earlier.end for earlier, later in zip(objects, objects[1:]))
+
+
+def test_baseline_survives_multi_crossing():
+    config = Config()
+    for seed in range(3):
+        result, _ = run_episode(config, "multi_crossing", seed, PredictiveController(config))
+        assert result["failure"] is None

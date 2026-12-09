@@ -37,7 +37,7 @@ VARIANTS = {
                        "description": "8-bit weights per channel; the final action layer stays float32"},
 }
 DEFAULT_VARIANTS = ("fp32", "fp16", "int8", "int8-dynamic")
-ACTOR_PREFIXES = ("own.", "neighbors.", "obstacles.", "trunk.", "actor.")
+ACTOR_PREFIXES = ("own.", "neighbors.", "obstacles.", "trunk.", "actor.", "recall.", "remember.")
 SAMPLE_SEED_START = 7000  # observations for the action-error check; not a training, selection or test seed
 
 
@@ -75,14 +75,18 @@ def build_variant(data, name, source=None):
         if settings["precision"] == "fp16":
             weights[key] = value.half()
         elif (settings["precision"] == "int8" and value.dim() == 2
-              and not (settings["keep_head"] and key.startswith("actor."))):
+              and not (settings["keep_head"] and key.startswith(("actor.", "remember.")))):
             weights[key], scales[key] = _quantize(value, settings["per_channel"])
         else:
             weights[key] = value
     network = data.get("network") or {"width": 64}
     return {"format": ACTOR_FORMAT, "variant": name, "precision": settings["precision"],
             "settings": {k: v for k, v in settings.items() if k != "description"},
-            "network": {"width": int(network.get("width", 64)), "gap_features": bool(network.get("gap_features"))},
+            "network": {"width": int(network.get("width", 64)), "gap_features": bool(network.get("gap_features")),
+                        "threat_features": bool(network.get("threat_features")),
+                        "residual": bool(network.get("residual")), "memory": int(network.get("memory") or 0),
+                        "slot_features": bool(network.get("slot_features")),
+                        "quiet": float(network.get("quiet") or 0.0), "hold": int(network.get("hold") or 0)},
             "config": data["config"], "weights": weights, "scales": scales,
             "source_checkpoint": portable_path(source) if source else None,
             "last_trained_at": data.get("last_trained_at"),
@@ -207,7 +211,7 @@ def _metrics(report):
 
 
 def quantize_checkpoint(checkpoint, variants=DEFAULT_VARIANTS, output=None, seeds=20, seed_start=1000,
-                        scenarios=None, safety_filter=False):
+                        scenarios=None, safety_filter=False, workers=0):
     """Build each preset from `checkpoint`, check it against the original and write report.json + QUANTIZATION.md."""
     from .curriculum import SHOWCASE_SCENARIOS
     from .evaluate import evaluate
@@ -243,11 +247,12 @@ def quantize_checkpoint(checkpoint, variants=DEFAULT_VARIANTS, output=None, seed
                "compute": getattr(controller.model, "compute", "float32")}
         if seeds:
             report = evaluate(config, scenarios, seed_range, "learned", str(path), str(folder / "evaluation.json"),
-                              quiet=True)
+                              quiet=True, workers=workers)
             row.update(_metrics(report))
             if safety_filter:
                 filtered = evaluate(config, scenarios, seed_range, "learned", str(path),
-                                    str(folder / "evaluation_filter.json"), safety_filter=True, quiet=True)
+                                    str(folder / "evaluation_filter.json"), safety_filter=True, quiet=True,
+                                    workers=workers)
                 row["with_filter"] = _metrics(filtered)
         rows.append(row)
         result = (f"  failures {row['failures']}/{row['episodes']}, recovered {row['recovered_within_limit']}/"

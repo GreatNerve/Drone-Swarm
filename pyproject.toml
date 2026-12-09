@@ -11,15 +11,18 @@ dependencies = ["numpy>=1.26,<3", "gymnasium>=1.0,<2", "pettingzoo>=1.24,<2", "t
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<9"]
+report = ["matplotlib>=3.7,<4"]  # figures for `swarmflow benchmark` (optional)
 
 [project.scripts]
 swarmflow = "swarmflow.cli:main"
+swarmv2 = "swarmv2.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
 swarmflow = ["web/*.html", "web/*.js", "web/*.css"]
+swarmv2 = ["viewer/web/*.html", "viewer/web/*.js", "viewer/web/*.css", "viewer/web/vendor/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

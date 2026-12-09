@@ -11,10 +11,16 @@ from .files import (local_path, portable_path, read_json, read_jsonl, rename_wit
 
 MODELS_DIR = Path("models")
 SHOWCASE_DIR = MODELS_DIR / "showcase"
+# The no-teacher comparison (same curriculum, pure PPO) lives in its own folder so status/showcase never mix it in.
+NO_TEACHER_DIR = MODELS_DIR / "noteacher"
+NO_TEACHER = {"clone_steps": 0, "dagger_rounds": 0, "bc_coef": 0.0}
 TEST_SEED_START = 100000
-# Slalom (static spheres sitting on the formation slots) is left out of the learned-policy benchmark;
-# the baseline tests still cover it, and `swarmflow eval --scenarios slalom` tests a model on it.
-SHOWCASE_SCENARIOS = ("hold", "follow", "crossing", "head_on", "double_crossing", "turn", "gust")
+OVERLAP_TEST_SEEDS = 100  # rare failures: run 4 flew 60/60 cleanly, then failed 8 of 300
+# The last five fly static obstacles or their own world (scenarios.SCENARIO_WORLDS). Static obstacles may sit on
+# formation slots, so these are judged on zero crashes; the slot-RMSE check covers evaluate.FORMATION_SCENARIOS only.
+SHOWCASE_SCENARIOS = ("hold", "follow", "crossing", "head_on", "double_crossing", "multi_crossing", "recover_crossing",
+                      "popup", "manoeuvring", "drone_failure", "turn", "agile_leader", "gust",
+                      "slalom", "dense", "pillar_field", "canyon_run", "terrain_follow")
 
 
 @dataclass(frozen=True)
@@ -29,6 +35,7 @@ class Stage:
     lr: float = 3e-4
     failure_reset: bool = False
     hard_weight: float = 1.0
+    init_log_std: float | None = None
 
 
 # Version 2: every stage clones the teacher on its own scenarios, keeps that data as an imitation
@@ -41,44 +48,69 @@ class Stage:
 # chosen model kept 5 cm in head-on and grazed on the test), and every run can be stopped and continued
 # exactly (training.md Part F). Cloning stays at v4's 3 DAgger rounds until more rounds with near-object
 # emphasis (--dagger-rounds 5 --hard-weight 3) are shown to help.
-PIPELINE_VERSION = 5
+# Version 6: overlapping multi-object crossings (stages 2-3) and per-object gap, closing-speed and
+# closest-approach features pooled by four attention queries, so several threats are seen at once.
+# Version 7: harder scenarios: recover_crossing, popup, manoeuvring objects and an agile (braking, weaving) leader.
+# Version 8: GPS bias/noise, broadcast latency and packet loss randomised per training episode, and drone_failure.
+# Version 9: stage 3 adds static obstacles and worlds (slalom, dense, pillars, canyon, hills) with a budget scaled to
+# 18 scenarios, and the teacher labels from clean observations of the noisy states the student sees.
+# Version 10: imitation fades to 0 by 60% of each stage's PPO (then pure PPO), and closing-speed-aware risk rewards.
+# Version 11: 16 environments x 128 steps per update (was 8 x 256: the same 16,384 samples, but twice the parallel
+# work for worker processes); every environment and cloning lane has its own random stream (train.py).
+# Version 12: staggered episodes, 64 environments (PPO batches covered one flight phase), a linear tracking cost and
+# less exploration noise (0.08) in stages 2-3, height above ground, and budgets for a full-day run.
+PIPELINE_VERSION = 12
 
 STAGES = {
-    1: Stage(1, "Formation keeping: hold, follow and turn with the target",
-             ("hold", "follow", "turn"), 1_000_000, clone_steps=10_000, dagger_rounds=3),
-    2: Stage(2, "Moving obstacles: crossing and head-on objects, keeping the stage 1 tasks",
-             ("hold", "follow", "turn", "crossing", "head_on"), 1_000_000, resume_from=1,
-             clone_steps=20_000, dagger_rounds=3, lr=1e-4, failure_reset=True),
-    3: Stage(3, "Full benchmark: repeated crossings and wind gusts, keeping the earlier tasks",
-             SHOWCASE_SCENARIOS, 1_000_000, resume_from=2,
-             clone_steps=20_000, dagger_rounds=3, lr=1e-4, failure_reset=True),
+    1: Stage(1, "Formation keeping: hold, follow, turn and an agile target",
+             ("hold", "follow", "turn", "agile_leader"), 4_000_000, clone_steps=10_000, dagger_rounds=3),
+    2: Stage(2, "Moving obstacles: crossing, overlapping, pop-up and manoeuvring objects, a failed drone, keeping "
+                "the stage 1 tasks",
+             ("hold", "follow", "turn", "agile_leader", "crossing", "head_on", "multi_crossing", "recover_crossing",
+              "popup", "manoeuvring", "drone_failure"), 12_000_000, resume_from=1,
+             clone_steps=20_000, dagger_rounds=3, lr=1e-4, failure_reset=True, init_log_std=-2.5),
+    3: Stage(3, "Full benchmark: repeated crossings, wind gusts, static obstacles, pillars, canyon and hills, keeping "
+                "the earlier tasks",
+             SHOWCASE_SCENARIOS, 16_000_000, resume_from=2,
+             clone_steps=30_000, dagger_rounds=3, lr=1e-4, failure_reset=True, init_log_std=-2.5),
 }
 
-# Shared PPO settings for every stage; 8 environments x 256 steps x 8 drones = 16,384 samples per update.
-COMMON = {"envs": 8, "horizon": 256, "epochs": 5, "minibatch": 2048, "eval_every": 100_000,
-          "eval_seeds": 20, "snapshot_every": 500_000, "width": 128, "min_log_std": -3.0,
-          "entropy": 0.0, "bc_coef": 1.0, "bc_coef_end": 0.5, "teacher_margins": (0.7, 0.3),
+# Shared PPO settings for every stage; 64 environments x 128 steps x 8 drones = 65,536 samples per update.
+# GAE (gamma 0.99, lambda 0.95) looks about 20 steps ahead, so bootstrapping at 128 steps barely
+# changes the advantages; 64 staggered episodes per batch cover every flight phase and scenario.
+COMMON = {"envs": 64, "horizon": 128, "epochs": 5, "minibatch": 4096, "eval_every": 500_000,
+          "eval_seeds": 20, "snapshot_every": 2_000_000, "width": 128, "min_log_std": -3.0,
+          "entropy": 0.0, "bc_coef": 1.0, "bc_coef_end": 0.0, "bc_fade": 0.6, "teacher_margins": (0.7, 0.3),
+          "gap_features": True, "threat_features": True, "sensor_randomization": 1.5,
           "pipeline_version": PIPELINE_VERSION}
+# `pipeline --smoke`: the identical code path with tiny budgets (two PPO updates and two validations per stage, one
+# short cloning lane, one validation, test and quantization seed per scenario), to check a machine in minutes.
+SMOKE = {"total_steps": 2 * COMMON["envs"] * COMMON["horizon"], "clone_steps": 256,
+         "eval_every": COMMON["envs"] * COMMON["horizon"], "eval_seeds": 1,
+         "snapshot_every": 2 * COMMON["envs"] * COMMON["horizon"]}
+SMOKE_SEEDS = 1
 
 
 def stage_dir(number, seed, models_dir=MODELS_DIR):
     return Path(models_dir) / f"stage{number}-seed{seed}"
 
 
-def stage_arguments(number, seed=0, models_dir=MODELS_DIR):
-    """Keyword arguments for train() that reproduce one curriculum stage."""
+def stage_arguments(number, seed=0, models_dir=MODELS_DIR, teacher=True):
+    """Keyword arguments for train() that reproduce one curriculum stage (teacher=False: pure PPO, no cloning)."""
     stage = STAGES[number]
     args = {**COMMON, "stage": number, "seed": seed, "scenarios": list(stage.scenarios),
             "eval_scenarios": list(stage.scenarios), "total_steps": stage.steps,
             "clone_steps": stage.clone_steps, "dagger_rounds": stage.dagger_rounds,
-            "lr": stage.lr, "failure_reset": stage.failure_reset, "hard_weight": stage.hard_weight,
-            "output": str(stage_dir(number, seed, models_dir))}
+            "lr": stage.lr, "init_log_std": stage.init_log_std, "failure_reset": stage.failure_reset, "hard_weight": stage.hard_weight,
+            "output": str(stage_dir(number, seed, models_dir)), **({} if teacher else NO_TEACHER)}
+    if not teacher and number == 1:
+        args["lr"] = 1e-3  # from scratch; 3e-4 is for polishing a clone
     if stage.resume_from:
         args["resume"] = str(stage_dir(stage.resume_from, seed, models_dir) / "best.pt")
     return args
 
 
-def train_stage(number, seed=0, models_dir=MODELS_DIR, config=None, retrain=False, **overrides):
+def train_stage(number, seed=0, models_dir=MODELS_DIR, config=None, retrain=False, teacher=True, **overrides):
     """Train one stage, or finish it if it was interrupted; skip it if it already finished."""
     from .policy import LearnedController
     from .train import train
@@ -90,7 +122,7 @@ def train_stage(number, seed=0, models_dir=MODELS_DIR, config=None, retrain=Fals
     if (folder / "finished.json").exists():
         print(f"Stage {number} (seed {seed}) already finished in {folder}; skipping.", flush=True)
         return folder / "best.pt"
-    args = {**stage_arguments(number, seed, models_dir), **overrides}
+    args = {**stage_arguments(number, seed, models_dir, teacher), **overrides}
     print(f"\n=== Stage {number}, seed {seed}: {STAGES[number].title} ===", flush=True)
     if (folder / "latest.pt").exists():
         print(f"Continuing the interrupted run in {folder}", flush=True)
@@ -136,28 +168,41 @@ def _archive_outdated(models_dir):
 
 
 def run_pipeline(seeds=(0,), stages=(1, 2, 3), models_dir=MODELS_DIR, config=None, showcase=True,
-                 test_seeds=20, quantize=True, **overrides):
-    total = sum(STAGES[n].steps for n in stages) * len(seeds)
-    print("SwarmFlow training pipeline", flush=True)
+                 test_seeds=20, quantize=True, teacher=True, smoke=False, **overrides):
+    quantize_seeds = 20
+    if smoke:
+        overrides = {**SMOKE, **({} if teacher else NO_TEACHER), **overrides}
+        test_seeds = quantize_seeds = SMOKE_SEEDS
+    steps = {n: overrides.get("total_steps", STAGES[n].steps) for n in stages}
+    total = sum(steps.values()) * len(seeds)
+    print("SwarmFlow training pipeline" + ("" if teacher else " without a teacher (pure PPO, no cloning)")
+          + (" (smoke test: tiny budgets, the models are not meant to fly)" if smoke else ""), flush=True)
     for number in stages:
         stage = STAGES[number]
-        print(f"  stage {number}: {stage.steps:,} PPO steps on {', '.join(stage.scenarios)}"
-              + (f" (after {stage.dagger_rounds + 1} behavior-cloning rounds)" if stage.clone_steps else ""),
+        print(f"  stage {number}: {steps[number]:,} PPO steps on {', '.join(stage.scenarios)}"
+              + (f" (after {stage.dagger_rounds + 1} behavior-cloning rounds)" if stage.clone_steps and teacher
+                 else ""),
               flush=True)
     print(f"  seeds {list(seeds)}: {total:,} PPO steps in total, results in {Path(models_dir)}/stageN-seedS/; "
           f"the best model goes to {Path(models_dir) / 'showcase'}/", flush=True)
     print("  Ctrl+C stops after the current update and saves; run the same command again to continue exactly "
           "where it stopped.", flush=True)
     _archive_outdated(models_dir)
+    workers = overrides.get("workers", 0)
     for seed in seeds:
         for number in stages:
-            train_stage(number, seed, models_dir, config, **overrides)
+            train_stage(number, seed, models_dir, config, teacher=teacher, **overrides)
+            stop_at = overrides.get("stop_at")
+            if stop_at is not None and time.monotonic() >= stop_at:
+                from .train import TrainingStopped
+                print("\nSession time is up; the next stage starts when you run the same command again.", flush=True)
+                raise TrainingStopped
     if showcase:
         output = Path(models_dir) / "showcase"
-        build_showcase(trained_runs(models_dir, max(stages)), output, test_seeds)
+        build_showcase(trained_runs(models_dir, max(stages)), output, test_seeds, workers=workers)
         if quantize:
             from .quantize import DEFAULT_VARIANTS, quantize_checkpoint
-            quantize_checkpoint(output / "best.pt", DEFAULT_VARIANTS)
+            quantize_checkpoint(output / "best.pt", DEFAULT_VARIANTS, seeds=quantize_seeds, workers=workers)
 
 
 def trained_runs(models_dir=MODELS_DIR, stage=None):
@@ -199,14 +244,15 @@ def _scenario_metrics(row):
 
 
 def build_showcase(runs=None, output=SHOWCASE_DIR, test_seeds=20, seed_start=TEST_SEED_START,
-                   scenarios=SHOWCASE_SCENARIOS, safety_filter=True):
+                   scenarios=SHOWCASE_SCENARIOS, safety_filter=True, workers=0):
     """Select the best trained run, test it on held-out seeds against the baseline and store it.
 
     The candidate is chosen by its validation (selection-seed) score only; the held-out test seeds
     are used once, after the choice, so the reported test result is not tuned to them. The policy is
     tested on its own (the verdict) and, separately, behind the opt-in safety filter.
     """
-    from .evaluate import compare_reports, evaluate, filter_share, learning_checks, selection_score
+    from .evaluate import (OVERLAP_SCENARIOS, compare_reports, evaluate, filter_share, learning_checks,
+                           overlap_check, rl_improvement_check, selection_score)
     from .policy import LearnedController
     runs = [Path(r) for r in runs] if runs else trained_runs(Path(output).parent)
     if not runs:
@@ -249,16 +295,26 @@ def build_showcase(runs=None, output=SHOWCASE_DIR, test_seeds=20, seed_start=TES
     seeds = range(seed_start, seed_start + test_seeds)
     print(f"Held-out test: {len(scenarios)} scenarios x {test_seeds} seeds ({seeds.start}..{seeds.stop - 1})",
           flush=True)
-    learned = evaluate(config, list(scenarios), seeds, "learned", checkpoint, str(output / "test_learned.json"))
-    baseline = evaluate(config, list(scenarios), seeds, "baseline", None, str(output / "test_baseline.json"))
+    learned = evaluate(config, list(scenarios), seeds, "learned", checkpoint, str(output / "test_learned.json"),
+                       workers=workers)
+    baseline = evaluate(config, list(scenarios), seeds, "baseline", None, str(output / "test_baseline.json"),
+                        workers=workers)
     filtered = None
     if safety_filter:
         print("Held-out test of the same policy behind the safety filter", flush=True)
         filtered = evaluate(config, list(scenarios), seeds, "learned", checkpoint,
-                            str(output / "test_learned_filter.json"), safety_filter=True)
+                            str(output / "test_learned_filter.json"), safety_filter=True, workers=workers)
     comparison = compare_reports((output / "test_baseline.json", output / "test_learned.json"),
                                  str(output / "test_compare.json"))
     checks = learning_checks(learned)
+    overlap = [name for name in OVERLAP_SCENARIOS if name in scenarios]
+    if overlap:
+        # Fresh seeds, scaled with test_seeds so smoke runs stay small.
+        count = min(OVERLAP_TEST_SEEDS, 5 * test_seeds)
+        stress = range(seed_start + 10_000, seed_start + 10_000 + count)
+        checks.append(overlap_check(evaluate(config, overlap, stress, "learned", checkpoint,
+                                             str(output / "test_overlap.json"), quiet=True, workers=workers)))
+    checks.append(rl_improvement_check(read_jsonl(source / "evaluations.jsonl")))
     table = []
     for name in scenarios:
         entry = {"scenario": name, "baseline": _scenario_metrics(baseline["summary"][name]),
@@ -380,7 +436,8 @@ def viewer_models(models_dir, checkpoint=None):
     current = default_model(root)
     if current:
         models["current"] = ("Current best", current)
-    for pattern in ("previous-runs/*/showcase/best.pt", "showcase-archive/*/best.pt", "showcase-old-*/best.pt"):
+    for pattern in ("practice-*/best.pt", "pipeline-*/showcase/best.pt", "previous-runs/*/showcase/best.pt",
+                    "showcase-archive/*/best.pt", "showcase-old-*/best.pt"):
         for path in sorted(root.glob(pattern), reverse=True):
             if path.is_file():
                 folder = path.parent.parent if path.parent.name == "showcase" else path.parent

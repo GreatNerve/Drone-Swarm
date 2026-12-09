@@ -1,3 +1,5 @@
+import time
+import pytest
 import json
 import numpy as np
 import torch
@@ -6,7 +8,7 @@ from swarmflow import Config, SwarmEnv
 from swarmflow.env import FAILURE_PENALTY
 from swarmflow.scenarios import Obstacle
 from swarmflow.policy import ActorCritic, LearnedController, SetEncoder, stack_observations, tensors
-from swarmflow.train import advantages, train
+from swarmflow.train import StopRequest, advantages, train
 
 
 def test_gae_bootstraps_truncation_without_crossing_reset():
@@ -102,7 +104,7 @@ def test_resumed_stage_clones_its_scenarios_and_keeps_an_imitation_loss(tmp_path
                   clone_steps=4, clone_epochs=1, eval_seeds=1, width=32, init_log_std=-3.0)
     train(config, ["hold", "crossing"], total_steps=16, horizon=8, epochs=1, output=tmp_path / "b", envs=1,
           resume=first.with_name("best.pt"), clone_steps=4, clone_epochs=1, dagger_rounds=1, eval_seeds=1,
-          critic_warmup=0, init_log_std=-1.6)
+          critic_warmup=0, init_log_std=-1.6, bc_coef_end=0.5, bc_fade=1.0)
     rows = [json.loads(row) for row in (tmp_path / "b" / "training.jsonl").read_text().splitlines()]
     assert [row["driver"] for row in rows if row["type"] == "behavior_cloning"] == [
         "teacher with action noise", "student (DAgger)"]
@@ -110,14 +112,16 @@ def test_resumed_stage_clones_its_scenarios_and_keeps_an_imitation_loss(tmp_path
     assert all(row["bc_coef"] > 0 and row["bc_loss"] >= 0 for row in ppo)
     assert ppo[0]["action_std"] > 0.19
     resumed = LearnedController(tmp_path / "b" / "latest.pt")
-    assert resumed.metadata["network"] == {"width": 32, "min_log_std": -3.0, "gap_features": False}
+    assert resumed.metadata["network"] == {"width": 32, "min_log_std": -3.0, "gap_features": False,
+                                           "threat_features": False, "residual": False, "memory": 0,
+                                           "slot_features": False, "quiet": 0.0, "hold": 0}
     assert resumed.model.width == 32
 
 
 def test_continue_rebuilds_teacher_data_for_the_imitation_loss(tmp_path):
     config = Config(drones=4, duration=.2)
     latest = train(config, ["hold"], total_steps=8, horizon=8, epochs=1, output=tmp_path, envs=1,
-                   clone_steps=4, clone_epochs=1, eval_seeds=1, critic_warmup=0)
+                   clone_steps=4, clone_epochs=1, eval_seeds=1, critic_warmup=0, bc_coef_end=0.5, bc_fade=1.0)
     data = torch.load(latest, weights_only=True)
     data["training"]["target_environment_steps"] = 16
     torch.save(data, latest)
@@ -244,3 +248,41 @@ def test_restore_state_returns_to_prior_time_and_positions():
     assert env.time == t0
     np.testing.assert_array_equal(env.positions, p0)
     assert env.agents and not env.collision and env.failure is None
+
+
+def test_threat_features_are_order_invariant_and_ignore_padding():
+    torch.manual_seed(0)
+    env = SwarmEnv(Config(drones=4), "multi_crossing")
+    env.reset(seed=1)
+    env.inject()
+    batch = tensors(stack_observations(env.last_observations))
+    model = ActorCritic(separate_critic=True, width=32, gap_features=True, threat_features=True).eval()
+    with torch.no_grad():
+        reference, _ = model(batch)
+        permuted = {key: value.clone() for key, value in batch.items()}
+        for key in ("neighbors", "obstacles"):
+            permuted[key] = permuted[key].flip(1)
+            permuted[key][..., :7][permuted[key][..., -1] == 0] = 1000
+        actual, _ = model(permuted)
+    torch.testing.assert_close(reference, actual)
+
+
+def test_threat_features_need_gap_features():
+    with pytest.raises(ValueError):
+        ActorCritic(width=32, threat_features=True)
+
+
+def test_threat_network_spec_round_trips():
+    torch.manual_seed(0)
+    model = ActorCritic(separate_critic=True, width=32, gap_features=True, threat_features=True)
+    spec = model.network_spec()
+    assert spec["threat_features"] is True
+    clone = ActorCritic(separate_critic=True, **spec)
+    clone.load_state_dict(model.state_dict())
+
+
+def test_stop_request_deadline():
+    assert StopRequest(time.monotonic() - 1).requested and StopRequest(time.monotonic() - 1).time_is_up
+    future = StopRequest(time.monotonic() + 60)
+    assert not future.requested and not future.time_is_up
+    assert not StopRequest().requested

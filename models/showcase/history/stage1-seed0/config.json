@@ -2,11 +2,12 @@
   "scenarios": [
     "hold",
     "follow",
-    "turn"
+    "turn",
+    "agile_leader"
   ],
-  "horizon": 256,
+  "horizon": 128,
   "epochs": 5,
-  "envs": 8,
+  "envs": 16,
   "lr": 0.0003,
   "minibatch": 2048,
   "gamma": 0.99,
@@ -21,20 +22,23 @@
   "eval_scenarios": [
     "hold",
     "follow",
-    "turn"
+    "turn",
+    "agile_leader"
   ],
   "snapshot_every": 500000,
   "seed": 0,
   "stage": 1,
   "bc_coef": 1.0,
-  "bc_coef_end": 0.5,
+  "bc_coef_end": 0.0,
+  "bc_fade": 0.6,
   "bc_batch": 1024,
-  "pipeline_version": 5,
+  "pipeline_version": 11,
   "teacher_margins": [
     0.7,
     0.3
   ],
   "hard_weight": 1.0,
+  "sensor_randomization": 1.5,
   "config": {
     "drones": 8,
     "dt": 0.05,
@@ -53,6 +57,12 @@
     "obstacles": 6,
     "noise": 0.0,
     "dropout": 0.0,
+    "gps_noise": 0.0,
+    "gps_bias": 0.0,
+    "gps_tau": 5.0,
+    "latency": 0.0,
+    "packet_loss": 0.0,
+    "stale_after": 0.5,
     "recovery_position": 0.35,
     "recovery_velocity": 0.35,
     "recovery_hold": 1.0,
@@ -64,7 +74,8 @@
   "network": {
     "width": 128,
     "min_log_std": -3.0,
-    "gap_features": false
+    "gap_features": true,
+    "threat_features": true
   },
   "total_steps_this_run": 1000000,
   "stage_start_environment_steps": 0,
@@ -76,9 +87,9 @@
   "init_log_std": -1.6,
   "critic_warmup_updates": 10,
   "initialized_from": null,
-  "resume": "models/stage1-seed0/latest.pt",
-  "continued": true,
-  "algorithm": "parameter-sharing PPO; local critic (IPPO); separate critic network; tanh Gaussian velocity actions; decaying imitation loss on teacher data",
+  "resume": null,
+  "continued": false,
+  "algorithm": "parameter-sharing PPO; local critic (IPPO); separate critic network; tanh Gaussian velocity actions; imitation loss on teacher data fading to 0 by 60% of PPO",
   "central_critic": false,
   "separate_critic": true,
   "training_scenario_seeds": "0..999",

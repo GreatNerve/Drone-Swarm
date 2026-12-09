@@ -124,6 +124,8 @@ async function steer(payload) {
   catch(e){notify(e.message);}
 }
 
+// Scenarios that fly in their own world (scenarios.SCENARIO_WORLDS).
+const SCENARIO_WORLDS={terrain_follow:'hills', pillar_field:'pillars', canyon_run:'canyon'};
 async function reset(start=false, continuous=false) {
   if(resetting)return;
   resetting=true;
@@ -167,7 +169,7 @@ $('compaction').onchange=()=>reset(playing, playing);
 $('terrain').onchange=()=>reset(playing, playing);
 $('scenario').onchange=()=>{
   scenarioHint();
-  if($('scenario').value==='terrain_follow')$('terrain').value='hills';
+  if(SCENARIO_WORLDS[$('scenario').value])$('terrain').value=SCENARIO_WORLDS[$('scenario').value];
   reset(playing, playing);
 };
 $('play').onclick=()=>{
@@ -385,8 +387,8 @@ async function watch(test, scenario){
   resetting=true;playing=false;
   const setup=test.setup;
   const payload={scenario, drones:setup.drones, seed:setup.seed, geometry:testDefaults.geometry,
-    world:scenario==='terrain_follow'?'hills':testDefaults.world, spacing:testDefaults.spacing,
-    continuous:false, duration:24, ...selectedController()};
+    world:SCENARIO_WORLDS[scenario]||testDefaults.world, spacing:testDefaults.spacing,
+    continuous:false, duration:24, ...(setup.controller?{controller:setup.controller}:selectedController())};
   if(state)accept(state);
   for(const key of ['noise','dropout','obstacles'])if(setup[key]!==undefined)payload[key]=setup[key];
   try{

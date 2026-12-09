@@ -9,10 +9,12 @@ from .files import read_json, write_json_atomic, write_text_atomic
 from .scenarios import SCENARIOS
 
 # Acceptance targets from docs/research-plan.md.
-FORMATION_SCENARIOS = ("hold", "follow", "turn")
+FORMATION_SCENARIOS = ("hold", "follow", "turn", "agile_leader")
 FORMATION_RMSE_M = 0.35
 RECOVERY_LIMIT_S = RECOVERY_WINDOW_S
 RECOVERY_RATE = 0.95
+# A second object arrives while drones still dodge or recover from the first.
+OVERLAP_SCENARIOS = ("double_crossing", "multi_crossing", "recover_crossing")
 # Checkpoint selection asks for a safety margin, not just survival: a model that passes the selection
 # seeds with 2 cm to spare grazes on unseen seeds (run 3), so clearance below 0.15 m costs score.
 CLEARANCE_TARGET_M = 0.15
@@ -98,12 +100,12 @@ def min_obstacle_clearance(summary):
     return min(values) if values else None
 
 
-def checkpoint_score(summary):
-    """selection_score minus 0.5 x the mean shortfall of each obstacle scenario's minimum clearance below 0.15 m.
+def checkpoint_score(summary, target=CLEARANCE_TARGET_M):
+    """selection_score minus 0.5 x the mean shortfall of each obstacle scenario's minimum clearance below `target`.
 
     Used only to choose best.pt during training; reported test scores stay selection_score.
     """
-    shortfalls = [max(0.0, CLEARANCE_TARGET_M - row["min_surface_clearance_m"]) for row in summary.values()
+    shortfalls = [max(0.0, target - row["min_surface_clearance_m"]) for row in summary.values()
                   if row["events"] and row["min_surface_clearance_m"] is not None]
     penalty = CLEARANCE_WEIGHT * float(np.mean(shortfalls)) if shortfalls else 0.0
     return selection_score(summary) - penalty
@@ -129,6 +131,26 @@ def learning_checks(report):
                        "passed": max(formation.values()) < FORMATION_RMSE_M,
                        "detail": ", ".join(f"{name} {value:.3f} m" for name, value in formation.items())})
     return checks
+
+
+def rl_improvement_check(evaluations):
+    """Pass only if PPO without imitation beat the cloned start of its own run (rows of evaluations.jsonl)."""
+    start = next((row for row in evaluations if row["reason"] == "start"), None)
+    free = [row for row in evaluations if row["reason"] != "start" and row["bc_coef"] == 0]
+    name = "RL alone improved on its cloned start"
+    if start is None or not free:
+        return {"name": name, "passed": False, "detail": "no validation without imitation"}
+    best = max(row["score"] for row in free)
+    return {"name": name, "passed": best > start["score"],
+            "detail": f"start {start['score']:.3f}, best without imitation {best:.3f}"}
+
+
+def overlap_check(report):
+    """Zero failures in the overlapping-object scenarios of a report."""
+    rows = [e for e in report["episodes"] if e["scenario"] in OVERLAP_SCENARIOS]
+    failed = sum(bool(e["failure"]) for e in rows)
+    return {"name": "No failures with overlapping objects", "passed": bool(rows) and not failed,
+            "detail": f"{len(rows) - failed}/{len(rows)} episodes completed"}
 
 
 def filter_share(report):
@@ -184,22 +206,28 @@ def make_controller(config, policy="baseline", checkpoint=None, safety_filter=Fa
 
 
 def evaluate(config=None, scenarios=SCENARIOS, seeds=range(1000, 1003), policy="baseline", checkpoint=None,
-             output="runs/evaluation.json", trace=False, safety_filter=False, filter_options=None, quiet=False):
+             output="runs/evaluation.json", trace=False, safety_filter=False, filter_options=None, quiet=False,
+             workers=0):
+    """Fly every scenario x seed; workers > 1 spreads the episodes over spawned processes (None: auto) with the
+    same results as in-process."""
+    from .parallel import Pool, episode, resolve_workers, set_controller
     config = config or Config()
     controller = make_controller(config, policy, checkpoint, safety_filter, filter_options)
+    jobs = [(config, scenario, seed, trace) for scenario in scenarios for seed in seeds]
+    with Pool(resolve_workers(workers, limit=len(jobs))) as pool:
+        pool.broadcast(set_controller, ("make", config, policy, checkpoint, safety_filter, filter_options))
+        runs = pool.map(episode, jobs)
     episodes = []
-    for scenario in scenarios:
-        for seed in seeds:
-            summary, frames = run_episode(config, scenario, seed, controller, trace)
-            episodes.append(summary)
-            if frames is not None:
-                target = Path(output).with_name(f"{Path(output).stem}-{scenario}-{seed}-trace.json")
-                write_text_atomic(target, json.dumps(frames))
-            if not quiet:
-                extra = (f" filter={summary['filter_interventions']}/{summary['filter_decisions']}"
-                         if "filter_decisions" in summary else "")
-                print(f"{scenario:16s} seed={seed} failure={summary['failure']} "
-                      f"slot_rmse={summary['slot_rmse_m']:.3f} m{extra}", flush=True)
+    for (_, scenario, seed, _), (summary, frames) in zip(jobs, runs):
+        episodes.append(summary)
+        if frames is not None:
+            target = Path(output).with_name(f"{Path(output).stem}-{scenario}-{seed}-trace.json")
+            write_text_atomic(target, json.dumps(frames))
+        if not quiet:
+            extra = (f" filter={summary['filter_interventions']}/{summary['filter_decisions']}"
+                     if "filter_decisions" in summary else "")
+            print(f"{scenario:16s} seed={seed} failure={summary['failure']} "
+                  f"slot_rmse={summary['slot_rmse_m']:.3f} m{extra}", flush=True)
     report = {"model": "3D stabilized flight; bounded acceleration and finite velocity response",
               "policy": policy, "checkpoint": str(checkpoint) if checkpoint else None,
               "safety_filter": controller.describe() if safety_filter else None,
