@@ -89,7 +89,60 @@ Seed ranges (same everywhere): training 0-999, selection/validation 5000+, devel
 | 3 Dec 17:49-17:54 | training-run-20261203 | trial-new (practice, slot features) | SHAC, 1M steps, 128 envs | 1,003,520 | CUDA, machine `GM0TQ7BC`; 290 s | validation 0.9146 (plain 0.920) |
 | 3 Dec 17:54-18:00 | training-run-20261203 | trial-old (practice, no slot features) | SHAC, 1M steps | 1,003,520 | CUDA; 325 s | validation 0.9196 (plain 0.927); full-day run skipped (0.944 rule) |
 | 3 Dec 18:00-23:16 | training-run-20261203 | pipeline-20261203, pipeline v12, seed 0 | clone + DAgger + PPO, imitation fades to 0 | 4M + 12M + 16M PPO; chain to 21.0M | CUDA (GPU model not recorded); 1963 + 6142 + 10416 s = 18,521 s (5.1 h) | validation 0.9187; test 0.951 vs 0.949; 359/360 ok; filter 360/360 |
-| 3 Dec, ended before 22:07 (commit time); start unknown | swarmv2-phase0 | practice-close | SHAC `--close`, resumed from `no-push/trial13/best.pt` (not in repo), seed 2, lr 4e-4 -> 5e-5 | 13,312,000 (1300 updates) | GPU (CUDA per run book, model unknown); 4289 s (71.5 min) | validation 0.9719; test 0.9729, 0/360 crashes |
+| 3 Dec, ended before 22:07 (commit time); start unknown | swarmv2-phase0 | practice-close | SHAC `--close`, resumed from `no-push/trial13/best.pt` (not in repo), seed 2, lr 4e-4 -> 5e-5 | 13,312,000 (1300 updates) | RTX 3050 6GB Laptop GPU (per local logs); 4289 s (71.5 min) | validation 0.9719; test 0.9729, 0/360 crashes |
+
+
+## 3a. Exploratory experiments on 3 Dec (local, at least 1M steps)
+
+Source: `no-push/` (git-ignored, local only). Their checkpoints and logs are **not in the repo**; numbers come from each folder's `best.json`, `finished.json`, `evaluations.jsonl`, `config.json`, `training.jsonl`, the matching `<name>.log` and the `no-push/exp*.py` launch scripts. Times are file times on 3 Dec 2026 (start = `config.json` or log time minus training time). Machine: RTX 3050 6GB Laptop GPU (stated in the PPO logs and `trial12.log`; not stated in the other logs).
+Only runs with at least 1,000,000 logged environment steps are listed: 22 runs (plus 1 duplicate). 35 run folders under 1M steps (exp, exp2, exp3/stagger16, exp5/fresh, exp6, exp8, exp9/b, exp9/c, exp15-17, final/fresh-1, speed, trial11, smoke and tiny test runs) are left out on purpose.
+
+Score = same `selection_score` as the rest of the report (`best.json` `score`). Best = highest validation score, taken at the step shown.
+
+### 3a.1 PPO with clone start (11 scenarios, 64 staggered envs)
+
+All start from `models/stage2-seed0/best.pt` (score 0.9344 at 700,416 steps) or a copy of it with different exploration noise, and add 330,000 new steps (counter ends at 1,030,464). Validation here uses only seeds 5000-5004 (5 seeds, 11 scenarios), so it is noisy (single checks swing by 0.04) and not comparable with the 18-scenario SHAC scores below. Control: the pipeline stage-2 defaults (`final/stage2-1`, `stage2-2`: seeds 1 and 2, lr 1e-4, start noise 0.08).
+
+| Run | Time (train s) | What changed | Best (step) | Last check |
+| --- | --- | --- | --- | --- |
+| `exp3/stagger64` | 07:25-07:48 (1381) | 64 staggered envs, nothing else | 0.9344 (700,416) = no gain | 0.840 |
+| `exp3/stagger64pen10` | 07:25-07:48 (1382) | + failure penalty 10 (default 100; value from name and `exp3.py`) | 0.9344 (700,416) = no gain | 0.905 |
+| `exp4/low` | 07:49-08:15 (1597) | start with low action noise (`start-low.pt`, std 0.08, floor e^-4) | 0.9344 (700,416) = no gain | 0.548 (0/53 recovered) |
+| `exp4/track` | 07:49-08:15 (1597) | linear tracking cost added to reward (weight not stored) | 0.9344 (700,416) = no gain | 0.873 |
+| `exp4/lowtrack` | 07:49-08:14 (1502) | low noise + tracking cost | 0.9344 (700,416) = no gain | 0.932 |
+| `exp5/k3` | 08:16-08:42 (1578) | low noise + tracking weight k (name suggests 3; not stored) | 0.9396 (954,368) | 0.935 |
+| `exp5/k3slow` | 08:16-08:42 (1563) | same, lr 3e-5 instead of 1e-4 | 0.9371 (1,030,464) | 0.937 |
+| `final/stage2-1` | 08:55-09:21 (1535) | control, seed 1 | 0.9384 (856,064) | 0.937 |
+| `final/stage2-2` | 08:55-09:21 (1540) | control, seed 2 | 0.9395 (905,216) | 0.895 |
+| `exp7/w03` | 12:29-12:54 (1524) | noise floor e^-5 (`start-lowfloor.pt`), start std 0.03, seed 1 | 0.9379 (1,003,520) | 0.932 |
+| `exp7/w03slow` | 12:29-12:55 (unknown) | same, lr 3e-5; stopped early at 1,003,520 steps, no `finished.json` | 0.9344 (905,216) = no gain | 0.933 (at 954,368) |
+| `exp7/w08slow` | 12:29-12:55 (unknown) | start std 0.08, lr 3e-5; stopped early at 1,003,520 steps | 0.9366 (954,368) | 0.897 |
+
+Learned: all 12 variants end between 0.9344 and 0.9396 at best, which is within seed noise (the two control seeds give 0.9384 and 0.9395). Penalty, staggering, tracking cost, lower noise and slower lr did not move the ceiling; some only made late checks worse (`low` collapsed to 0.548). Result: PPO from the cloned start is stuck near 0.934-0.940, so work moved to SHAC practice.
+
+### 3a.2 SHAC practice (teacher-free, GPU simulator)
+
+Seeds 5000-5019 (20 per scenario, 18 scenarios) except `exp9`, which used its own quick check (5-8 seeds, 11 scenarios, seeds not stored) and is only a rough guide.
+
+| Run | Time (train) | What changed | Steps | Best (step) | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `exp9/a` | 13:26-13:38 (12 min) | first SHAC test, 128 envs, crash weight 60, room 0.12, seed 0 | 1,541,120 | 0.9156 (332,800) | falls to 0.850 by 1.5M |
+| `exp9/d` | 13:59-14:19 (20 min) | 96 envs, crash weight 150, room 0.25, seed 1 | 1,159,680 | 0.9509 (322,560) | 0.901 at the end |
+| `exp9/e` | 13:59-14:19 (20 min) | same, room 0.15, seed 0 | 1,159,680 | 0.9573 (622,080) | 0.9505 at the end |
+| `exp10` | 14:35-15:18 (43.1 min) | 18 scenarios, 96 envs, plain SHAC | 2,649,600 (target 3M, no `finished.json`) | 0.9199 (1,002,240) | 0.6051 at 2.0M |
+| `exp11` | 15:34-16:01 (1828 s) | + GRU memory 32, clean critic, weight average 0.98, crash replay 0.25, focus 0.5 | 3,002,880 | 0.9323 (2,004,480) | 0.8875 at 3.0M |
+| `exp12` | 16:18-16:50 (2096 s) | + blame limit 30, guard | 3,002,880 | 0.9397 (1,002,240) | 0.9246 at 2.0M, 0.9236 at 3.0M |
+| `trial10` | to 18:28 (16.9 min) | + slot features, extra scenarios steep_crossing, hill_crossing | 1,113,600 (stopped, target 3M) | 0.9059 (1,002,240) | success 98.6% |
+| `trial12` | 18:44-19:10 (1519 s) | 256 envs, same options as trial10, 8.19M steps | 8,192,000 | **0.9612 (8,192,000)** | curve 0.937, 0.958, 0.960, 0.961 at 2.05 / 4.10 / 6.14 / 8.19M; `trial12-25min` is an identical copy |
+| `trial13` | 19:11-19:43 (56.9 min total) | trial12 continued (same first 8.19M checks; target 17.92M, no `finished.json`) | 15,155,200 | 0.9612 (8,192,000) | later checks 0.9607, 0.9598, 0.9612 (10.2 / 12.3 / 14.3M): no gain after 8.19M. Parent that `practice-close` was resumed from |
+| `trial14` | about 20:36-21:48 (4289 s) | resumed from `trial13/best.pt`: lr 4e-4 -> 5e-5, `--close` (crash room 0.12, care 0.3, precise 6.0, quiet 0.12), seed 2 | 13,312,000 | **0.9719 (8,192,000)** | same `best.json` score/step and `config.json` as `models/practice-close`; start was 0.9649 |
+
+Learned:
+
+- `exp9`: SHAC reaches 0.95-0.96 on the easier 11-scenario set in 10 minutes, far above PPO's 0.934-0.940, but later checks dip (`exp9/a` 0.916 -> 0.850; `exp9/d` 0.951 -> 0.901) and only `exp9/e` ends near its best.
+- `exp10` to `exp12`: on all 18 scenarios, plain SHAC peaks at 1.0M and then collapses (0.9199 -> 0.6051). Memory, clean critic, averaging and crash replay (`exp11`) lifted the peak to 0.9323; blame limit and guard (`exp12`) to 0.9397 and kept later checks above 0.92.
+- `trial12`/`trial13`: with slot features and 256 envs the score rises steadily to 0.9612 at 8.19M and then plateaus (no gain to 14.3M).
+- `trial14`: the close fine-tune adds 0.0107 (0.9612 -> 0.9719) and cuts slot RMSE from 0.155 to 0.112 m; this is the best model of the report.
 
 ---
 
