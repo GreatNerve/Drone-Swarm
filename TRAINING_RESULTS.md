@@ -13,15 +13,15 @@ Validation `score` in `best.json` can also subtract a clearance penalty (`checkp
 
 | Item | Value |
 | --- | --- |
-| Best model | `practice-close` (teacher-free GPU "practice" training, SHAC, fine-tuned with `--close`) |
+| Best model | `practice-close` (teacher-free "practice" training, SHAC, fine-tuned with `--close`) |
 | Branch / path | `swarmv2-phase0` : `models/practice-close/best.pt` (3,424,127 bytes) |
 | Test, perfect sensors | score **0.9729**, crashes **0/360**, slot distance **0.109 m**, recovered **277/277** |
 | Test, noisy sensors | score 0.9328, crashes 7/360, slot distance 0.180 m, recovered 274/277 |
 | Best validation | 0.9719 at 8.19M of 13.31M env steps (update 1300 total), 4289 s (71.5 min) |
-| Test set | 18 scenarios x 20 seeds (700000-700019) = 360 episodes, scored on the GPU simulator |
-| Best model on the official evaluator (CPU `SwarmEnv`, held-out seeds 100000-100019) | `pipeline-20261203` (branch `training-run-20261203`): learned 0.951 vs baseline 0.949; 359/360 episodes ok; with safety filter 360/360 |
+| Test set | 18 scenarios x 20 seeds (700000-700019) = 360 episodes, scored on the fast batched simulator |
+| Best model on the official evaluator (`SwarmEnv`, held-out seeds 100000-100019) | `pipeline-20261203` (branch `training-run-20261203`): learned 0.951 vs baseline 0.949; 359/360 episodes ok; with safety filter 360/360 |
 
-Important caveat: `practice-close` was scored with the quick GPU test (`gputest.py`: "The official score still comes from SwarmEnv"). It has no official `showcase` run, no quantization and no overlap test yet. See section 7.
+Important caveat: `practice-close` was scored with the quick batched test (`gputest.py`: "The official score still comes from SwarmEnv"). It has no official `showcase` run, no quantization and no overlap test yet. See section 7.
 
 Run or view it (commands from `guide.md`, `README.md`, `Makefile`, `practicerun.py`):
 
@@ -41,7 +41,34 @@ make practice OUT=models/fullday        # follow: make practice-log OUT=models/f
 make run        # make training    # make status    # make quantize
 ```
 
-Setup: `make install` (Python 3.12, uv). GPU runs need a CUDA PyTorch build: `python -c "import torch; print(torch.cuda.is_available())"` must print `True`.
+Setup: `make install` (Python 3.12, uv).
+
+---
+
+## 1a. All results in one table
+
+Every trained model and every run of at least 1M steps, oldest first. Validation = best score on seeds 5000-5019 during training. Test = held-out flights after training. "360" = 18-scenario set, "140"/"160" = easier 7-8 scenario set (not comparable, see section 4). PPO runs in 3 Dec rows were checked on 5 seeds only.
+
+| Date (2026) | Run / model | Method | Steps | Validation (best) | Test result |
+| --- | --- | --- | --- | --- | --- |
+| 28 Sep | Run 1, pipeline v1 (`previous-runs/run1`) | clone + PPO | 5M | 0.496 | 0.513 vs baseline 0.962; 138/160 ok (160) |
+| 28 Sep | Run 2, pipeline v2 (`previous-runs/run2`) | clone + DAgger + PPO | 5M | 0.861 | 0.815 vs 0.962; 148/160 ok (160) |
+| 28 Sep | Run 3, pipeline v3 (`previous-runs/run3`, sumit showcase) | clone + DAgger + PPO, cautious teacher | 0.7M chosen | 0.957 | 0.936 vs 0.970; 138/140 ok (140) |
+| 27 Nov | pipeline v5 (`previous-runs/run0-main-showcase-20261127`) | clone + DAgger + PPO | 3M (chosen 1.6M) | 0.9273 | 0.945 vs 0.970; 140/140 ok (140) |
+| 1 Dec | pipeline v11 seed 0 (`models/showcase`) | clone + DAgger + PPO, imitation fade | 3.4M | 0.8764 | 0.890 vs 0.951; 351/360 ok; filter 354/360 (360) |
+| 1 Dec | pipeline v11 seeds 1, 2 (nishant) | same | 3.4M each | 0.870 / 0.871 | not run |
+| 3 Dec | PPO tuning, 12 runs (`exp3`-`exp7`, `final`) | PPO from stage-2 clone, one knob each | 1.03M each | 0.934-0.940 | not run |
+| 3 Dec | SHAC first tests (`exp9` a/d/e) | practice (SHAC), 11 scenarios | 1.2-1.5M | 0.916 / 0.951 / 0.957 | not run |
+| 3 Dec | `exp10` | practice, plain SHAC | 2.65M | 0.9199 | not run |
+| 3 Dec | `exp11` | + memory, clean critic, averaging, crash replay | 3.0M | 0.9323 | not run |
+| 3 Dec | `exp12` | + blame limit, guard | 3.0M | 0.9397 | not run |
+| 3 Dec | `trial10` | + slot features, hill scenarios | 1.1M | 0.9059 | not run |
+| 3 Dec | `trial-new` / `trial-old` | practice with / without slot features | 1.0M each | 0.9146 / 0.9196 | not run |
+| 3 Dec | `trial12` / `trial13` | practice, 256 envs | 8.2M / 15.2M | 0.9612 | not run |
+| 3 Dec | **`practice-close`** (= `trial14`) | practice, close fine-tune of trial13 | 13.3M | **0.9719** | **0.9729, 0/360 crashes**; noisy sensors 0.9328, 7/360 (360) |
+| 3 Dec | **`pipeline-20261203`** | clone + DAgger + pure PPO, pipeline v12 | 21.0M | 0.9187 | **0.951 vs 0.949; 359/360 ok; filter 360/360** (360) |
+
+Runs under 1M steps (35 local test runs) are left out. No training runs exist between 22 Sep and 26 Nov.
 
 ---
 
@@ -60,7 +87,7 @@ Setup: `make install` (Python 3.12, uv). GPU runs need a CUDA PyTorch build: `py
 | Curriculum stage 2 | stage 1 + crossing, head_on, multi_crossing, recover_crossing, popup, manoeuvring, drone_failure (v1-v5: + crossing, head_on) | Moving objects |
 | Curriculum stage 3 | all 18: stage 2 + double_crossing, gust, slalom, dense, pillar_field, canyon_run, terrain_follow (v1-v5 had 7-8 scenarios: hold, follow, crossing, head_on, double_crossing, turn, gust; slalom only in runs 1-2) | Full benchmark |
 | Budgets per pipeline | v1-v4: 1M/2M/2M then 1M/1M/1M PPO steps, 8 envs. v11 (swarmv2-phase0 `models/stage*-seed0`): 1M / 1M / 1.4M, 16 envs x 128. v12 (`pipeline-20261203`): 4M / 12M / 16M, 64 envs x 128, minibatch 4096, lr 3e-4 / 1e-4 / 1e-4. | `curriculum.py`, `config.json` files |
-| Practice (SHAC, no teacher) | `swarmflow practice`: short-horizon actor-critic on a batched GPU simulator (`GpuSwarm`). Reward gradients flow through the flight model into the policy. Smooth crash penalty by overlap depth and time (weight 150). Crash bank replays near-misses (max 8 tries). Perfect-sensing critic, noisy policy inputs. Policy has GRU memory (32), residual action, slot features, `quiet` calm-flight term. 256 envs x horizon 40 (10,240 steps/update). | trial-old/new, practice-close |
+| Practice (SHAC, no teacher) | `swarmflow practice`: short-horizon actor-critic on a batched simulator (`GpuSwarm`). Reward gradients flow through the flight model into the policy. Smooth crash penalty by overlap depth and time (weight 150). Crash bank replays near-misses (max 8 tries). Perfect-sensing critic, noisy policy inputs. Policy has GRU memory (32), residual action, slot features, `quiet` calm-flight term. 256 envs x horizon 40 (10,240 steps/update). | trial-old/new, practice-close |
 | Practice `--close` | Shrinks safety distances so drones stay nearer their slots: care 0.3, crash_room 0.12 (was 0.15), precise 6.0, quiet 0.12. | practice-close |
 | Safety filter (shield), opt-in | Roll each drone's command 1 s ahead; if surface gap < 0.1 m, that drone flies the predictive baseline for 0.5 s. Reported separately as "policy + safety layer". | Showcase reports |
 | Post-training quantization | Keep actor only; presets fp32, fp16, int8 (per-channel, float compute), int8-dynamic (oneDNN INT8 kernels), int8-per-tensor, int8-keep-head. | `swarmflow quantize` (runs after showcase) |
@@ -74,27 +101,27 @@ Seed ranges (same everywhere): training 0-999, selection/validation 5000+, devel
 
 ## 3. Timeline of training runs
 
-| Date (2026) | Branch | Run | Method | Steps | Hardware / time | Result |
+| Date (2026) | Branch | Run | Method | Steps | Training time | Result |
 | --- | --- | --- | --- | --- | --- | --- |
-| 18-21 Sep | main (`results/archive`, `results/submit`) | BTP1_v1 (earlier project) | PPO actor-critic, attitude-level quadrotor, pass/fail gates | about 2.66M (last run) | Windows; time unknown | ~100 archived runs, all 3 gates failed (`hold_failed`, errors 45 / 172 / 145) |
-| 27 Sep | main | early SwarmFlow RL tests | PPO 2-5 min runs | 512 to 150k | laptop | did not learn (84% crashes) |
-| 28 Sep 00:46-08:30 | main (`previous-runs/run1`) | Run 1, pipeline v1 | clone (stage 1 only) + PPO | 1M / 2M / 2M | Mac laptop (~3 h est.) | test 0.513 vs baseline 0.962; 138/160 ok; 38/80 recovered |
-| 28 Sep 09:49-14:17 | main (`run2`) | Run 2, pipeline v2 | clone + DAgger every stage, imitation loss in PPO | 1M / 2M / 2M | Mac laptop | test 0.815; 148/160 ok; 66/80 recovered |
-| 28 Sep | sumit, main (`run3`) | Run 3, pipeline v3 (cautious teacher 0.6/0.25) | same + slalom removed | 700,416 chosen | teammate laptop, ~5.5-6 h | test 0.936 vs 0.970; 138/140 ok; 70/80 recovered |
-| 28-30 Sep | dheeraj-v2 | pipeline v4 stage 1 seed 0 | started, not finished | 0-1M | Windows | only `config.json` + 1 log row; no result |
-| 27 Nov | main (`models/showcase`, commit 858ef95) | pipeline v5, seed 0, 7 scenarios | clone + DAgger + PPO | 1M / 1M / 1M (chain chosen at 1,601,536) | training time 9371 + 12119 + 12928 s = 34,418 s (9.6 h); hardware unknown | validation 0.9273; test 0.945 vs baseline 0.970; 140/140 ok; 77/80 recovered |
-| 1 Dec (before 18:21) | nishant, swarmv2-phase0 | pipeline v11, seed 0, 18 scenarios | clone + DAgger + PPO, imitation fade | 1M / 1M / 1.4M (chosen 700,416) | RTX 4080, 16 workers; 1357 + 1690 + 3340 s = 6386 s (1.8 h) | validation 0.8764; test 0.890 vs 0.951; 351/360 ok |
-| 1 Dec 18:21-21:58 | nishant | pipeline v11, seeds 0-2 (seed 0 reused) | same, 10.2M PPO steps in total | per seed 3.4M | RTX 4080, 16 workers, 3.6 h wall | stage-3 validation: seed 0 0.876, seed 1 0.870, seed 2 0.871; showcase still seed 0 |
-| 2-3 Dec | sumit | Swarm-V2 seed 0 | BPTT 200 iterations + ego-PPO 500 updates (CPU), then 960 swarm-PPO updates in 4 stages | unknown | CPU (train.log: `device=cpu`); Apple M4 MacBook Air named in PROGRESS.md for phase 0 | flies terrain courses, fails traffic (section 4) |
-| 3 Dec 17:49-17:54 | training-run-20261203 | trial-new (practice, slot features) | SHAC, 1M steps, 128 envs | 1,003,520 | CUDA, machine `GM0TQ7BC`; 290 s | validation 0.9146 (plain 0.920) |
-| 3 Dec 17:54-18:00 | training-run-20261203 | trial-old (practice, no slot features) | SHAC, 1M steps | 1,003,520 | CUDA; 325 s | validation 0.9196 (plain 0.927); full-day run skipped (0.944 rule) |
-| 3 Dec 18:00-23:16 | training-run-20261203 | pipeline-20261203, pipeline v12, seed 0 | clone + DAgger + PPO, imitation fades to 0 | 4M + 12M + 16M PPO; chain to 21.0M | CUDA (GPU model not recorded); 1963 + 6142 + 10416 s = 18,521 s (5.1 h) | validation 0.9187; test 0.951 vs 0.949; 359/360 ok; filter 360/360 |
-| 3 Dec, ended before 22:07 (commit time); start unknown | swarmv2-phase0 | practice-close | SHAC `--close`, resumed from `no-push/trial13/best.pt` (not in repo), seed 2, lr 4e-4 -> 5e-5 | 13,312,000 (1300 updates) | RTX 3050 6GB Laptop GPU (per local logs); 4289 s (71.5 min) | validation 0.9719; test 0.9729, 0/360 crashes |
+| 18-21 Sep | main (`results/archive`, `results/submit`) | BTP1_v1 (earlier project) | PPO actor-critic, attitude-level quadrotor, pass/fail gates | about 2.66M (last run) | unknown | ~100 archived runs, all 3 gates failed (`hold_failed`, errors 45 / 172 / 145) |
+| 27 Sep | main | early SwarmFlow RL tests | PPO 2-5 min runs | 512 to 150k | 2-5 min each | did not learn (84% crashes) |
+| 28 Sep 00:46-08:30 | main (`previous-runs/run1`) | Run 1, pipeline v1 | clone (stage 1 only) + PPO | 1M / 2M / 2M | ~3 h (est.) | test 0.513 vs baseline 0.962; 138/160 ok; 38/80 recovered |
+| 28 Sep 09:49-14:17 | main (`run2`) | Run 2, pipeline v2 | clone + DAgger every stage, imitation loss in PPO | 1M / 2M / 2M | unknown | test 0.815; 148/160 ok; 66/80 recovered |
+| 28 Sep | sumit, main (`run3`) | Run 3, pipeline v3 (cautious teacher 0.6/0.25) | same + slalom removed | 700,416 chosen | ~5.5-6 h | test 0.936 vs 0.970; 138/140 ok; 70/80 recovered |
+| 28-30 Sep | dheeraj-v2 | pipeline v4 stage 1 seed 0 | started, not finished | 0-1M | unknown | only `config.json` + 1 log row; no result |
+| 27 Nov | main (`models/showcase`, commit 858ef95) | pipeline v5, seed 0, 7 scenarios | clone + DAgger + PPO | 1M / 1M / 1M (chain chosen at 1,601,536) | training time 9371 + 12119 + 12928 s = 34,418 s (9.6 h) | validation 0.9273; test 0.945 vs baseline 0.970; 140/140 ok; 77/80 recovered |
+| 1 Dec (before 18:21) | nishant, swarmv2-phase0 | pipeline v11, seed 0, 18 scenarios | clone + DAgger + PPO, imitation fade | 1M / 1M / 1.4M (chosen 700,416) | 1357 + 1690 + 3340 s = 6386 s (1.8 h) | validation 0.8764; test 0.890 vs 0.951; 351/360 ok |
+| 1 Dec 18:21-21:58 | nishant | pipeline v11, seeds 0-2 (seed 0 reused) | same, 10.2M PPO steps in total | per seed 3.4M | 3.6 h wall | stage-3 validation: seed 0 0.876, seed 1 0.870, seed 2 0.871; showcase still seed 0 |
+| 2-3 Dec | sumit | Swarm-V2 seed 0 | BPTT 200 iterations + ego-PPO 500 updates, then 960 swarm-PPO updates in 4 stages | unknown | unknown | flies terrain courses, fails traffic (section 4) |
+| 3 Dec 17:49-17:54 | training-run-20261203 | trial-new (practice, slot features) | SHAC, 1M steps, 128 envs | 1,003,520 | 290 s | validation 0.9146 (plain 0.920) |
+| 3 Dec 17:54-18:00 | training-run-20261203 | trial-old (practice, no slot features) | SHAC, 1M steps | 1,003,520 | 325 s | validation 0.9196 (plain 0.927); full-day run skipped (0.944 rule) |
+| 3 Dec 18:00-23:16 | training-run-20261203 | pipeline-20261203, pipeline v12, seed 0 | clone + DAgger + PPO, imitation fades to 0 | 4M + 12M + 16M PPO; chain to 21.0M | 1963 + 6142 + 10416 s = 18,521 s (5.1 h) | validation 0.9187; test 0.951 vs 0.949; 359/360 ok; filter 360/360 |
+| 3 Dec, ended before 22:07 (commit time); start unknown | swarmv2-phase0 | practice-close | SHAC `--close`, resumed from `no-push/trial13/best.pt` (not in repo), seed 2, lr 4e-4 -> 5e-5 | 13,312,000 (1300 updates) | 4289 s (71.5 min) | validation 0.9719; test 0.9729, 0/360 crashes |
 
 
 ## 3a. Exploratory experiments on 3 Dec (local, at least 1M steps)
 
-Source: `no-push/` (git-ignored, local only). Their checkpoints and logs are **not in the repo**; numbers come from each folder's `best.json`, `finished.json`, `evaluations.jsonl`, `config.json`, `training.jsonl`, the matching `<name>.log` and the `no-push/exp*.py` launch scripts. Times are file times on 3 Dec 2026 (start = `config.json` or log time minus training time). Machine: RTX 3050 6GB Laptop GPU (stated in the PPO logs and `trial12.log`; not stated in the other logs).
+Source: `no-push/` (git-ignored, local only). Their checkpoints and logs are **not in the repo**; numbers come from each folder's `best.json`, `finished.json`, `evaluations.jsonl`, `config.json`, `training.jsonl`, the matching `<name>.log` and the `no-push/exp*.py` launch scripts. Times are file times on 3 Dec 2026 (start = `config.json` or log time minus training time).
 Only runs with at least 1,000,000 logged environment steps are listed: 22 runs (plus 1 duplicate). 35 run folders under 1M steps (exp, exp2, exp3/stagger16, exp5/fresh, exp6, exp8, exp9/b, exp9/c, exp15-17, final/fresh-1, speed, trial11, smoke and tiny test runs) are left out on purpose.
 
 Score = same `selection_score` as the rest of the report (`best.json` `score`). Best = highest validation score, taken at the step shown.
@@ -120,7 +147,7 @@ All start from `models/stage2-seed0/best.pt` (score 0.9344 at 700,416 steps) or 
 
 Learned: all 12 variants end between 0.9344 and 0.9396 at best, which is within seed noise (the two control seeds give 0.9384 and 0.9395). Penalty, staggering, tracking cost, lower noise and slower lr did not move the ceiling; some only made late checks worse (`low` collapsed to 0.548). Result: PPO from the cloned start is stuck near 0.934-0.940, so work moved to SHAC practice.
 
-### 3a.2 SHAC practice (teacher-free, GPU simulator)
+### 3a.2 SHAC practice (teacher-free, batched simulator)
 
 Seeds 5000-5019 (20 per scenario, 18 scenarios) except `exp9`, which used its own quick check (5-8 seeds, 11 scenarios, seeds not stored) and is only a rough guide.
 
@@ -153,11 +180,11 @@ Two incomparable test sets:
 - 7-scenario set (hold, follow, crossing, head_on, double_crossing, turn, gust) x 20 seeds = **140 episodes**. Easier. Used by runs 1-3 (8 scenarios incl. slalom for runs 1-2 = 160 episodes) and by the old `main` showcase.
 - 18-scenario set x 20 seeds = **360 episodes**. Adds agile_leader, multi/recover crossing, popup, manoeuvring, drone_failure, slalom, dense, pillar_field, canyon_run, terrain_follow. Harder (static obstacles, terrain, failed drone).
 
-Do not compare numbers across the two sets. Within the 360 set, also note: seeds differ (100000+ vs 700000+), the evaluator differs (CPU `SwarmEnv` vs GPU quick test), and the baseline score moved 0.949-0.951 as the environment changed.
+Do not compare numbers across the two sets. Within the 360 set, also note: seeds differ (100000+ vs 700000+), the evaluator differs (official `SwarmEnv` vs quick batched test), and the baseline score moved 0.949-0.951 as the environment changed.
 
 | Branch | Model path | Set | Validation | Held-out test: learned vs baseline | Collisions (policy alone) | Recovered <=5 s | With safety filter | Note |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| swarmv2-phase0 | `models/practice-close/best.pt` | 360 | 0.9719 | **0.9729** (perfect sensors, seeds 700000+, GPU test) | **0/360** | 277/277 | not run | noisy sensors: 0.9328, 7/360 crashes, 274/277 |
+| swarmv2-phase0 | `models/practice-close/best.pt` | 360 | 0.9719 | **0.9729** (perfect sensors, seeds 700000+, quick batched test) | **0/360** | 277/277 | not run | noisy sensors: 0.9328, 7/360 crashes, 274/277 |
 | training-run-20261203 | `models/pipeline-20261203/showcase/best.pt` | 360 | 0.9187 | 0.951 vs 0.949 | 1/360 (multi_crossing) | 263/266 | 360/360 ok, 266/266 (teacher on 2.679% of decisions), test score 0.954 | overlap test: 293/300 ok |
 | training-run-20261203 | `models/trial-old/best.pt` | 360 | 0.9196 (plain 0.927) | not run | validation 1/360 | 276/278 (validation) | not run | 1M steps, no slot features |
 | training-run-20261203 | `models/trial-new/best.pt` | 360 | 0.9146 (plain 0.920) | not run | validation 5/360 (success 98.6%) | 270/277 (validation) | not run | 1M steps, slot features |
@@ -188,7 +215,7 @@ Remarks:
 | Two imitation trials on traffic | 0/9 flights each |
 | Learned slot-offset planner (30,551 labels) | 36/36 regression flights and 30/30 fresh flights (seeds 1012-1021); 88/88 recoveries; 352/352 gate crossings; min course clearance 0.292 m (baseline 0.215 m); longest recovery 1.32 s (baseline 1.22 s). Uses idealized traffic tracks within 12 m and wind. |
 | Live-injection pilot | 3/3 replays on seeds 1022-1024, 9/9 encounters recovered |
-| `train.log` (CPU) | BPTT 200 iterations, loss 0.311 -> 0.171; ego-PPO 500 updates, loss 1957 -> about 350 (mean of last 50: 349) |
+| `train.log` | BPTT 200 iterations, loss 0.311 -> 0.171; ego-PPO 500 updates, loss 1957 -> about 350 (mean of last 50: 349) |
 
 `swarmv2-phase0` holds the Swarm-V2 code for phases 0-5 and run book (`make v2-*`) but no committed trained results (`models/v2`, `runs/phase5` are gitignored).
 
@@ -247,7 +274,7 @@ Learning curve (validation, seeds 5000-5019; start is the parent trial13 model):
 
 All validation points: 278/278 events recovered, success 100%.
 
-### 5.2 `pipeline-20261203` (held-out test, seeds 100000-100019, CPU `SwarmEnv`)
+### 5.2 `pipeline-20261203` (held-out test, seeds 100000-100019, official `SwarmEnv`)
 
 Source: `models/pipeline-20261203/showcase/SUMMARY.md`. Min clearance in m.
 
@@ -289,7 +316,7 @@ All 1.00 success; recovered 20/20 crossing, 20/20 head_on, 37/40 double_crossing
 
 ## 6. Quantization results
 
-Only the pipeline showcases have quantization. `practice-close` has none (unknown size of an actor-only copy). Flight check on development seeds 1000-1019; latency is one 8-drone team step on a laptop CPU, 4 PyTorch threads.
+Only the pipeline showcases have quantization. `practice-close` has none (unknown size of an actor-only copy). Flight check on development seeds 1000-1019; latency is one 8-drone team step, 4 PyTorch threads.
 
 ### 6.1 `pipeline-20261203` (360 episodes, 18 scenarios)
 
@@ -321,7 +348,7 @@ Only the pipeline showcases have quantization. `practice-close` has none (unknow
 | int8 | 306 KB | 0.0098 | 2.17 | 1/140 | 76/80 | 0.187 |
 | int8-dynamic | 306 KB | 0.0586 | 3.30 | 3/140 | 71/80 | 0.186 |
 
-Takeaways: fp16 is free (half the size of fp32 and about the same flights). int8 is 4.5% of the checkpoint (about 0.44 MB) with max action error 0.02-0.04, and failure counts differ by only 1-4 episodes, which is within seed noise. int8-dynamic is slower on a laptop CPU (3.0-3.3 vs 1.9-2.4 ms) and less exact (max action error 0.2-0.36). No quantized variant passes all 3 verdict checks on dev seeds (2/3 or 1/3). In `previous-runs` (run 3, training.md section 42): fp16 566 KB, int8 306 KB. Swarm-V2 has its own int8 actor report (`make v2-quantize`) but no committed result.
+Takeaways: fp16 is free (half the size of fp32 and about the same flights). int8 is 4.5% of the checkpoint (about 0.44 MB) with max action error 0.02-0.04, and failure counts differ by only 1-4 episodes, which is within seed noise. int8-dynamic is slower (3.0-3.3 vs 1.9-2.4 ms) and less exact (max action error 0.2-0.36). No quantized variant passes all 3 verdict checks on dev seeds (2/3 or 1/3). In `previous-runs` (run 3, training.md section 42): fp16 566 KB, int8 306 KB. Swarm-V2 has its own int8 actor report (`make v2-quantize`) but no committed result.
 
 ---
 
@@ -331,7 +358,7 @@ Weaknesses (with evidence):
 
 | Weakness | Evidence |
 | --- | --- |
-| Best model is not yet tested on the official evaluator | `practice-close` has only `test.txt` (GPU quick score, seeds 700000+). No `showcase/`, no overlap test, no quantization, no safety-filter run |
+| Best model is not yet tested on the official evaluator | `practice-close` has only `test.txt` (quick batched score, seeds 700000+). No `showcase/`, no overlap test, no quantization, no safety-filter run |
 | Noisy sensors cost safety | practice-close: 7/360 crashes (pillar_field 2, terrain_follow 2, dense, recover_crossing, manoeuvring 1 each), slot distance 0.180 vs 0.109 m |
 | Clearance is thin in multi-object scenarios | practice-close validation min clearance: manoeuvring 0.047 m, recover_crossing 0.056, multi_crossing 0.058 (target margin 0.15 m); pipeline-20261203 multi_crossing -0.023 m |
 | Overlapping objects | pipeline-20261203: 293/300 on overlap test (recover_crossing 4 failures) |
@@ -370,7 +397,7 @@ Suggested next steps (short):
 | trial-old (no slot features) | training-run-20261203 : `models/trial-old/` | best.pt 3.4 MB | **yes** |
 | trial-new (slot features) | training-run-20261203 : `models/trial-new/` | best.pt 3.4 MB | **yes** |
 | Overnight run log and status | training-run-20261203 : `runs/overnight/{STATUS.md,overnight.log,overnight.ps1}` | small | **yes** |
-| Multi-seed v11 run (seeds 1, 2 stages, RTX 4080; preflight; logs `runs/training-multi.log`, `runs/training.log`, `runs/preflight.log`) | nishant : `models/stage{1,2,3}-seed{1,2}/`, `runs/` | about 10 MB per stage | stays on nishant |
+| Multi-seed v11 run (seeds 1, 2 stages; preflight; logs `runs/training-multi.log`, `runs/training.log`, `runs/preflight.log`) | nishant : `models/stage{1,2,3}-seed{1,2}/`, `runs/` | about 10 MB per stage | stays on nishant |
 | Seed-0-only showcase archive | nishant : `models/showcase-archive/20261201-215133/` | - | stays |
 | Swarm-V2 seed-0 checkpoints and log (`bptt.pt` 1.16 MB, `ppo.pt` 0.94 MB, `train.log`) | sumit : `models/v2/seed-0/` | 2.1 MB | stays on sumit |
 | Swarm-V2 code (phases 0-5, gates, benchmark) | swarmv2-phase0 : `src/swarmv2/` | - | per code merge |
