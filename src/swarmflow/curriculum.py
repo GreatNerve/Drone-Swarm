@@ -414,6 +414,41 @@ def default_model(models_dir=MODELS_DIR):
     return max(scored, key=lambda item: item[0])[1] / "best.pt"
 
 
+def viewer_models(models_dir, checkpoint=None):
+    """Selectable run winners, plus an explicitly supplied viewer checkpoint."""
+    root = Path(models_dir)
+    models = {}
+    current = default_model(root)
+    if current:
+        models["current"] = ("Current best", current)
+    for pattern in ("practice-*/best.pt", "pipeline-*/showcase/best.pt", "previous-runs/*/showcase/best.pt",
+                    "showcase-archive/*/best.pt", "showcase-old-*/best.pt"):
+        for path in sorted(root.glob(pattern), reverse=True):
+            if path.is_file():
+                folder = path.parent.parent if path.parent.name == "showcase" else path.parent
+                models[path.relative_to(root).as_posix()] = (folder.name, path)
+    if checkpoint and all(path.resolve() != Path(checkpoint).resolve() for _, path in models.values()):
+        models["startup"] = ("Loaded checkpoint", Path(checkpoint))
+    return models
+
+
+def viewer_model_option(model_id, label, path):
+    from datetime import datetime, timezone
+    from pickle import UnpicklingError
+    try:
+        trained = checkpoint_metadata(path).get("last_trained_at")
+        commit = (_read(path.parent / "summary.json") or {}).get("checkpoint_commit") or {}
+        if trained:
+            date, source = trained, "trained"
+        elif commit.get("committed_at"):
+            date, source = commit["committed_at"], "committed"
+        else:
+            date, source = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat(), "file modified"
+    except (OSError, ValueError, KeyError, RuntimeError, EOFError, UnpicklingError):
+        date, source = None, None
+    return {"id": model_id, "label": label, "date": date, "date_source": source}
+
+
 def _thin(rows, limit=300):
     if len(rows) <= limit:
         return rows
@@ -449,13 +484,32 @@ def checkpoint_metadata(checkpoint):
     return cached
 
 
+def _model_source(checkpoint, metadata):
+    source = local_path(metadata.get("source_checkpoint"))
+    return source if source is not None and source.exists() else checkpoint
+
+
+def model_logs(checkpoint):
+    checkpoint = Path(checkpoint)
+    source = _model_source(checkpoint, checkpoint_metadata(checkpoint))
+    stages = []
+    for folder in _history_folders(source) or [source.parent]:
+        files = {}
+        for name in ("training.jsonl", "evaluations.jsonl"):
+            try:
+                files[name] = (folder / name).read_text(encoding="utf-8", errors="replace")
+            except FileNotFoundError:
+                continue
+        if files:
+            stages.append({"name": folder.name, "label": _stage_label(folder), "files": files})
+    return stages
+
+
 def model_report(checkpoint):
     """What the viewer shows about a trained model: training history, selection and held-out test."""
     checkpoint = Path(checkpoint)
     metadata = checkpoint_metadata(checkpoint)
-    source = checkpoint
-    if metadata.get("source_checkpoint") and local_path(metadata["source_checkpoint"]).exists():
-        source = local_path(metadata["source_checkpoint"])
+    source = _model_source(checkpoint, metadata)
     training = metadata.get("training") or {}
     stages = []
     # Each stage restarts from the previous stage's best checkpoint, whose step count can be lower than
@@ -483,7 +537,7 @@ def model_report(checkpoint):
                        "cloning": cloning, "evaluations": evaluations, "updates": _thin(updates)})
         pipeline_steps += end - start
     report = {"checkpoint": str(checkpoint), "format": metadata.get("format"), "status": metadata.get("status"),
-              "precision": metadata.get("precision"),
+              "precision": metadata.get("precision"), "last_trained_at": metadata.get("last_trained_at"),
               "environment_steps": metadata.get("environment_steps"), "pipeline_steps": pipeline_steps,
               "drones": metadata["config"]["drones"],
               "algorithm": training.get("algorithm"),

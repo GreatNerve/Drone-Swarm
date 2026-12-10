@@ -27,7 +27,9 @@ button.chip:hover{border-color:var(--accent);color:var(--accent);background:none
 @media(max-width:1050px){.test-list{grid-template-columns:1fr}}
 @media(max-width:760px){.tests{padding:18px}.tests-head{flex-direction:column}}
 .controller-hint{margin:8px 0 14px}.learning-note a{color:var(--amber)}
-.model-head-actions{display:flex;gap:10px;align-items:center}.model-head-actions .verdict{font-size:12px;padding:5px 10px}
+.model .description{overflow-wrap:anywhere}
+.model-head-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.model-head-actions .verdict{font-size:12px;padding:5px 10px}
 .model-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:12px;margin-bottom:12px}
 .model-charts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:12px}
 .model-card{border:1px solid var(--line);border-radius:6px;padding:16px 18px;background:var(--bg);min-width:0}
@@ -47,3 +49,29 @@ button.chip:hover{border-color:var(--accent);color:var(--accent);background:none
 
 /* Presentation: elements with this class stay in the code but are not shown. Remove the class to show them again. */
 .presentation-hidden{display:none !important}
+
+.last-trained {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+.last-trained small { color: var(--muted); font-size: 11px; }
+.training-logs { margin-bottom: 12px; }
+.training-logs summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.training-logs summary::marker { color: var(--accent); }
+#model-log-status:empty { display: none; }
+.training-log-stage { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.training-log-stage h3 { margin: 12px 0 5px; font-size: 11px; color: var(--muted); }
+.training-log-stage pre {
+  max-height: 220px;
+  margin: 0;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  font: 11px/1.6 ui-monospace, monospace;
+}

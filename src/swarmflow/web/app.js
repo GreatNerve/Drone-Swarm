@@ -69,25 +69,42 @@ function accept(s) {
     $(id).disabled=resetting||!pilot||!s.running;
 }
 
-// Controller dropdown UI commented out for presentation; keep hints/sync for easy restore.
 const controllerHints={
   learned:'Neural network trained here with behavior cloning + PPO. Nothing else runs behind it.',
   filtered:'The same network behind the safety filter: a drone predicted within 0.1 m of contact flies the baseline for 0.5 s.',
   baseline:'Hand-coded sampled predictive controller: the reference the network is compared with.',
   slot:'Ablation that flies to its slot and ignores obstacles, showing the obstacles are a real threat.'
 };
-let shownMode=null,shownCheckpoint=null;
+let shownCheckpoint=null;
+async function loadModels(){
+  const {models}=await api('/api/models');
+  const group=$('trained-models');
+  group.replaceChildren();
+  for(const model of models){
+    const date=new Date(model.date||NaN);
+    const day=Number.isNaN(date.getTime())?'Date unavailable':
+      model.date_source+' '+date.toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
+    group.append(new Option(model.label+' · '+day,model.id));
+  }
+  if(state)syncController(state);
+}
+function selectedController(){
+  const value=$('controller').value;
+  if(value==='baseline'||value==='slot')return {controller:value};
+  return {controller:$('safety-filter').checked?'filtered':'learned',model_id:value};
+}
 function syncController(s){
-  // Presentation: Controller <select> is commented out in index.html.
-  // const select=$('controller'),learned=select.querySelector('option[value="learned"]');
-  // learned.disabled=!s.learned_available;
-  // learned.textContent=s.learned_available?'Learned policy (trained model)':'Learned policy (no trained model yet)';
-  // if(s.mode!==shownMode){select.value=s.mode||'baseline';shownMode=s.mode;}
-  // select.disabled=resetting;
-  // $('controller-hint').textContent=controllerHints[s.mode]||'';
-  shownMode=s.mode||'baseline';
+  const select=$('controller'), trained=s.mode==='learned'||s.mode==='filtered';
+  select.disabled=$('safety-filter').disabled=resetting;
+  if(!resetting){
+    select.value=trained?s.model_id:s.mode;
+    $('safety-filter').checked=s.mode==='filtered';
+    $('filter-option').hidden=!trained;
+    const label=select.selectedOptions[0]?.textContent;
+    $('controller-hint').textContent=trained&&label?label+'. '+controllerHints[s.mode]:controllerHints[s.mode];
+  }
   $('learning-checkpoint').textContent=s.checkpoint||'';
-  if(s.checkpoint!==shownCheckpoint){shownCheckpoint=s.checkpoint;if(modelReport)loadModel();}
+  if(s.checkpoint!==shownCheckpoint){shownCheckpoint=s.checkpoint;if(modelReport)refreshModels();}
 }
 
 function steerVelocity() {
@@ -120,14 +137,12 @@ async function reset(start=false, continuous=false) {
   const spacing=Number($('compaction').value);
   const drones=parseInt($('drones').value,10);
   const seed=parseInt($('seed').value,10)||0;
-  // Presentation: Controller UI hidden; always use predictive baseline from the viewer controls.
-  // const controller=$('controller').value;
-  const controller='baseline';
+  const selection=selectedController();
   if(state)accept(state);
   try {
     notify('');
     const s=await api('/api/reset',{
-      scenario, drones, seed, geometry, world, spacing, controller,
+      scenario, drones, seed, geometry, world, spacing, ...selection,
       continuous: !!continuous || !!start,
       duration: (continuous || start) ? 3600 : 24
     });
@@ -143,11 +158,12 @@ async function reset(start=false, continuous=false) {
     }
     playing=start;
     accept(s);
-  } catch(e) {notify(e.message);/* if(state)$('controller').value=state.mode; */}
+  } catch(e) {notify(e.message);}
   finally {resetting=false;if(state)accept(state);}
 }
 $('reset').onclick=()=>reset(false, false);
-// $('controller').onchange=()=>reset(playing, playing);
+$('controller').onchange=()=>reset(playing, playing);
+$('safety-filter').onchange=()=>reset(playing, playing);
 $('geometry').onchange=()=>reset(playing, playing);
 $('compaction').onchange=()=>reset(playing, playing);
 $('terrain').onchange=()=>reset(playing, playing);
@@ -372,7 +388,8 @@ async function watch(test, scenario){
   const setup=test.setup;
   const payload={scenario, drones:setup.drones, seed:setup.seed, geometry:testDefaults.geometry,
     world:SCENARIO_WORLDS[scenario]||testDefaults.world, spacing:testDefaults.spacing,
-    continuous:false, duration:24, controller:setup.controller||'baseline'};
+    continuous:false, duration:24, ...(setup.controller?{controller:setup.controller}:selectedController())};
+  if(state)accept(state);
   for(const key of ['noise','dropout','obstacles'])if(setup[key]!==undefined)payload[key]=setup[key];
   try{
     notify('');
@@ -430,16 +447,80 @@ async function loadTests(){
 $('tests-refresh').onclick=loadTests;
 
 let modelReport=null;
+const modelLogs=$('model-logs');
 const stageColors=['#79d9bf','#e7bd79','#9fb7ff','#ee9389'];
 const num=(n,d=3)=>n===null||n===undefined?'—':Number(n).toFixed(d);
 const count=n=>n===null||n===undefined?'—':Number(n).toLocaleString();
 const pct=n=>n===null||n===undefined?'—':`${Math.round(n*100)}%`;
-async function loadModel(){
+async function loadModel(reloadLogs=false){
+  const previous=modelReport;
   try{modelReport=await api('/api/model');}
   catch(e){modelReport={available:false,error:e.message};}
   renderModel();
+  if(reloadLogs||!previous||previous.checkpoint!==modelReport.checkpoint||
+     previous.last_trained_at!==modelReport.last_trained_at)loadModelLogs();
 }
-$('model-refresh').onclick=loadModel;
+async function refreshModels(reloadLogs=false){
+  try{await loadModels();}catch(e){notify(e.message);}
+  await loadModel(reloadLogs);
+}
+$('model-refresh').onclick=()=>refreshModels(true);
+modelLogs.ontoggle=()=>{if(modelLogs.open)loadModelLogs();};
+async function loadModelLogs(){
+  const status=$('model-log-status'),content=$('model-log-content');
+  const checkpoint=modelReport?.checkpoint;
+  content.replaceChildren();
+  if(!modelLogs.open)return;
+  if(!checkpoint){
+    status.textContent=modelReport?'Training logs are unavailable.':'Loading model…';
+    return;
+  }
+  status.textContent='Loading training logs…';
+  try{
+    const data=await api('/api/model/logs');
+    if(!modelLogs.open||checkpoint!==modelReport?.checkpoint)return;
+    if(data.checkpoint!==checkpoint){
+      status.textContent='The checkpoint changed. Use Refresh to load its logs.';
+      return;
+    }
+    status.textContent=data.stages.length?'':'No saved logs for this checkpoint.';
+    const groups=data.stages.map((stage,index)=>{
+      const title=stage.label===stage.name?stage.label:`${stage.label} · ${stage.name}`;
+      const group=el('details','training-log-stage');
+      group.open=index===data.stages.length-1;
+      group.append(el('summary','',title));
+      for(const [name,contents] of Object.entries(stage.files)){
+        const label=name==='training.jsonl'?'Training log':'Validation log';
+        const log=el('pre','',contents||'No entries.');
+        log.tabIndex=0;
+        log.setAttribute('aria-label',`${title} · ${label}`);
+        group.append(el('h3','',label),log);
+      }
+      return group;
+    });
+    content.replaceChildren(...groups);
+  }catch(error){
+    if(modelLogs.open&&checkpoint===modelReport?.checkpoint)status.textContent=error.message;
+  }
+}
+function renderLastTrained(report) {
+  const value = $('last-trained-value'), detail = $('last-trained-detail');
+  const commit = report?.test?.checkpoint_commit;
+  const timestamp = report?.last_trained_at || commit?.committed_at;
+  const date = new Date(timestamp || NaN);
+  detail.textContent = '';
+  if (Number.isNaN(date.getTime())) {
+    if (report?.error) value.textContent = 'Unavailable';
+    else value.textContent = report?.available ? 'Date unrecorded' : 'No model loaded';
+    return;
+  }
+  const day = date.toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'});
+  const clock = date.toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit', timeZoneName: 'short'});
+  const time = el('time', '', day);
+  time.dateTime = timestamp;
+  value.replaceChildren(report.last_trained_at ? '' : 'By ', time);
+  detail.textContent = report.last_trained_at ? clock : `Committed at ${clock} · ${commit.revision}`;
+}
 const clock=seconds=>{const s=Math.max(0,Math.round(seconds));return `${Math.floor(s/3600)}:${String(Math.floor(s%3600/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;};
 function renderTraining(t,hasModel){
   const box=$('training-live');
@@ -460,33 +541,26 @@ function renderTraining(t,hasModel){
   $('training-text').textContent=`${t.run} · ${parts.join(' · ')}`;
 }
 function renderModel(){
-  const r=modelReport,facts=$('model-facts'),checks=$('model-checks'),verdict=$('model-verdict');
+  const r=modelReport,facts=$('model-facts'),checks=$('model-checks'),description=$('model-description');
   facts.replaceChildren();checks.replaceChildren();$('model-table').replaceChildren();
-  verdict.className='verdict';
+  $('model-trained').hidden=!r?.available||Boolean(r.error)||!(r.last_trained_at||r.environment_steps>0);
+  renderLastTrained(r);
   renderTraining(r&&r.training,r&&r.available);
-  if(!r||!r.available){
-    const live=r&&r.training&&r.training.active;
-    verdict.textContent=live?'TRAINING…':'NO MODEL YET';
-    $('model-description').textContent=live
-      ?'Training is running. The first model appears here after behavior cloning and the first validation (a few minutes); the viewer then switches to it automatically.'
-      :'No trained model yet. Start training with make training (or make run train to watch it here); the viewer picks up the best model automatically.';
-    checks.append(el('li','pending',live?'Waiting for the first validated model…':'Train the model first.'));
+  if(r?.error){
+    description.textContent=`Could not load the training report. ${r.error}`;
     drawCurves();return;
   }
-  if(r.error){
-    verdict.textContent='UNREADABLE';
-    $('model-description').textContent=`Could not read the training records of ${r.checkpoint}: ${r.error}`;
+  if(!r?.available){
+    description.textContent=r?.training?.active?'Training history appears after the first checkpoint is saved.':'';
+    checks.append(el('li','pending','No held-out test results.'));
     drawCurves();return;
   }
   const test=r.test;
-  if(test){verdict.classList.add(test.learned_correctly?'pass':'fail');verdict.textContent=test.learned_correctly?'LEARNED CORRECTLY':'NOT LEARNED YET';}
-  else verdict.textContent='NOT TESTED YET';
-  const training=r.training&&r.training.active;
-  $('model-description').textContent=test
-    ?`Loaded ${r.checkpoint}. The verdict comes from ${test.test_scenarios.length} scenarios × ${test.test_seeds[1]-test.test_seeds[0]+1} held-out seeds (${test.test_seeds[0]}–${test.test_seeds[1]}), never used for training or for choosing the checkpoint.`
-    :training
-      ?`Showing the best model so far: ${r.checkpoint}. It is replaced automatically whenever training saves a better one; the held-out verdict appears when the whole pipeline finishes.`
-      :`Loaded ${r.checkpoint}. Run make showcase (python -m swarmflow showcase) to test it on held-out seeds against the baseline and get a verdict.`;
+  description.textContent=`Loaded ${r.checkpoint}.`;
+  if(test){
+    const [firstSeed,lastSeed]=test.test_seeds;
+    description.textContent+=` Held-out testing covered ${test.test_scenarios.length} scenarios across ${lastSeed-firstSeed+1} seeds (${firstSeed}–${lastSeed}).`;
+  }
   const add=(key,value)=>facts.append(el('dt','',key),el('dd','',value));
   const total=r.pipeline_steps||r.environment_steps;
   add('Trained for',`${count(total)} PPO environment steps over ${r.stages.length||1} stage(s) · ${count(total*(r.drones||8))} drone transitions`);
@@ -496,9 +570,9 @@ function renderModel(){
   add('Warm start',cloning.length?`behavior cloning from the predictive controller, ${cloning.length} round(s) incl. DAgger, ${count(cloning[cloning.length-1].agent_samples)} labelled samples`:'none: PPO from random weights');
   if(r.selection)add('Chosen checkpoint',`step ${count(r.selection.environment_steps)} · validation score ${num(r.selection.score)} · success ${pct(r.selection.success_rate)} · slot RMSE ${num(r.selection.mean_slot_rmse_m)} m`);
   if(test)add('Held-out test score',`learned ${num(test.test_score_learned)}  vs  baseline ${num(test.test_score_baseline)}`);
-  if(test&&test.learned_correctly_with_filter!==undefined){
-    const f=test.safety_filter||{};
-    add('With safety filter',`${test.learned_correctly_with_filter?'LEARNED CORRECTLY':'NOT LEARNED YET'} · the teacher took over ${f.intervention_share===null||f.intervention_share===undefined?'—':(f.intervention_share*100).toFixed(3)+'%'} of drone decisions (predicted gap below ${num(f.margin_m)} m within ${num(f.horizon_s)} s). This is the policy plus a safety layer; the verdict above is the policy alone.`);
+  const filter=test?.safety_filter;
+  if(filter?.intervention_share!=null){
+    add('Safety filter',`Intervened on ${num(filter.intervention_share*100)}% of drone decisions (predicted gap below ${num(filter.margin_m)} m within ${num(filter.horizon_s)} s).`);
   }
   if(r.precision)add('Precision',`${r.precision} actor-only model (quantized from a full checkpoint)`);
   if(test)for(const c of test.checks){
@@ -573,18 +647,16 @@ window.addEventListener('resize',drawCurves);
 setInterval(()=>{
   const t=modelReport&&modelReport.training;
   if(modelReport&&modelReport.available&&!(t&&t.active))return;
-  loadModel();
+  refreshModels();
   if(!playing&&!resetting)api('/api/state').then(accept).catch(()=>{});
 },10000);
 
-api('/api/state').then(async s=>{
+loadModels().then(()=>api('/api/state')).then(s=>{
   $('scenario').value=s.scenario;$('drones').value=String(s.positions.length);$('seed').value=s.seed;
   if(s.geometry)$('geometry').value=s.geometry;
   center=[s.target[0]-2,0,1.4];
-  // Presentation: force predictive baseline on load (server may start on learned if a checkpoint exists).
-  if(s.mode&&s.mode!=='baseline'){accept(s);await reset(false,false);}
-  else accept(s);
+  accept(s);
   loadTests();
   loadModel();
-}).catch(e=>notify(`Could not connect to the simulator: ${e.message}. Keep the Python server running and reload.`));
+}).catch(e=>notify(`Could not load the simulator: ${e.message}. Restart the viewer with make run and reload this page.`));
 requestAnimationFrame(tick);

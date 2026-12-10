@@ -1,613 +1,320 @@
 # SwarmFlow knowledge base
 
-**One file that explains the whole project**: the goal, every research paper we used and what we took from it, what we used before and what we use now, how training works phase by phase, every training run and its numbers, the problems we hit, how we test, where we stand, the limitations, and where every file lives.
+Updated 10 December 2026 for the `sumit` branch. Cross-branch training results are identified where they appear.
 
-Last updated: **28 September 2026**. Project folder: `BTP/Drone-Swarm`. All numbers below come from files in this repository; the file is named next to each claim so it can be checked.
+SwarmFlow is a simulation benchmark for decentralized drone formation flight. Each drone follows a moving reference, yields when an object crosses its path, and returns to its assigned place. The project compares learned control with a hand-coded predictive controller under the same conditions. It also includes Swarm-V2, a separate simulator that adds quadrotor attitude, motors, wind, and terrain sensing.
 
-> **How to keep this file current.** When you add a paper, add a row to [section 5](#5-research-papers-what-we-took-from-each) and name the code it changed. When you finish a training run, add a column to the results table in [section 9](#9-every-training-run-and-its-results) and a short "what went wrong / what we changed" entry in [section 10](#10-problems-we-hit-and-how-we-fixed-them). Keep [section 11](#11-where-we-are-now) (current status) short and true.
-
----
+Start with one flight in the viewer, then follow the simulator, policy, and training sections. The saved reports contain the exact conditions and outcomes for each model. [Run the viewer](#2-run-the-viewer-and-follow-one-flight) · [Read the results](#8-model-results-and-project-history) · [Find the code](#12-file-map).
 
 ## Contents
 
 1. [Goal and research question](#1-goal-and-research-question)
-2. [Project timeline](#2-project-timeline)
-3. [What we used before, and what we use now](#3-what-we-used-before-and-what-we-use-now)
-4. [The system: environment, observations, reward, network](#4-the-system-environment-observations-reward-network)
-5. [Research papers: what we took from each](#5-research-papers-what-we-took-from-each)
-6. [How training works (phases, with diagrams)](#6-how-training-works-phases-with-diagrams)
-7. [Hyperparameters, epochs and budgets per version](#7-hyperparameters-epochs-and-budgets-per-version)
-8. [Testing and evaluation flow](#8-testing-and-evaluation-flow)
-9. [Every training run and its results](#9-every-training-run-and-its-results)
-10. [Problems we hit and how we fixed them](#10-problems-we-hit-and-how-we-fixed-them)
-11. [Where we are now](#11-where-we-are-now)
-12. [Current limitations](#12-current-limitations)
-13. [Next steps](#13-next-steps)
-14. [File map: where everything is](#14-file-map-where-everything-is)
-15. [Command cheat sheet](#15-command-cheat-sheet)
-16. [Glossary](#16-glossary)
-
----
+2. [Run the viewer and follow one flight](#2-run-the-viewer-and-follow-one-flight)
+3. [How the repository fits together](#3-how-the-repository-fits-together)
+4. [Flight model, observations and controllers](#4-flight-model-observations-and-controllers)
+5. [Research papers and design decisions](#5-research-papers-what-we-took-from-each)
+6. [How training works](#6-how-training-works)
+7. [How evaluation works](#7-how-evaluation-works)
+8. [Model results and project history](#8-model-results-and-project-history)
+9. [Checkpoints, logs and viewer data](#9-checkpoints-logs-and-viewer-data)
+10. [Swarm-V2](#10-swarm-v2)
+11. [Reproduce an experiment](#11-reproduce-an-experiment)
+12. [File map](#12-file-map)
+13. [Limits and open questions](#13-limits-and-open-questions)
+14. [Glossary](#14-glossary)
 
 ## 1. Goal and research question
 
-**Goal: reinforcement learning for drone-swarm technologies.** Concretely, one neural network, shared by every drone, that flies a swarm using only what each drone can sense nearby.
+Imagine eight drones following a gold reference marker. Each drone owns a slot, a fixed offset from the reference. When an object passes through the formation, the drones can leave those slots to avoid contact with the object and with each other. After it clears, they must settle into their original slots. The reference gives the team a common trajectory and normally follows a script. The pilot scenario lets the viewer operator steer it.
 
-**The task (SwarmFlow: "follow, yield, recover").**
+The research question is whether one shared policy, running separately on each drone's local observations, can keep the formation tighter and recover faster while matching the collision performance of a predictive classical controller. The experiment also asks how performance changes on unseen trajectories, under sensing errors, and with different swarm sizes. Earlier work demonstrates related tasks, and SwarmFlow provides its own reproducible benchmark and comparisons. [Research plan](docs/research-plan.md).
 
-- 8 drones follow a moving reference target at a fixed stand-off distance, each in its own **formation slot**.
-- An object crosses the flight path. The drones leave their slots, avoid the object and each other, then return to **their own** slots (not any free slot) relative to the moving target.
-- No capture, pursuit or contact objective. The target path is scripted and does not react to the swarm.
+Persistent slots matter because a swarm can look well formed while individual drones have swapped places. Slot error measures whether each drone reaches its own assignment. Timing recovery after the object leaves measures whether the swarm can resume the task after yielding. A slot-only control makes it possible to check whether the disturbance actually forces an avoidance decision.
 
-**Research question** (`docs/research-plan.md`):
+## 2. Run the viewer and follow one flight
 
-> Can a decentralized learned controller reduce formation disturbance and recovery time while matching the collision rate of a predictive classical controller, including on unseen obstacle trajectories and swarm sizes?
+Install uv and run these commands from the repository root. The Makefile sets up a Python 3.12 virtual environment with the project and its development dependencies. [uv installation](https://docs.astral.sh/uv/).
 
-This is treated as a hypothesis to test, not a claimed novelty. The closest prior work (Batra et al., CoRL 2021) already shows swarms re-forming around moving obstacles.
+```sh
+make install
+make view
+```
 
-**What counts as success** (the acceptance checks in `evaluate.learning_checks`, from `docs/research-plan.md`), on 20 unseen seeds per scenario:
+Open <http://127.0.0.1:8765>. On macOS, the repository also includes `Launch SwarmFlow.command`. On Windows, use `.venv\Scripts\python` for the Python commands. On `sumit`, `make run` opens the Swarm-V2 lab on port 8770. [README setup](README.md#setup-and-run).
 
-| Check | Target |
-| --- | --- |
-| Safety | no collisions or other failures |
-| Recovery | at least 95% of disturbances recovered within 5 s |
-| Precision | slot RMSE below 0.35 m on hold, follow and turn |
+1. Pick **Current best** under **Controller**, choose **Crossing object**, and set eight drones and seed 7. **Run** starts the continuous scene. **Reset** rebuilds the scene from the selected settings.
+2. Watch the assigned slots and the drones as an object crosses. You can inject a new object with **Send a crossing object** and set its speed and radius. **Pilot reference** lets you steer the reference with the keyboard or on-screen controls.
+3. Read **Live slot error** for the drones' distance from their slots and **Minimum clearance** for the smallest surface gap reached so far. **Recovered events** counts completed recoveries among encountered events.
+4. Reset with the same settings and choose **Predictive baseline** to see the hand-coded strategy. Choose **Slot-only** to see what happens when the controller follows its slot without obstacle avoidance. For an exact comparison, use the seeded evaluator with the same controller settings and fixed scenario duration.
+5. Below the simulator, open **Last trained** and expand **Training and validation logs**. Open a stage to see the saved log files. The panel also shows the training curves, per-check results, and scenario comparisons when a showcase report exists.
 
-A model passes ("LEARNED CORRECTLY") only if all three pass.
+To compare an archived model in a second SwarmFlow viewer, specify its checkpoint and a different port.
 
----
+```sh
+.venv/bin/python -m swarmflow view --checkpoint models/previous-runs/run2-pipeline-v2/showcase/best.pt --port 8766
+```
 
-## 2. Project timeline
+## 3. How the repository fits together
+
+- **SwarmFlow** is the main lab in `src/swarmflow/`. A NumPy/PettingZoo simulator advances stabilized 3D velocity-controlled drones. PyTorch implements the learned policy. The same simulation contract is used by the viewer and the official-style evaluator.
+- **SwarmFlow training.** This branch runs the behavior cloning and PPO curriculum. The consolidated `main` branch also includes differentiable practice, which learns through a batched flight simulator and produces SwarmFlow checkpoints.
+- **Swarm-V2** is a separate Python package in `src/swarmv2/` with its own simulator, viewer, training commands, checkpoints, and evaluation gates. It simulates rigid-body flight and commands thrust and body rates. [Swarm-V2 overview](#10-swarm-v2).
+
+The project name, training version, and checkpoint format track different things. For example, the SwarmFlow viewer on `sumit` loads the archived **pipeline v3** showcase, new curriculum runs on this branch use **pipeline v11**, and the current full SwarmFlow checkpoint format is `swarmflow-v4`. The format identifies the serialized model layout. The pipeline version identifies the training recipe. [Curriculum settings](src/swarmflow/curriculum.py) · [Checkpoint formats](src/swarmflow/policy.py).
 
 ```mermaid
 flowchart LR
-    A["18-21 Sep<br/>BTP1_v1 (Windows)<br/>quadrotor model, pass gates<br/>all gates failed"] --> B["26 Sep<br/>SwarmFlow started<br/>research plan, 6 papers<br/>stabilized velocity model<br/>predictive baseline"]
-    B --> C["27 Sep<br/>geometries + worlds<br/>short RL runs (2-5 min)<br/>did not learn"]
-    C --> D["27-28 Sep<br/>pipeline v1 rebuilt<br/>Run 1: 0.513"]
-    D --> E["28 Sep<br/>pipeline v2<br/>Run 2: 0.815"]
-    E --> F["28 Sep<br/>pipeline v3<br/>Run 3: 0.936"]
-    F --> G["28 Sep<br/>pipeline v4 (code ready)<br/>safety-filter experiment<br/>0/140 failures on dev seeds"]
+    Scenario["Seeded world, target and slot assignments"] --> Env["SwarmEnv state"]
+    Env --> Obs["One local observation per drone"]
+    Obs --> Controller["Selected controller"]
+    Controller --> Action["One velocity command per drone"]
+    Action --> Env
+    Env --> Metrics["Failures, clearance, slot error and recovery"]
+    Env --> Viewer["Browser snapshots"]
+    Metrics --> Report["Evaluation reports and checkpoint selection"]
 ```
 
-(Scores are held-out test scores; the hand-coded baseline scores 0.962-0.970 on the same seeds. See section 9.)
+This loop runs once per simulation tick. The simulator owns the world and detects what happened. A controller sees observations and proposes simultaneous actions. The browser renders snapshots, so the core simulation also runs headlessly in training and tests.
 
-| Date (2026) | What happened | Evidence | Who (git author) |
-| --- | --- | --- | --- |
-| 18-21 Sep | **BTP1_v1**, the earlier project on Windows: training runs with pass/fail "gates"; every gate failed (`hold_failed`, `collision_or_bounds`). | `results/archive/` (111 runs), `results/submit/` | – |
-| 26 Sep | **SwarmFlow initial project**: environment, predictive baseline, viewer, research plan from 6 papers. | commit `af524ac`, `docs/research-plan.md` | sumit kumar |
-| 27 Sep | Formation geometries (grid, circle, square, triangle) and worlds (hills, canyon, pillars); the BTP1 results archive was added to the repo. | commit `af37a86` | Dheeraj Sharma |
-| 27 Sep evening | First RL runs of 2-5 minutes: numbered test runs 01-10. They did not learn (84% crashes, drones flew out of the world). | `runs/tests/`, `runs/stage1-seed0`, `training.md` section 2 | – |
-| 27 Sep 23:31 | **Training pipeline rebuilt** (pipeline v1): cloning + DAgger, separate critic, bounded reward, 3-stage curriculum, best-checkpoint selection, showcase test. | commit `9f2bfee`, `training.md` sections 1-18 | Nishantnsut27 |
-| 28 Sep 00:46-08:30 | **Run 1** (pipeline v1). Stage 1 worked; stages 2-3 collapsed. Test score 0.513. | `models/previous-runs/run1-pipeline-v1/` | – |
-| 28 Sep 08:51 | **Pipeline v2**: cloning in every stage, imitation loss in PPO, exploration floor, per-drone crash penalty, 1 m obstacle warning, wider network. | commit `d884f69`, `training.md` Part C | Nishantnsut27 |
-| 28 Sep 09:49-14:17 | **Run 2** (pipeline v2). Test score 0.815; 12 grazing collisions. | `models/previous-runs/run2-pipeline-v2/` (also still in `models/showcase/`) | – |
-| 28 Sep 15:55 | **Pipeline v3**: cautious teacher (0.6 / 0.25 m), stronger imitation (1.0 → 0.5), slalom removed. | commit `1c1b7c3`, `training.md` Part D | Nishantnsut27 |
-| 28 Sep (day) | **Run 3** (pipeline v3), trained on a teammate's laptop (branch `sumit`). Test score 0.936, 2 failures. | `models/previous-runs/run3-pipeline-v3/` | – |
-| 28 Sep 22:19-22:23 | **Safety-filter experiment** on development seeds: 0/140 failures, all checks pass. | `runs/experiments/shield.py`, `shield_*.log` | – |
-| 28 Sep 22:30 | **Pipeline v4**: teacher margin 0.7 / 0.3 m, recovery counted after overlapping objects, 1M PPO steps in stages 2-3. Full run not done yet. | commit `c4f7249`, `training.md` Part E | Nishantnsut27 |
+## 4. Flight model, observations and controllers
 
----
+### 4.1 Flight and scenarios
 
-## 3. What we used before, and what we use now
+- **Time and motion.** The default task is 24 simulated seconds at 20 Hz, five physics substeps per command. A drone supplies three normalized velocity components. The environment caps desired speed at 3 m/s, uses a 0.28 s response time, and limits commanded acceleration to 5 m/s². Defaults are eight drones, 0.18 m drone radius, 1.25 m slot spacing, and a 3 m stand-off from the reference. These settings isolate coordination and avoidance above a stabilized flight model. [Configuration](src/swarmflow/config.py) · [Simulation loop](src/swarmflow/env.py).
+- **Worlds and geometry.** Formation offsets can use grid, circle, square or triangle geometry. Worlds include flat ground, hills, canyon, and pillars. The scenario specifies what the reference and obstacles do. For example, `turn` tests reference following, `multi_crossing` tests overlapping traffic, and `terrain_follow` uses hills. Seeds reproduce procedural starts, paths and disturbances for a fixed configuration. [Scenario generator](src/swarmflow/scenarios.py).
+- **Collisions.** The environment computes the closest approach between bodies along each integration segment and subtracts their radii. Checking motion between sample points catches contact that a snapshot would miss. A collision, terrain contact or world-boundary violation ends the episode. In `drone_failure`, the disabled drone continues drifting, is sensed as an object, and leaves its slot empty. The healthy drones keep their original assignments. [Environment](src/swarmflow/env.py).
+- **Recovery.** Healthy drones must all be within 0.35 m of their own slots and within 0.35 m/s of the reference velocity for one continuous second. The timer starts after the disturbance clears and accounts for overlapping disturbances. The evaluation check counts recoveries within five seconds. [Recovery rules](src/swarmflow/env.py) · [Acceptance checks](src/swarmflow/evaluate.py).
 
-### 3.1 Phase 0: BTP1_v1 (before SwarmFlow)
+### 4.2 What each drone observes
 
-What the repository shows about the earlier project (`results/`, and the labels in `graphify-out/.graphify_labels.json`):
+- **Own state, 17 values.** Relative slot error, own velocity, desired slot velocity, previous command, assigned slot offset, altitude, and remaining episode fraction.
+- **Neighbour and object rows.** By default each set holds up to six nearby entries within 7 m. Each entry includes relative position and velocity, radius, and a validity mask. The mask separates real detections from padding, out-of-range entries, and stale packets.
+- **Sensing errors.** The simulator can add position noise, row dropout, drifting GPS bias, and delayed or dropped neighbour broadcasts. Optional rays fill obstacle observations. The state used for contact and metrics comes from the simulator. The controller acts on its local measurements. [Observation code](src/swarmflow/env.py) · [Sensing settings](src/swarmflow/config.py).
 
-- A quadrotor model with a geometric PID controller, commands at the attitude level ("ADR 0001: flight cmd is attitude, not motors"), and a Gazebo-style viewer.
-- A PPO actor-critic trained on Windows (`D:\Presonal Project\BTP1_v1`), judged by three pass/fail **gates** (`pass_gate.py`).
-- 100 archived runs between 18 and 21 September (`results/archive/`: 53 baseline, 38 train, 9 prod).
-- Outcome: **no run passed its gates**. The last submitted run (`results/submit/result.md`, 21 Sep) failed all three gates with `hold_failed` and errors of 45, 172 and 145. Its metrics log (`results/submit/data/metrics.csv`) still records about 1,900 collisions per 2,048-step block after 2.66M steps.
+### 4.3 The controllers and why each exists
 
-The SwarmFlow plan starts fresh from this: "Independent project; no source copied from the existing `btp` project or QuadSwarm" (`docs/research-plan.md`).
+- **Predictive baseline.** Samples candidate velocities, projects movement up to two seconds ahead using the flight response, and trades off tracking error, command change and predicted clearance. It provides a strong same-task reference. The demonstration teacher uses this controller with wider clearance margins so small imitation errors have room. [Predictive controller](src/swarmflow/baseline.py).
+- **Slot-only baseline.** Combines reference velocity with a correction toward the slot. It provides a control experiment for obstacle scenarios. [Slot controller](src/swarmflow/baseline.py).
+- **Learned policy.** One network with shared weights maps each drone's local observation to a velocity command. A self-state MLP and separate masked attention encoders summarize the neighbourhood and obstacle sets. Set pooling lets the same network handle variable detections without depending on their row order. The current curriculum adds features for gap, closing speed and closest approach, and uses multiple attention queries for overlapping objects. During evaluation it uses the deterministic squashed mean action. Some practice checkpoints also have a GRU and learn a correction on top of the slot-following command. [Policy](src/swarmflow/policy.py).
+- **Learned policy with safety filter.** This opt-in mode projects a drone's command over a short horizon. By default a predicted gap below 0.1 m in the next second triggers the baseline command for at least 0.5 s. Reports label this mode separately and count the fraction of decisions it overrides. [Safety filter](src/swarmflow/shield.py).
 
-### 3.2 Before vs now
+### 4.4 What the reward teaches
 
-| | Before | Now (SwarmFlow, pipeline v4) |
-| --- | --- | --- |
-| Flight model | BTP1: quadrotor + attitude-level commands | Stabilized **velocity-level** 3D flight model (NumPy), 20 Hz, 0.28 s response, 5 m/s² accel limit, 3 m/s speed limit |
-| What RL learns | Everything at once (stabilizing + coordinating + avoiding) | Only swarm coordination and avoidance, above a stable flight controller (`docs/research-plan.md`, "Direction") |
-| Formation | – | Persistent, target-relative slots; slot identity never changes in an episode |
-| Reference controller | – | Hand-coded **predictive baseline** (`PredictiveController`): samples velocities, predicts 2 s ahead, penalizes clearance violations |
-| Early RL (27 Sep) | 2-5 min runs: 150,000 PPO steps, one environment, shared actor-critic, always-negative reward, clone only perfect states | 3 stages, 3M PPO steps (v4), 8 parallel environments, separate critic, bounded reward with +1/s alive, DART + DAgger in every stage |
-| Model choice | Last weights (`latest.pt`) | Best validated weights (`best.pt`) on dedicated selection seeds |
-| Testing | Same seeds for tuning and reporting; BTP1 used gates | Four separate seed ranges, a held-out final test on 140 unseen episodes, three acceptance checks |
-| Viewer | Hand-coded controller only | Learned model by default, live training progress, "Did the model learn correctly?" panel |
+The per-drone reward trades off staying alive, keeping the slot, matching velocity, maintaining clearance, and flying smoothly. In the current CPU simulator, the per-step reward is `dt * (1 - bounded_costs)`. Tracking cost is quadratic near the slot, grows linearly farther out, with a cap on the maximum slot error used by the reward. Pipeline v12 on `main` adds an extra linear penalty near the slot to discourage steady drift. Proximity costs grow as the gap shrinks and can start earlier when two bodies are closing quickly. The episode ends for the team on failure, and the failing drones receive a penalty of 100; a disabled drone in the failure scenario earns zero.
 
----
-
-## 4. The system: environment, observations, reward, network
-
-### 4.1 Environment (`src/swarmflow/env.py`, `scenarios.py`, `config.py`)
-
-- **API**: PettingZoo `ParallelEnv` with Gymnasium spaces; one agent per drone; all drones act at the same time.
-- **Time**: `dt` = 0.05 s (20 Hz) with 5 physics substeps; an episode is 24 s (480 steps).
-- **Swarm**: 8 drones (2-32 allowed), radius 0.18 m, slot spacing 1.25 m (0.89 m surface gap), altitude 3 m, 3 m behind a target moving at 0.55 m/s.
-- **Action**: 3 numbers in [−1, 1], a desired velocity scaled to at most 3 m/s.
-- **Collisions**: swept checks over every 10 ms substep, so fast objects cannot tunnel through. Any collision, touching the ground or leaving the world (±60 m, 0-10 m altitude) ends the episode for the whole team. No collision is ever "repaired".
-- **Scenarios in the environment** (`SCENARIOS`): hold, follow, crossing, head_on, double_crossing, slalom, dense, turn, gust, pilot, terrain_follow.
-  - **Training/test benchmark (v3+)**: hold, follow, crossing, head_on, double_crossing, turn, gust (`curriculum.SHOWCASE_SCENARIOS`). Slalom was removed in v3 (section 10).
-- **Formation geometries** (`config.GEOMETRIES`): grid (default), circle, square, triangle.
-- **Worlds** (`config.WORLDS`): empty (default), hills, canyon, pillars. Only `empty` is used in training.
-
-### 4.2 Observations (local and relative only)
-
-| Part | Size | Content |
-| --- | --- | --- |
-| `self` | 17 | slot error xyz, own velocity xyz, target velocity xyz, previous command xyz, slot offset xyz, altitude, remaining episode fraction |
-| `neighbors` | 6 × 8 | nearest drones within 7 m: relative position xyz, relative velocity xyz, radius, valid mask |
-| `obstacles` | 6 × 8 | the same for external objects |
-
-No global state, no future path, no other drones' goals. Optional: Gaussian position noise, row dropout, short-range rays (`Config.noise`, `dropout`, `rays`).
-
-### 4.3 Reward (`SwarmEnv._reward`, current version)
-
-Per drone and step, with slot error `e` capped at 5 m:
-
-```text
-tracking = e²  if e ≤ 1 m,  else 2e − 1
-cost     = tracking + 0.12·v_err² + 6·(drone proximity inside 0.45 m)
-           + 3·Σ(1 − gap/1 m)² over objects closer than 1 m (capped at two objects)
-           + 0.005·|u|² + 0.001·|Δu/dt|²          (all terms capped)
-reward   = dt·(1 − cost)                           (+1 per second alive, minus costs)
-failure  : −100 for each drone involved in the collision; the episode ends for everyone
-```
-
-Every cost is bounded, so with γ = 0.99 staying alive always beats crashing (worst alive return ≈ −60 > −100). Checked by `test_reward_is_bounded_and_failure_is_always_worse`.
-
-### 4.4 Network (`src/swarmflow/policy.py`)
-
-```mermaid
-flowchart LR
-    S["self (17)"] --> SM["MLP 17→128"]
-    N["neighbors 6×8"] --> NE["SetEncoder<br/>per-row MLP 7→64→128<br/>masked attention pooling<br/>(4 heads, learned query)"]
-    O["obstacles 6×8"] --> OE["SetEncoder<br/>(same design)"]
-    SM --> T["trunk 384→256→128"]
-    NE --> T
-    OE --> T
-    T --> A["actor head 128→3<br/>tanh(Normal(mean, std))"]
-    T2["separate critic encoder<br/>(same architecture)"] --> V["value head 128→1"]
-```
-
-- **Parameter sharing**: one network for all drones; each drone runs it on its own observation, so it works for any swarm size.
-- **Permutation invariance**: neighbor order does not matter (masked attention pooling from the Set Transformer), checked by `test_attention_encoder_permutation_invariance`.
-- **Separate critic** with its own encoder (default since pipeline v1). Width 128 since v2: about 284k actor and 284k critic parameters (v1 used width 64, about 72k each).
-- **Default is IPPO** (local critic). `--critic central` gives a MAPPO-style centralized value head as an option.
-- Evaluation and the viewer use the deterministic action `tanh(mean)`. **No safety filter or baseline runs behind the learned policy** in the benchmark.
-
-### 4.5 Controllers used for comparison (`src/swarmflow/baseline.py`)
-
-- `PredictiveController`: the hand-coded reference and the teacher for imitation. Soft/hard clearance margins 0.35 / 0.08 m as a baseline; 0.7 / 0.3 m as the v4 teacher.
-- `SlotController`: slot-only ablation with no avoidance. It collides in every obstacle scenario, which proves the obstacles matter.
-
----
+The alive term and capped costs address an early training problem. With a large negative reward every step, ending a bad episode early could be attractive to the optimizer. The bounded costs and failure penalty are designed so survival is worth more. The formal evaluation uses flight measurements rather than training return. [Reward implementation](src/swarmflow/env.py) · [Training diagnosis](training.md#3-root-causes-and-fixes).
 
 ## 5. Research papers: what we took from each
 
-### 5.1 The six domain papers that shaped the benchmark (`docs/research-plan.md`, `sofar.md`)
+### 5.1 Flight and multi-agent benchmarks
 
-| Paper | What it gave us | Where it is in the code | Deliberately not copied |
-| --- | --- | --- | --- |
-| **Batra et al., *Decentralized Control of Quadrotor Swarms with End-to-end Deep RL*, CoRL 2021** ([arXiv 2109.07735](https://arxiv.org/abs/2109.07735)) | Shared decentralized policy; local neighbor position/velocity; permutation-invariant (deep-set / attention) encoders; PPO; moving spherical obstacles with formation re-establishment; separate collision and formation metrics; later (v2) per-drone collision penalties and a smooth warning zone. | `policy.py` (`SetEncoder`, parameter sharing), `env.py` (`_observe`, `_reward`, `culprits`, `OBSTACLE_MARGIN_M`) | Direct thrust control; its ~1 billion-sample budget; its reported numbers |
-| **Huang et al., *Collision Avoidance and Navigation for a Quadrotor Swarm Using End-to-end Deep RL*, ICRA 2024** ([arXiv 2309.13285](https://arxiv.org/abs/2309.13285)) | Bounded obstacle observations with masks; noise/dropout option; pre-collision state replay with fresh on-policy rollouts; attention encoders; the idea of distance ("gap") features. | `env.py` (masks, rays, noise), `train.Worker` (`--failure-reset`, on in stages 2-3), `SetEncoder(gap_features)` (tested in v4, off) | Its dense full-height static-obstacle benchmark |
-| **Huang et al., *QuadSwarm*, ICRA 2023 workshop** ([arXiv 2306.09537](https://arxiv.org/abs/2306.09537), [repo](https://github.com/Zhehui-Huang/quad-swarm-rl)) | Separate simulation from rendering; seeded, randomized scenario generation; configurable counts, sensors and disturbances. Its training script was the reference for our v2 hyperparameters (lr 1e-4, width, entropy 0). | `env.py` vs `server.py`/`web/`, `scenarios.py`, `curriculum.STAGES` | The simulator itself; direct thrust |
-| **Yu et al., *The Surprising Effectiveness of PPO in Cooperative Multi-Agent Games*, NeurIPS 2022** ([arXiv 2103.01955](https://arxiv.org/abs/2103.01955)) | Cooperative PPO as a serious baseline; parameter sharing; value normalization; few epochs; clip ≤ 0.2; large batches; optional centralized critic. | `train.py` (PPO loop, `RewardScaler`), `--critic central` | Any claim of MAPPO parity |
-| **Panerati et al., *Learning to Fly* (gym-pybullet-drones), IROS 2021** ([arXiv 2103.02142](https://arxiv.org/abs/2103.02142)) | The decision to keep a fast stabilized model now and validate on full physics later; a clean interface between task logic, controller actions and simulation state. | `env.py` flight model; `docs/implementation.md` | 6-DOF dynamics, downwash, hardware (future work) |
-| **van den Berg et al., *Reciprocal n-body Collision Avoidance* (ORCA), ISRR 2011** ([project](https://gamma-web.iacs.umd.edu/ORCA/)) | Predict relative motion; relative position and velocity in observations; the sampled receding-horizon predictive baseline; continuous swept collision checks. | `baseline.PredictiveController`, `env._clearance` | ORCA's linear program and its formal guarantees (our baseline is **not** ORCA) |
+- **Batra et al., Decentralized Control of Quadrotor Swarms with End-to-end Deep RL.** Shared local control, set-based neighbour encoding, moving spherical obstacles and formation re-establishment shaped the task and policy. Report formation error and collision outcomes separately. [Paper](https://arxiv.org/abs/2109.07735).
+- **Huang et al., Collision Avoidance and Navigation for a Quadrotor Swarm Using End-to-end Deep RL.** Masked local obstacle observations and revisiting pre-collision states informed sensing and failure replay. [Paper](https://arxiv.org/abs/2309.13285).
+- **Huang et al., QuadSwarm.** Seeded scenarios, variable numbers of drones, and a renderer separate from simulation informed the benchmark's organization. [Paper](https://arxiv.org/abs/2306.09537).
+- **Yu et al., The Surprising Effectiveness of PPO in Cooperative Multi-Agent Games.** Cooperative PPO, parameter sharing and the local-versus-central critic comparison inform the training baseline. [Paper](https://arxiv.org/abs/2103.01955).
+- **Panerati et al., Learning to Fly.** The separation between task logic and lower-level flight dynamics informed the simulation interface and the path to higher-fidelity validation. [Paper](https://arxiv.org/abs/2103.02142).
+- **van den Berg et al., Reciprocal n-body Collision Avoidance.** Reasoning about relative motion inspired the baseline's geometric predictions. SwarmFlow implements sampled velocity planning, with clearance penalties applied to those predicted paths. [ORCA project](https://gamma-web.iacs.umd.edu/ORCA/).
 
-### 5.2 Training-method papers (pipeline v1, `training.md` section 7)
+### 5.2 Learning methods
 
-| Paper | What we use | Code |
-| --- | --- | --- |
-| Schulman et al., *Proximal Policy Optimization Algorithms*, 2017 | Clipped surrogate (ε = 0.2), several epochs per batch | `train.py` update loop |
-| Schulman et al., *Generalized Advantage Estimation*, ICLR 2016 | GAE with γ = 0.99, λ = 0.95 | `train.advantages` |
-| de Witt et al., *Is Independent Learning All You Need in SMAC?*, 2020 | Independent PPO with a local critic as the default | default `critic="local"` |
-| Andrychowicz et al., *What Matters in On-Policy RL?*, ICLR 2021 | Separate actor and critic networks, small last-layer init, low initial action std, tanh squashing, Adam 3e-4 | `policy.ActorCritic`, `init_log_std` |
-| Engstrom et al., *Implementation Matters in Deep Policy Gradients*, ICLR 2020 | Reward scaling, learning-rate annealing, orthogonal init, gradient clipping | `RewardScaler`, lr schedule |
-| Huang et al., *The 37 Implementation Details of PPO*, ICLR Blog Track 2022 | Vectorized envs, Adam eps 1e-5, advantage normalization, grad clip 0.5, KL monitoring | `train.Worker`, update loop |
-| Pardo et al., *Time Limits in RL*, ICML 2018 | Bootstrap at the 24 s time limit, never at failures | `train.py` (`bootstrap`) |
-| Ross, Gordon & Bagnell, *DAgger*, AISTATS 2011 | Student flies, teacher labels, against covariate shift | `train.clone` |
-| Laskey et al., *DART*, CoRL 2017 | Teacher flies with injected noise, clean labels (round 0) | `train.clone` (`clone_noise` 0.3) |
-| Rajeswaran et al., *DAPG*, RSS 2018 | Imitation warm start + RL fine-tuning; later (v2) a decaying demonstration term inside PPO | `train` (`bc_coef`) |
-| Uchendu et al., *Jump-Start RL*, ICML 2023; Nair et al., *AWAC*, 2020 | Warning that an untrained critic can erase a cloned policy, hence critic warm-up | `train` (`critic_warmup`) |
-| Lee et al., *Set Transformer*, ICML 2019; Zaheer et al., *Deep Sets*, NeurIPS 2017 | Permutation-invariant set pooling with attention | `policy.SetEncoder` |
-| Lowe et al., *MADDPG*, NeurIPS 2017 | The centralized-training / decentralized-execution idea behind `--critic central` | `policy.py` |
-| Kaufmann et al., *Champion-level drone racing using deep RL*, Nature 2023 | Scale reference for PPO training of a drone policy | – (budget reasoning) |
-| Bengio et al., *Curriculum Learning*, ICML 2009; Narvekar et al., JMLR 2020 | Easy-to-hard stages that keep earlier tasks | `curriculum.STAGES` |
-| Cobbe et al., *Procgen*, ICML 2020 | Separate training and test seeds | seed ranges (section 8) |
-| Henderson et al., *Deep RL that Matters*, AAAI 2018; Agarwal et al., NeurIPS 2021 | Several training seeds; careful reporting; 10 selection seeds per scenario (v2) | `make train-full-multi`, `eval_seeds` |
-| Gymnasium Hopper docs ("healthy reward"); PettingZoo docs | Alive bonus; the multi-agent API | `env.py` |
+- **Schulman et al., PPO and generalized advantage estimation.** Clipped probability ratios control the size of policy updates. GAE combines temporal-difference errors to estimate how much better an action was than expected. [PPO](https://arxiv.org/abs/1707.06347) · [GAE](https://arxiv.org/abs/1506.02438).
+- **Ross et al., DAgger, and Laskey et al., DART.** DAgger labels states visited by the student's own actions. DART perturbs demonstrations to show the student states beyond a perfect teacher flight. Both address the mismatch between demonstrations and errors the student will encounter on its own. [DAgger](https://proceedings.mlr.press/v15/ross11a.html) · [DART](https://arxiv.org/abs/1703.09327).
+- **Zaheer et al., Deep Sets, and Lee et al., Set Transformer.** Encode entities with shared weights and combine them in an order-insensitive way. [Deep Sets](https://arxiv.org/abs/1703.06114) · [Set Transformer](https://arxiv.org/abs/1810.00825).
+- **PPO implementation studies and time-limit work.** Separate actor and critic, reward scaling, clipping and KL monitoring stabilize training. Bootstrapping at a time-limit truncation preserves the estimate of value at the final observed state. The source notes connect these choices to Andrychowicz, Engstrom, Huang and Pardo. [Training literature map](training.md#7-what-was-used-from-which-paper).
+- **Curriculum and evaluation studies.** Bengio and Narvekar motivate introducing more difficult tasks in stages. Procgen motivates disjoint procedural seeds. Henderson and Agarwal motivate reporting variation across training seeds. [Paper notes and code map](Report/kb/reference_context/README.md) · [Reading list](training.md#17-reading-list-in-a-sensible-order).
 
 ### 5.3 Papers added in later versions
 
-| Version | Paper | What we use |
-| --- | --- | --- |
-| v2 | Schmitt et al., *Kickstarting Deep RL*, 2018 | Teacher loss with a decaying weight inside RL |
-| v2 | quad-swarm-rl training code (Batra / Huang) | Hyperparameter comparison: lr 1e-4 in fine-tuning stages, entropy 0, wider network |
-| v4 | Mayne, Seron & Raković, *Robust MPC with bounded disturbances*, Automatica 2005 | Constraint tightening: the teacher plans with a larger margin (0.7 / 0.3 m) than needed, so the student's error still fits |
-| v4 | Williams et al., *Information-Theoretic MPC (MPPI)*, ICRA 2017 | Tested a temperature-averaged teacher; rejected (slower recovery); option kept but off |
-| v4 | Wołczyk et al., *Fine-tuning RL Models is Secretly a Forgetting Mitigation Problem*, ICML 2024 | Explains why PPO did not beat the cloned start in stages 2-3 of run 3 |
+Schmitt et al. (*Kickstarting Deep RL*) informed retaining a teacher loss during early PPO updates. Mayne, Seron and Raković's work on constraint tightening motivated wider teacher margins. An MPPI-style temperature blend inspired by Williams et al. was tested and gave slower recovery in the development experiments. Wołczyk et al.'s work on forgetting during RL fine-tuning helps explain why early runs often chose a cloned checkpoint after a full PPO stage. Opt-in shielding follows the idea of checking a proposed action and substituting a controller when a risk threshold is reached. [Later experiments](training.md#34-the-experiments-that-decided-the-fix-no-full-training-needed) · [Shield implementation and reference](src/swarmflow/shield.py).
 
-> **Adding a new paper:** add a row here (paper, link, what we took, which code/flag), and say in section 10 which problem it addressed. `training.md` notes that its links were written from memory; check exact figures in the papers before putting them on slides.
+## 6. How training works
 
----
-
-## 6. How training works (phases, with diagrams)
-
-### 6.1 The big picture: a three-stage curriculum
+### 6.1 Imitation followed by PPO
 
 ```mermaid
 flowchart TD
-    R["Random weights"] --> S1
-    subgraph S1["Stage 1: formation keeping (hold, follow, turn)"]
-        direction TB
-        S1a["Clone + 3 DAgger rounds<br/>4 × 10,000 steps"] --> S1b["Critic warm-up (10 updates)"] --> S1c["PPO 1,000,000 steps<br/>lr 3e-4"]
-    end
-    S1 -->|best.pt| S2
-    subgraph S2["Stage 2: moving obstacles (+ crossing, head_on)"]
-        direction TB
-        S2a["Clone + 3 DAgger rounds<br/>4 × 20,000 steps"] --> S2b["Critic warm-up (5 updates)"] --> S2c["PPO 1,000,000 steps (v4)<br/>lr 1e-4, crash replay on"]
-    end
-    S2 -->|best.pt| S3
-    subgraph S3["Stage 3: full benchmark (+ double_crossing, gust)"]
-        direction TB
-        S3a["Clone + 3 DAgger rounds<br/>4 × 20,000 steps"] --> S3b["Critic warm-up (5 updates)"] --> S3c["PPO 1,000,000 steps (v4)<br/>lr 1e-4, crash replay on"]
-    end
-    S3 -->|best.pt of best seed| SC["Showcase: held-out test<br/>7 scenarios × 20 unseen seeds<br/>learned vs baseline → verdict"]
-    SC --> VW["Viewer loads models/showcase/best.pt"]
+    Start["Start from random weights or the prior stage's best checkpoint"] --> Clone["Clone the predictive teacher"]
+    Clone --> DAgger["Student flies and teacher labels its observations"]
+    DAgger --> Select["Validate the cloned start and save best.pt"]
+    Select --> Warm["Collect rollouts to warm up the value network"]
+    Warm --> Collect["Collect fresh simulated rollouts"]
+    Collect --> PPO["Estimate advantages and update with PPO"]
+    PPO --> Check["Validate periodically and save checkpoints"]
+    Check -->|Budget remains| Collect
+    Check -->|Stage complete| Next["Start next stage or build showcase"]
 ```
 
-Each stage keeps the easier scenarios of the previous stage, so earlier skills are not forgotten (curriculum learning), and starts from the previous stage's **best** checkpoint, not its last.
-
-### 6.2 What happens inside one stage
-
-```mermaid
-flowchart TD
-    A["Load previous stage's best.pt<br/>(stage 1: random weights)"] --> B["Round 0 (DART)<br/>teacher flies with noise std 0.3<br/>clean teacher commands are the labels"]
-    B --> C["Rounds 1-3 (DAgger)<br/>student flies, teacher labels every visited state<br/>refit on all data so far"]
-    C --> D["Validation at step 0<br/>deterministic policy on selection seeds 5000+<br/>→ first best.pt"]
-    D --> E["Critic warm-up<br/>only the value loss, actor frozen"]
-    E --> F["PPO update loop"]
-    F --> G{"Every 100,000 steps"}
-    G -->|"validate; if score improved"| H["save best.pt + best.json"]
-    G --> F
-    F -->|"stage budget reached"| I["final validation → finished.json"]
-```
-
-One PPO update:
-
-1. **Collect**: 8 environments × 256 steps × 8 drones = **16,384 drone transitions**, all drones batched through the network together.
-2. **Advantages**: GAE (γ 0.99, λ 0.95), bootstrapping at the 24 s time limit and never across a crash or reset; normalized to mean 0, std 1.
-3. **Optimize**: 5 epochs over the batch in minibatches of 2,048:
-   - `loss = L_clip(ε 0.2) + 0.5·L_value + bc_coef·L_imitation` (entropy bonus 0 since v2);
-   - `L_imitation` is the squared error to the teacher on 1,024 of that stage's teacher samples; `bc_coef` falls from 1.0 to 0.5 over the stage (v3+);
-   - separate gradient clipping (norm 0.5) for actor and critic;
-   - early stop of the batch if approximate KL > 0.03.
-4. **Log and save**: one row in `training.jsonl`, one terminal line, `latest.pt` saved atomically.
-
-About 489 updates per 1,000,000 steps (1,000,000 / 2,048).
-
-### 6.3 How the best checkpoint is chosen
-
-```text
-score = success_rate − 0.25·min(slot_RMSE, 2 m) − 0.25·(1 − recovered_fraction)      (1.0 = perfect)
-```
-
-Measured by the deterministic policy on selection seeds 5000+ (10 per scenario since v2). Survival dominates: one failure in five costs 0.2, the same as 0.8 m of slot error. Because every stage also validates its starting point, **a stage's `best.pt` is never worse on validation than what it started from**.
-
-### 6.4 Seeds: four separate ranges
-
-```mermaid
-flowchart LR
-    T["0-999<br/>training episodes"] --- V["5000+<br/>choosing best.pt"] --- D["1000+<br/>development checks<br/>and experiments"] --- H["100000+<br/>final held-out test<br/>used once"]
-```
-
----
-
-## 7. Hyperparameters, epochs and budgets per version
-
-### 7.1 What "epochs" means here
-
-- **Cloning epochs**: passes over the collected teacher data in each cloning/DAgger round. **15 per round** in every pipeline version.
-- **PPO epochs**: passes over one collected batch per PPO update. **5 per update** in every pipeline version (early stop if KL > 0.03).
-- **Updates**: how many collect-then-optimize cycles; about 489 per 1M environment steps.
-
-### 7.2 Budgets and key settings by version
-
-| | Early runs (27 Sep) | Pipeline v1 (Run 1) | v2 (Run 2) | v3 (Run 3) | **v4 (current)** |
-| --- | --- | --- | --- | --- | --- |
-| PPO steps, stage 1 / 2 / 3 | smoke: 512; test 09: 50k; stage 1 → 2: 50k + 100k | 1M / 2M / 2M | 1M / 2M / 2M | 1M / 2M / 2M | **1M / 1M / 1M** |
-| Parallel environments | 1 | 8 | 8 | 8 | 8 |
-| Samples per update | 1,024 | 16,384 | 16,384 | 16,384 | 16,384 |
-| PPO epochs / minibatch | smoke: 2 epochs; default then: 4 epochs, horizon 128 | 5 / 2,048 | 5 / 2,048 | 5 / 2,048 | 5 / 2,048 |
-| Cloning | smoke: 128 steps, 3 epochs; test 09: 2,000 steps | stage 1 only: 4 rounds × 10k steps, 15 epochs | every stage: 4 × 10k (stage 1), 4 × 20k (stages 2-3), 15 epochs | same as v2 | same as v2 |
-| Labelled samples per stage | – | 320,000 (stage 1) | 320,000 / 640,000 / 640,000 | same | same |
-| Teacher margins (soft / hard) | – | 0.35 / 0.08 m | 0.35 / 0.08 m | **0.6 / 0.25 m** | **0.7 / 0.3 m** |
-| Imitation loss in PPO | – | none | weight 1.0 → 0.1 | 1.0 → 0.5 | 1.0 → 0.5 |
-| Learning rate | constant | 3e-4 → 3e-5 | 3e-4 (st. 1), 1e-4 (st. 2-3), annealed to 10% | same | same |
-| Exploration std | 0.37 (±1.1 m/s) | 0.2 initial | 0.2 reset each stage, floor 0.05, entropy 0 | same | same |
-| Network width / params | shared actor-critic | 64 / ~72k + 72k | 128 / ~284k + 284k | same | same |
-| Crash penalty | −200, shared | −100 to the whole team | −100 to the drones involved | same | same |
-| Obstacle warning zone | – | 0.45 m | 1 m | 1 m | 1 m |
-| Crash replay (`--failure-reset`) | – | off | stages 2-3 | stages 2-3 | stages 2-3 |
-| Selection seeds per scenario | – | 5 | 10 | 10 | 10 |
-| Scenarios | – | 8 (with slalom) | 8 | **7 (no slalom)** | 7 |
-| Recovery rule | – | from each object's exit | same | same | **measured after overlapping objects have also left** |
-| Time for one seed | 2-5 min | ~3 h (estimate) | ~6 h (estimate; 333 steps/s) | ~5.5-6 h | **~3-3.5 h** (≈550 steps/s) |
-
-Shared in all pipeline versions: γ 0.99, λ 0.95, clip 0.2, KL limit 0.03, Adam eps 1e-5, gradient clip 0.5 (separately), reward scaling by the running std of the discounted return, validation every 100k steps, snapshots every 500k steps, cloning optimizer Adam lr 5e-4 with minibatch 1,024. Source: `curriculum.STAGES`, `curriculum.COMMON`, `train.train()` defaults, `training.md`.
-
-**Total budget, v4**: 3M environment steps × 8 drones = 24M drone decisions per seed (v1-v3: 5M steps = 40M decisions, about 69 hours of simulated flight).
-
----
-
-## 8. Testing and evaluation flow
-
-```mermaid
-flowchart TD
-    U["1. Unit tests<br/>make test: 40 tests, about 10 s"] --> B["2. Baseline checks<br/>predictive controller on all scenarios<br/>slot-only ablation must collide"]
-    B --> SM["3. Smoke training<br/>make train-smoke: machinery only"]
-    SM --> TR["4. Full training<br/>validation every 100k steps on seeds 5000+"]
-    TR --> DEV["5. Development experiments<br/>seeds 1000-1019 (7 × 20 = 140 episodes)<br/>used to decide every v3/v4 change"]
-    DEV --> SC["6. Showcase test<br/>held-out seeds 100000-100019<br/>learned vs baseline, 3 acceptance checks"]
-```
-
-1. **Unit tests** (`tests/`, 40 collected): PettingZoo API, deterministic reset/step, immutable slots, high-speed swept collisions, command validation, acceleration limits, masks, recovery timing, reward bounds, attention permutation invariance, squashed-Gaussian log-probabilities, time-limit GAE, optimization, checkpoint reload/resume, pipeline and showcase.
-2. **Baseline checks** (`docs/validation.md`, `runs/baseline.json`):
-   - 8-drone predictive baseline: **24/24 episodes without collision**, 12/12 recovery events recovered, smallest clearance 0.082 m.
-   - Slot-only ablation: collided in **9/9** obstacle episodes (the obstacles are real).
-   - 16 drones: 4/4 episodes without collision (`runs/scaling-16.json`).
-3. **Numbered test suite** (`suite.py`; `make tests` for a menu, `make test-N` for one; results in `runs/tests/NN-*/`):
-
-   | # | Check | Pass condition |
-   | --- | --- | --- |
-   | 1 | All pytest checks | every test passes |
-   | 2 | 8-drone baseline, 8 scenarios × 3 seeds | no failures, every event recovered, slot error < 0.35 m |
-   | 3 | Slot-only control (no avoidance) | every obstacle episode collides |
-   | 4 | 16-drone scaling | as test 2 |
-   | 5 | Held-out baseline, 160 episodes on seeds 100000+ | the three acceptance checks |
-   | 6 | Noisy sensing (5 cm noise, 10% dropout) | the three acceptance checks |
-   | 7 | Dense spheres + slalom | the three acceptance checks |
-   | 8 | Learning smoke test | training, reload and evaluation complete |
-   | 9-11 | Stage 1 / 2 / 3 `best.pt` vs baseline on 20 seeds (trains first if missing) | the three acceptance checks |
-
-   `runs/tests/` holds the runs of 27 Sep (01-04, 07-10). The descriptions of tests 10-11 in `suite.py` still say "2M PPO steps"; version 4 uses 1M.
-4. **Validation during training**: deterministic policy on selection seeds; results in `evaluations.jsonl`, best in `best.json`.
-5. **Development experiments** (Parts D and E of `training.md`): run on seeds 1000-1019 so the final test set is never tuned on. Examples: teacher margin sweeps, "student after imitation only" (R0, R2, R3), MPPI temperature, gap features, safety filter.
-6. **Showcase test** (`curriculum.build_showcase`, `evaluate.learning_checks`): the chosen model and the baseline fly 7 scenarios × 20 unseen seeds; results in `models/showcase/SUMMARY.md`, `summary.json`, `test_learned.json`, `test_baseline.json`, `test_compare.json`.
+1. **Collect demonstrations.** In the first round the teacher flies with noise applied to its actions while the supervised labels stay clean. In the DAgger rounds, the student flies and the teacher provides labels for the states it visits. Sensing randomization can corrupt the student's input while the teacher obtains clean observations of the same state.
+2. **Fit the actor and warm the critic.** Behavior cloning regresses the actor toward the teacher commands. The critic estimates the future discounted reward. Training its value estimate before joint updates reduces the chance that a noisy early PPO step erases the cloned behavior.
+3. **Run PPO on fresh experience.** The actor samples tanh-squashed velocity actions. Parallel environments collect the consequences, and GAE estimates how good each action was relative to the critic's prediction. PPO reuses that batch for a few epochs with clipped probability ratios. A KL threshold can stop the batch early when the policy moves too far. The training loop treats a crash as terminal and can bootstrap at a normal time limit.
+4. **Fade imitation and practise difficult states.** In v11 the demonstration weight starts at 1 and reaches zero by 60% of each stage's PPO budget. Later updates use the RL objective alone. Stages 2 and 3 can restore pre-failure states and sample new rollouts there, giving the optimizer more opportunities to learn from rare failures.
+5. **Validate and select.** The deterministic actor runs on the reserved selection seeds at the start, periodically, and at stage end. The checkpoint with the highest selection score is saved as `best.pt`. Each subsequent stage starts from the previous stage's `best.pt`. The separate `latest.pt` contains the state needed to continue the interrupted update sequence.
 
-Recovery definition: after an object leaves the scene, **every drone** within 0.35 m of its own slot and within 0.35 m/s of target velocity, continuously for 1 s. Since v4, if another object enters within 5 s before recovery, the clock starts when that object has also left.
+One actor is shared across drones. By default the critic uses each drone's local observation, which makes this parameter-sharing **IPPO**. The optional `--critic central` uses joint information for the value estimate, a MAPPO-style training option. Execution still uses the per-drone actor. [Training implementation](src/swarmflow/train.py) · [PPO walkthrough](training.md#11-background-concepts-with-our-drones-as-the-example).
 
----
+### 6.2 Current curriculum defaults
 
-## 9. Every training run and its results
+The curriculum retains earlier scenarios as it adds complexity. The definitions below describe new runs with the current recipe. Look in the saved `config.json` for the settings that actually produced a given model.
 
-Held-out test (7-8 scenarios × 20 seeds, 100000-100019). Source: `models/previous-runs/README.md` and each run's `showcase/SUMMARY.md`.
+1. **Formation, 1 million PPO environment steps.** `hold`, `follow`, `turn` and `agile_leader` teach keeping a slot as the reference moves and manoeuvres.
+2. **Moving objects, 1 million steps.** Adds `crossing`, `head_on`, `multi_crossing`, `recover_crossing`, `popup`, `manoeuvring` and `drone_failure`. These exercises add timing, overlapping obstacles, and an empty slot after a drone fails.
+3. **Full benchmark, 1.4 million steps.** Adds `double_crossing`, `gust`, `slalom`, `dense`, `pillar_field`, `canyon_run` and `terrain_follow`, for 18 scenarios. This adds static clutter, terrain and disturbances to the moving-object tasks.
 
-| | Run 1 (v1) | Run 2 (v2) | Run 3 (v3) | Baseline |
-| --- | --- | --- | --- | --- |
-| Test scenarios | 8 (with slalom) | 8 (with slalom) | 7 | – |
-| Stage 1 best validation | 0.997 | 0.996 | 0.997 | – |
-| Stage 2 best validation | 0.788, then collapsed to ~0.2 | 0.956 (stable) | 0.968 (the cloned start) | – |
-| Stage 3 best validation | 0.496 | 0.861 (then 0.57-0.86) | 0.957 (the cloned start) | – |
-| Episodes without failure | 138/160 | 148/160 | **138/140** | 160/160 (run 3 seeds: 140/140) |
-| Disturbances recovered within 5 s | 38/80 | 66/80 | 70/80 (78/80 with the v4 rule) | 76/80 (80/80 with the v4 rule) |
-| **Test score** | **0.513** | **0.815** | **0.936** | 0.962 (run 3 seeds: 0.970) |
-| Slot RMSE hold / follow / turn | 0.15 / 0.19 / 0.19 m | 0.08 / 0.05 / 0.08 m | 0.023 / 0.027 / 0.045 m | 0.014 / 0.014 / 0.033 m |
-| Verdict | NOT LEARNED YET | NOT LEARNED YET | NOT LEARNED YET | – |
+V11 uses 16 environments × 128 ticks per update. At eight drones that is **2,048 environment steps** and **16,384 drone transitions** per full batch. The defaults include width 128, five PPO epochs, 2,048-transition minibatches, 20 selection seeds per scenario, validation every 100,000 PPO steps, and three DAgger rounds after the initial clone in each stage. Base learning rates are 0.0003, 0.0001 and 0.0001. V12 on `main` uses staggered 64-environment batches and budgets of 4, 12 and 16 million steps. [V11 defaults](src/swarmflow/curriculum.py) · [Training history](https://github.com/GreatNerve/Drone-Swarm/blob/main/TRAINING_RESULTS.md).
 
-```mermaid
-xychart-beta
-    title "Held-out test score per run (1.0 = perfect)"
-    x-axis ["Run 1 (v1)", "Run 2 (v2)", "Run 3 (v3)", "Baseline"]
-    y-axis "Score" 0 --> 1
-    bar [0.513, 0.815, 0.936, 0.970]
-```
+The PPO trainer discounts future rewards by 0.99 per tick and uses a GAE decay parameter of 0.95. It normalizes advantages within the collected batch, clips the policy probability ratio with a 0.2 margin, and can stop the batch early at an approximate KL above 0.03. These limits help a batch improve the policy without taking a large step away from the policy that gathered it. [PPO defaults and update](src/swarmflow/train.py).
 
-```mermaid
-xychart-beta
-    title "Held-out failures per run (lower is better)"
-    x-axis ["Run 1 (160 ep.)", "Run 2 (160 ep.)", "Run 3 (140 ep.)", "Baseline"]
-    y-axis "Failed episodes" 0 --> 25
-    bar [22, 12, 2, 0]
-```
+An **environment step** advances one world regardless of the number of drones. A **transition** is one drone's contribution to that step. An **update** collects and optimizes a batch, and an **epoch** is one pass through that batch. A checkpoint inherits the counter of the previous stage's chosen weights, which can be lower than the prior stage's final training counter. Run budgets count all work and can therefore exceed the counter in the final checkpoint.
 
-Per-scenario detail of run 3 (`models/previous-runs/run3-pipeline-v3/showcase/SUMMARY.md`): every scenario succeeded 100% except head_on (90%, 2 grazes by drone 7). Every event eventually recovered (78/78 of those that did not crash), but only 70/80 within 5 s, mostly double crossing. Learned slot RMSE is 0.01-0.12 m higher than the baseline's (largest gap: double crossing 0.393 vs 0.272 m). Run 3's best model was its cloned start (700,416 steps in every stage).
+### 6.3 Training without a teacher
 
-Stage wall times measured in run 2 (`models/stageN-seed0/finished.json`): stage 1 about 50 min; stage 3 about 1 h 49 min for its final session.
+- **Pure PPO curriculum.** The `pipeline --no-teacher` comparison starts from scratch with PPO and uses the curriculum without demonstration collection or imitation loss. Its default output is `models/noteacher/`.
+- **Differentiable practice on `main`.** The `swarmflow practice` path uses short-horizon actor-critic learning (SHAC) on `GpuSwarm`. A differentiable rollout lets reward gradients propagate through the flight response to the actions that caused it. A smooth cost grows with how far and how long the bodies overlap. The actor flies with sensor-like inputs, and the practice critic uses clean state features. A crash bank gives the learner additional practice near difficult states. The `--close` variant tightens tracking and adjusts the clearance cost so deviations can be smaller. [Practice trainer](https://github.com/GreatNerve/Drone-Swarm/blob/main/src/swarmflow/gradtrain.py) · [Batched simulator](https://github.com/GreatNerve/Drone-Swarm/blob/main/src/swarmflow/gpusim.py) · [Practice run book](https://github.com/GreatNerve/Drone-Swarm/blob/main/README.md#full-day-run-without-a-teacher-nvidia-gpu).
 
-### 9.1 Safety-filter experiment (28 Sep, development seeds)
+## 7. How evaluation works
 
-`runs/experiments/shield.py`: keep the learned command unless the drone is predicted to come within a threshold of an object or neighbor over the next horizon; only then use the teacher's command for that drone and step. 7 scenarios × seeds 1000-1019 = 140 episodes. The unfiltered numbers match run 3's model on these seeds (`training.md` section 34).
+### 7.1 Keep training, selection, development and test separate
 
-| Filter (threshold / horizon) | Failures | Recovered within 5 s | Lowest clearance crossing / head-on / double | Teacher used | Checks |
-| --- | --- | --- | --- | --- | --- |
-| none (pure learned policy) | 1/140 (head_on, seed 1013) | 79/80 | 0.194 / −0.003 / 0.047 m | 0% | safety FAIL |
-| 0.1 m / 1.0 s | **0/140** | 80/80 | 0.19 / 0.112 / 0.132 m | 0.01% of drone-steps | **all PASS** |
-| 0.2 m / 1.0 s | 0/140 | 80/80 | 0.206 / 0.217 / 0.206 m | 0.03% | all PASS |
-| 0.2 m / 1.5 s | 0/140 | 80/80 | 0.27 / 0.208 / 0.234 m | 0.24% | all PASS |
+- **Training episodes** for the SwarmFlow curriculum use scenario seeds 0–999, independent of the seed that initializes a training run.
+- **Selection** uses seeds starting at 5000 to choose weights. With 20 samples the range is 5000–5019 per scenario. A better selection score is evidence on the set used to choose the model.
+- **Development** checks normally start at 1000. Use these experiments to decide on reward, margins, sensing settings and noise sensitivity.
+- **Held-out showcase** normally uses seeds 100000–100019 per scenario, with extra overlap checks starting at 110000 in newer reports. Practice's quick GPU report uses a separate held-out set starting at 700000. Compare controllers on the same scenario list, seed list, sensor settings and simulator. [Evaluation and scoring](src/swarmflow/evaluate.py) · [Showcase construction](src/swarmflow/curriculum.py).
 
-Meaning: the learned policy does the flying 99.76-99.99% of the time; a tiny predictive override removes the last graze. This is **not** part of the benchmark definition yet, which says no safety filter runs behind the learned policy, so it must be reported as a separate "learned + shield" controller.
+### 7.2 Read each metric for what it measures
 
----
-
-## 10. Problems we hit and how we fixed them
+- **Success rate** is the fraction of episodes completed without failure. **Minimum surface clearance** is the tightest measured gap, with a negative value indicating overlap.
+- **Slot RMSE** is root-mean-square distance from each drone to its own assigned place, aggregated over the episode. **Centroid RMSE** measures team position, which can look good when individual slots are wrong.
+- **Recovery** counts disturbances and records how quickly the healthy swarm resettled. The main check needs at least 95% within five seconds. Some report tables show all eventually recovered events, so use the check's count when discussing the five-second target.
+- **Undisturbed precision** requires mean slot RMSE below 0.35 m on the applicable formation scenarios. The standard listed scenarios are `hold`, `follow`, `turn` and `agile_leader`. Report safety, precision and recovery together.
+- **Extra checks in newer showcases** include the separate overlapping-object stress set and whether a validation checkpoint after imitation ended beat the cloned start. The latter is computed from selection logs.
 
-### 10.1 BTP1 (18-21 Sep)
+The plain reporting score is `mean_success - 0.25 * mean_capped_slot_RMSE - 0.25 * (1 - recovered_fraction)`. The first two terms average across scenarios, capping each scenario's mean slot RMSE at 2 m. The last term uses event counts across the suite and contributes no penalty when events are absent. A score of 1 is ideal. Checkpoint selection can further subtract half the mean shortfall below 0.15 m for the minimum gaps in scenarios with recovery events. Check `score` or `plain_score` in `best.json` and the matching evaluator before comparing numbers. [Score implementation](src/swarmflow/evaluate.py).
 
-- Every gate failed (`hold_failed`, `collision_or_bounds`, errors up to 172); thousands of collisions early in training. Learning stabilization, coordination and avoidance together in one policy made failures hard to diagnose.
-- **Decision**: start SwarmFlow, learn swarm motion **above** a stabilized flight model, with a hand-coded reference controller (`docs/research-plan.md`).
+### 7.3 What each test level establishes
 
-### 10.2 First SwarmFlow RL runs (27 Sep): training did not learn
-
-Evidence (`training.md` section 2): 84% of training episodes collided in obstacle-free scenarios; 160/160 stage 2 evaluations flew out of the world; value loss 700-3,000; KL ≈ 0.0005 (the policy barely changed). Root causes and fixes (pipeline v1):
-
-| Problem | Fix |
-| --- | --- |
-| Tiny budget from 1 environment, 1,024 samples/update | 8 parallel envs, 16,384 samples/update, millions of steps |
-| Shared actor-critic, value gradient swamped the policy | Separate critic, separate gradient clipping |
-| Always-negative, unbounded reward made crashing "cheaper" | Capped costs, +1/s alive, −100 failure |
-| Cloning only on perfect teacher states (covariate shift) | DART noise + DAgger rounds |
-| Exploration noise ±1.1 m/s vs 0.89 m gaps | Initial std 0.2 |
-| Random critic right after cloning | Critic warm-up updates |
-| No reward normalization | Running-std reward scaling |
-| Only `latest.pt`, no model selection | Validation + `best.pt` |
-| Constant learning rate | Linear annealing |
-| Same seeds for tuning and reporting | Four seed ranges |
-
-### 10.3 Run 1 → pipeline v2
-
-Stage 2 collapsed (0.788 → ~0.2), double crossing 0%. Causes: cloning only in stage 1 (never shown avoidance), exploration collapsed to ~0.035 std, crash blame shared by all 8 drones, obstacle warning only 0.45 m, noisy 5-seed selection. Fixes: cloning + DAgger in every stage, imitation loss in PPO, std floor + reset, per-drone penalty, 1 m warning, crash replay, lr 1e-4, width 128, 10 selection seeds.
-
-### 10.4 Run 2 → pipeline v3
-
-All 12 test failures were 1-2 cm grazes (slalom 8, head-on 2, double crossing 2). The teacher itself passed obstacles with only 0.08 m clearance, so imitation error became contact; imitation (8 cm passes) and reward (1 m warning) pulled in opposite directions; slalom is a different problem; the training log hid replayed crashes (really ~20% in stage 3). Experiments on development seeds chose a **cautious teacher 0.6 / 0.25 m** (23 → 8 failures before PPO). Fixes: cautious teacher, imitation 1.0 → 0.5, slalom removed, honest failure counting.
-
-### 10.5 Run 3 → pipeline v4
-
-- The recovery check charged the dodge of a double crossing's second object to the first one; even the baseline scored exactly 95%. **Fix**: measure recovery after overlapping objects have left.
-- Two head-on grazes by drone 7. **Fix**: teacher margin 0.7 / 0.3 m (experiment R2: head-on clearance −0.018 → +0.113 m).
-- PPO in stages 2-3 never beat the cloned start (2 × 2M steps for nothing), because rare crashes barely move the averaged advantage while reward noise moves the policy away from the teacher (Wołczyk et al. 2024). **Fix**: 1M PPO steps in stages 2-3, keep the best checkpoint.
-- Rejected ideas: extra weight on near-object states (worse), MPPI-averaged teacher (slower recovery), gap features (5 failures instead of 1).
-- The same recipe gives 1-3 failures from run to run, so one run cannot promise zero failures.
-
-### 10.6 Practical problems
-
-- Long runs: a full seed takes hours on a laptop; use `caffeinate -i` so the Mac does not sleep. Interrupted runs continue from `latest.pt`.
-- Run 3 was trained on a teammate's laptop and copied into `models/previous-runs/` without `latest.pt` and checkpoints.
-- Old `swarmflow-v2` checkpoints in `runs/` can be viewed but not resumed (old reward and network).
-- `models/best.pt` and `models/latest.pt` directly inside `models/` were not produced by this code; do not present them.
-
----
-
-## 11. Where we are now
-
-- **Best result so far: run 3 (pipeline v3)**: test score 0.936 vs baseline 0.970; 138/140 episodes without failure; slot precision passes. It fails the zero-failure check by 2 grazes, and failed the recovery check only because of the old rule (78/80 under the v4 rule).
-- **Pipeline v4** is implemented and committed (`c4f7249`), all 40 tests pass, and a tiny end-to-end v4 run finishes. **Its full training run has not been done yet.** Development experiment R2 (the v4 recipe) predicts about 0-1 failures in 140 episodes and 96% recovery.
-- **What the viewer shows today**: `models/showcase/` still holds **run 2's** model (pipeline v2, 148/160). Run 3's better model is in `models/previous-runs/run3-pipeline-v3/showcase/best.pt`. The `models/stageN-seed0/` folders are also pipeline v2; the next `make training` archives them automatically and trains v4.
-- **Safety-filter experiment**: with a 0.1 m / 1 s shield, the learned policy passes every check on development seeds (0/140 failures), using the teacher on only 0.01% of drone-steps. Not yet in the pipeline or the showcase.
-- **Only seed 0 has been trained.** Multi-seed training (`make train-full-multi`) has not been run.
-
----
-
-## 12. Current limitations
-
-- **Physics**: stabilized velocity-level flight only. No rotors, thrust, attitude, downwash, motor model, camera perception or contact response; drone tilt in the viewer is decorative. Not a hardware-ready controller.
-- **Safety**: no formal guarantee. The benchmark policy has no safety filter; the shield is only an experiment.
-- **Scope**: trained on the `empty` world with 7 scenarios and 8 drones. Slalom, dense spheres, hills/canyon/pillars worlds, other geometries and other swarm sizes are **not** in training, so no generalization claim without testing.
-- **Sensing**: mostly ideal (noise/dropout only on request); obstacles are spheres; full-height walls and corridors are out of scope.
-- **Target**: scripted and broadcast perfectly to every drone.
-- **Statistics**: a single training seed; the same recipe varies by 1-3 failures between runs; zero failures in 140 episodes still allows roughly a 2% failure rate (rule of three).
-- **Learning**: PPO adds little over the cloned start in stages 2-3; the policy is close to, not better than, its teacher. No recurrent memory; stage promotion is fixed, not automatic.
-- **Baseline**: our predictive controller is **not** ORCA and has no ORCA guarantees.
-
----
-
-## 13. Next steps
-
-1. Run pipeline v4 in full: `caffeinate -i make run train` (about 3-3.5 h), then read `models/showcase/SUMMARY.md`.
-2. Train more seeds: `caffeinate -i make train-full-multi` (seeds 0 1 2); the showcase keeps the best seed, and every seed should be reported.
-3. Decide on the safety filter: either report "learned + shield" as a separate controller, or move `SafetyFilter` into `src/swarmflow/` with its own tests and an explicit flag (and cite the safe-RL shielding literature if adopted).
-4. Generalization tests with the trained model: 4/12/16 drones, faster/larger objects, noise and dropout (`make eval-noisy`), dense spheres (`make eval-dense`).
-5. Ablations from the research plan: cloning only vs PPO from scratch vs cloning + PPO; local vs central critic; with vs without crash replay.
-6. Physics validation in gym-pybullet-drones (Panerati et al.), then consider hardware as a separate project.
-
----
-
-## 14. File map: where everything is
-
-### Documents
-
-| File | What it is |
-| --- | --- |
-| `knowledge.md` | This file: the whole project in one place |
-| `sofar.md` | Research conclusions, paper-to-implementation map, current status |
-| `README.md` | Overview, setup, commands |
-| `guide.md` | Step-by-step training commands, where results go, do's and don'ts |
-| `training.md` | Training method in depth; Parts C, D, E document versions 2, 3, 4 and runs 1-3 |
-| `docs/research-plan.md` | The six papers (with links), problem definition, execution plan |
-| `docs/implementation.md` | Exact environment contract: dynamics, observations, reward, metrics |
-| `docs/validation.md` | Baseline evidence (24/24, 9/9, 16 drones) and the smoke run |
-| `docs/training-demo.md` | Older short demo of training (partly outdated, see its note) |
-| `models/previous-runs/README.md` | Results table of runs 1-3 and how to view them |
-
-### Code (`src/swarmflow/`)
-
-| File | Role |
-| --- | --- |
-| `env.py` | `SwarmEnv`: flight model, observations, reward, collisions, recovery |
-| `scenarios.py` | Scenario generation, worlds/terrain |
-| `config.py` | `Config`: all environment settings, geometries, worlds |
-| `geometry.py` | Small vector helpers |
-| `baseline.py` | `PredictiveController` (baseline and teacher), `SlotController` (ablation) |
-| `policy.py` | `SetEncoder`, `Encoder`, `ActorCritic`, `LearnedController` |
-| `train.py` | Cloning (DART + DAgger), parallel rollouts, GAE, PPO, validation |
-| `evaluate.py` | Episode metrics, `selection_score`, `learning_checks` |
-| `curriculum.py` | `STAGES`, `COMMON`, resumable pipeline, showcase |
-| `suite.py` | Numbered test suite (`make test-N`) |
-| `server.py`, `web/` | Local browser viewer (`app.js`, `index.html`, `style.css`) |
-| `cli.py`, `__main__.py` | `python -m swarmflow view / eval / train / pipeline / compare` |
-
-### Tests (`tests/`)
-
-`test_environment.py`, `test_learning.py`, `test_showcase.py` (40 tests collected).
-
-### Results and models
-
-| Path | Contents |
-| --- | --- |
-| `models/stageN-seedS/` | One folder per stage and seed: `best.pt`, `latest.pt`, `checkpoints/`, `training.jsonl`, `evaluations.jsonl`, `best.json`, `config.json`, `finished.json` (currently pipeline v2) |
-| `models/showcase/` | The model the viewer loads, `SUMMARY.md`, test reports, training history (currently run 2) |
-| `models/previous-runs/run1-pipeline-v1/`, `run2-pipeline-v2/`, `run3-pipeline-v3/` | Kept results of runs 1-3 |
-| `models/*-old-<date>/` | Folders archived automatically when a new pipeline version started |
-| `runs/baseline.json`, `no-avoidance.json`, `scaling-16.json` | Baseline evidence |
-| `runs/tests/` | Numbered test runs from 27 Sep (old short training included) |
-| `runs/experiments/` | Safety-filter experiment (`shield.py`, `shield_*.log`) |
-| `runs/smoke-policy/`, `runs/stage1-seed0/`, `runs/stage2-seed0/` | Old pre-pipeline checkpoints (view only) |
-| `training_logs.txt` | Terminal log of run 1's stage 2 (the collapse) |
-| `results/archive/`, `results/submit/` | BTP1_v1 runs from 18-21 Sep |
-| `graphify-out/` | Graph labels of the earlier BTP1 codebase |
-
----
-
-## 15. Command cheat sheet
+1. **Regression tests** exercise seeded simulation, collision detection, observations, learning math, checkpoint continuation, and the viewer API. Swarm-V2 has a separate test group.
+2. **Baseline and slot-only experiments** check whether the task discriminates between controllers. The early eight-drone baseline completed 24/24 tested flights and recovered 12/12 disturbances, while all 9 slot-only obstacle flights collided. That is evidence for the small early benchmark. [Baseline validation](docs/validation.md).
+3. **Smoke training** proves the collect, update, save, reload and report path runs on a small budget.
+4. **Showcase tests** evaluate the selected model against the baseline and optionally its filtered variant. **Stress and robustness** checks vary scenario, sensing or drone count to expose differences a nominal suite can miss. Save the per-episode reports so that rare failures can be traced. [Numbered suite](src/swarmflow/suite.py) · [Stress cases](https://github.com/GreatNerve/Drone-Swarm/blob/main/src/swarmflow/stress.py) · [Benchmark](src/swarmflow/benchmark.py).
+
+## 8. Model results and project history
+
+### 8.1 Models on `sumit` and `main`
+
+- **Default for SwarmFlow on `sumit`, pipeline v3.** `models/showcase/best.pt` completed **138/140** episodes on seven scenarios, recovered **70/80** disturbances within five seconds using that run's rule, and scored **0.936** against **0.970** for the baseline. [Branch showcase](models/showcase/SUMMARY.md).
+- **Default on `main`, pipeline v11.** The consolidated `main` branch uses its own checkpoint at `models/showcase/best.pt`. On 18 scenarios × 20 CPU `SwarmEnv` test seeds, it completed **351/360** episodes, recovered **263/266** disturbances within five seconds, and scored **0.890** against the baseline's **0.951**. The filtered variant completed **354/360**. Six of the policy's nine failures occurred in `terrain_follow`. [Main showcase](https://github.com/GreatNerve/Drone-Swarm/blob/main/models/showcase/SUMMARY.md).
+- **December 3 curriculum model, pipeline v12.** `models/pipeline-20261203/showcase/best.pt` completed **359/360** episodes on the held-out CPU evaluator and scored **0.951** against the baseline's **0.949**. It recovered **263/266** disturbances within five seconds and completed **293/300** on the separate overlap test. With the filter it completed **360/360** and recovered **266/266**, with overrides on **2.679%** of drone decisions. The post-imitation validation did beat the cloned start in its final stage. [December 3 showcase](https://github.com/GreatNerve/Drone-Swarm/blob/main/models/pipeline-20261203/showcase/SUMMARY.md).
+- **Practice-close, GPU evaluation.** `models/practice-close/best.pt` scored **0.9729**, with **0/360** crashes, **0.109 m** slot distance and **277/277** recovered events in the quick perfect-sensing GPU test. With sensing errors it scored **0.9328**, with **7/360** crashes, **0.180 m** slot distance and **274/277** recovered. A matched CPU showcase and overlap report remain open for this model. The saved run started from a parent checkpoint outside this checkout. [Practice test](https://github.com/GreatNerve/Drone-Swarm/blob/main/models/practice-close/test.txt) · [Run provenance](https://github.com/GreatNerve/Drone-Swarm/blob/main/TRAINING_RESULTS.md).
+- **Archived November showcase, pipeline v5.** This model completed **140/140** on the earlier seven-scenario benchmark and scored **0.945** against **0.970**. It recovered **77/80** disturbances within five seconds. This smaller scenario set has its own conditions. [November showcase](https://github.com/GreatNerve/Drone-Swarm/blob/main/models/previous-runs/run0-main-showcase-20261127/showcase/SUMMARY.md).
+- **Practice trials.** The short `trial-old` and `trial-new` experiments compared variants without and with extra slot features. Their best clearance-aware validation scores were **0.9196** and **0.9146**. Both were short runs and the recorded figures are selection scores. [Training results](https://github.com/GreatNerve/Drone-Swarm/blob/main/TRAINING_RESULTS.md#4-results-across-all-branches-and-models).
+
+The December model has the strongest **stored CPU showcase score** among the 18-scenario learned models in the consolidated results. The default viewer choice comes from the `models/showcase/` location. The practice score was measured on different seeds and a different simulator. A matched test is needed to rank it against those CPU results.
+
+### 8.2 Why the design changed
+
+- **BTP1, September 18–21.** The earlier attitude-level project combined stabilization, coordination and avoidance. Its archived gates failed and made it hard to isolate what the policy had learned. SwarmFlow began with a stabilized velocity-level task and an interpretable baseline. [Earlier run archive](results/archive/) · [Submitted result](results/submit/result.md).
+- **Early SwarmFlow smoke runs, September 27.** Very short runs showed that training and reload worked, but the policy often crashed or drifted. The rebuild added larger batches, a separate critic, capped rewards, DART/DAgger, learning-rate schedules and selection checkpoints. [Smoke experiment](docs/training-demo.md) · [Early diagnosis](training.md#2-what-the-old-training-actually-did-evidence-from-the-saved-runs).
+- **Runs 1–3, September 27–28.** The successive held-out scores were **0.513**, **0.815** and **0.936**, on the scenario sets saved with each run. Run 1 collapsed when it entered obstacle stages after cloning on formation tasks only. Later runs cloned per stage and used a demonstration loss during early PPO. Grazing failures exposed how little spare clearance the teacher left, leading to wider demonstration margins. Overlapping crossings also motivated the revised recovery timer. [Previous runs](models/previous-runs/README.md).
+- **Pipelines v4–v5.** Wider teacher margins, overlap-aware recovery, clearance-aware checkpoint selection, robust resume and separate filtered results made longer runs easier to interpret. The November seven-scenario showcase used v5. [Training notes on resume and filtering](training.md#part-f-training-version-5-robust-runs-exact-resume-safety-filter-quantization--current).
+- **Pipelines v6–v11.** Added multi-object attention, harder scenarios, sensing randomization, terrain, and imitation that fades to zero. V11 increased parallel environments and separated their random streams. The recorded three-seed v11 comparison showed stage-3 validation around 0.870–0.876; one of those seeds received a held-out showcase. [Recipe history](src/swarmflow/curriculum.py) · [Multi-seed results](https://github.com/GreatNerve/Drone-Swarm/blob/main/TRAINING_RESULTS.md#42-multi-seed-spread-nishant-pipeline-v11-18-scenarios-validation-seeds-5000-5019).
+- **Pipeline v12 and practice, December 3.** Staggered 64-environment batches, reduced exploration in the harder stages, extra pressure to stay close to the slot and longer budgets produced the December PPO result. The practice experiments explored learning directly through simulated dynamics. The consolidated `main` branch keeps these checkpoints and the earlier showcases available for comparison. [Training results and artifact locations](https://github.com/GreatNerve/Drone-Swarm/blob/main/TRAINING_RESULTS.md).
+
+## 9. Checkpoints, logs and viewer data
+
+### 9.1 Find the evidence for a run
+
+A SwarmFlow curriculum run normally writes `models/stageN-seedS/`. Use the same output and invocation to continue it after a clean stop.
+
+- `config.json` records the run recipe, scenario list, initial checkpoint and target step count.
+- `training.jsonl` contains behavior-cloning rounds, PPO updates, or practice updates when using the `main` practice trainer. Check recent failure rate, slot error, reward, and throughput together.
+- `evaluations.jsonl` contains validation records. These show the cloned start, later deterministic evaluations, the checkpoint score and the reason for each evaluation.
+- `best.pt` is the highest-scoring actor checkpoint for viewing, evaluation or initializing a later run. `best.json` records when it was selected and how it scored.
+- `latest.pt` is the resumable checkpoint. The curriculum can store optimizer, RNG, rollout and progress state alongside the weights. `checkpoints/` can hold periodic snapshots, and `finished.json` marks a completed stage. Some archives only ship the selected weights and evidence.
+- `showcase/` copies the chosen `best.pt`, the stage chain under `history/`, the evaluation reports, and `summary.json` / `SUMMARY.md`. Use this bundle to trace a viewer result to its training and held-out evidence. [File I/O](src/swarmflow/files.py) · [Guide to stored results](guide.md#3-where-the-results-are-stored).
+
+An actor-only export keeps inference weights and omits the optimizer and critic. The quantization commands compare fp32, fp16, int8 weight storage, and dynamic int8 variants against the original. File size, latency, action error and flight performance answer different questions. Check the report for the backend, seeds, and whether the controller was filtered. [Quantization code](src/swarmflow/quantize.py) · [December 3 quantization report](https://github.com/GreatNerve/Drone-Swarm/blob/main/models/pipeline-20261203/showcase/quantized/QUANTIZATION.md).
+
+### 9.2 What the viewer reads
+
+The local Python HTTP server serves a plain JavaScript and Canvas interface. `/api/models` tells it which trained checkpoints can be selected, `/api/state` supplies the current flight state, and endpoints such as `/api/reset` and `/api/step` run the simulation. A custom `--checkpoint` opens another saved model. The default chooser prefers the showcase; when it is absent, the chooser can use a best stage checkpoint. [Viewer server](src/swarmflow/server.py) · [Browser application](src/swarmflow/web/app.js).
+
+**Last trained** follows the loaded checkpoint. A recorded training timestamp takes precedence. Legacy showcases with recorded commit information can show the date by which the model existed. The **Model trained successfully** badge appears when the readable checkpoint records a training timestamp or a positive step count. Judge performance using the individual acceptance checks, metrics and recorded seed sets.
+
+`/api/model` supplies the chart series and showcase comparison. The charts sample long PPO series for display. Expanding **Training and validation logs** requests `/api/model/logs`, which returns the recorded `training.jsonl` and `evaluations.jsonl` for the selected checkpoint's stages. The log view includes the complete saved entries; the newest stage opens first. **Refresh** rereads the report and any open logs. Without the stage history files, a checkpoint can still supply a policy for viewing. [History resolution and report](src/swarmflow/curriculum.py) · [Panel markup](src/swarmflow/web/index.html).
+
+## 10. Swarm-V2
+
+Swarm-V2 addresses the flight-control question introduced by rigid-body physics, motor lag, wind, downwash and terrain. Its state includes position, attitude, linear and angular velocity, and motor thrust. An action specifies collective thrust and body rates (CTBR). The geometry and physics packages make it possible to test formation flight, route completion and obstacle handling under the same mission conditions. [Dynamics](src/swarmv2/sim/torch_physics.py) · [Missions](src/swarmv2/sim/mission.py).
+
+- **Single-drone warm start.** Differentiable training through simulated flight first trains an ego policy and wind estimator. Single-drone Beta-PPO then improves the bounded command policy. `make train-ego` runs both and saves `bptt.pt` and `ppo.pt` under `models/v2/seed-0/` with the default seed. [BPTT trainer](src/swarmv2/train/train_bptt.py) · [Ego PPO](src/swarmv2/train/train_ego_ppo.py).
+- **Eight-drone swarm PPO.** `make train` initializes the swarm from the ego checkpoint and trains with shared policy weights. The curriculum progresses from hills to pillars and gates, then canyon and traffic, and finally a mixed mission. The default budgets are eight parallel worlds and 240 updates per stage. `swarm.pt` saves optimizer and active mission state for resuming. [Swarm trainer](src/swarmv2/train/train_ppo.py) · [Curriculum](src/swarmv2/train/curriculum.py).
+- **Geometric baseline.** A hand-coded controller provides a reference. On scripted traffic courses it can plan offsets from the course trajectory using the simulator's traffic paths. The same mission and evaluation rules apply to learned flight. [Baseline controller](src/swarmv2/controllers/mission_baseline.py) · [Evaluator](src/swarmv2/eval/swarm.py).
+- **Learned slot-offset planner.** The planner learns how far to shift slots sideways or vertically from geometric demonstrations. The geometric controller follows the adjusted slots. This path uses idealized simulated traffic tracks within 12 m, with wind supplied to the geometric controller. The viewer records injected encounters and their times for replay through training and validation. [Planner](src/swarmv2/policy/traffic_planner.py) · [Training](src/swarmv2/train/train_traffic.py) · [Recording format](src/swarmv2/sim/traffic_recording.py).
+- **Results.** The recorded direct-control swarm completed 12/12 terrain-course trials and 0/36 traffic trials. The geometric baseline completed 36/36 on the same traffic set. The learned slot-offset planner completed 36/36 regression and 30/30 fresh flights, with 88/88 recoveries across both groups. These are V2 simulation results with their own seed sets and controller modes. [Branch progress and evidence](PROGRESS.md).
+
+Use `make run` for the V2 viewer, `make eval-swarm` for validation, or `make v2-train-smoke` to check training and resume. `make train-traffic`, `make eval-traffic` and `make view-traffic` exercise the slot-offset planner. Use `make view` for the separate SwarmFlow velocity-level lab. [V2 quick start](README.md#swarm-v2-quick-start) · [Traffic planner](README.md#learned-traffic-planner).
+
+## 11. Reproduce an experiment
+
+**Sanity-check the code and training path.** The numbered tests have descriptive names and write their outputs under `runs/tests/`. A smoke pipeline uses tiny budgets and a separate output location.
 
 ```sh
-make install                     # set up .venv with uv (Python 3.12)
-make test                        # 40 unit tests, about 10 s
-make run                         # viewer at http://127.0.0.1:8765 with the best model
-caffeinate -i make training      # full pipeline for seed 0 (stage 1 → 2 → 3 → showcase)
-caffeinate -i make run train     # the same, with the live viewer
-caffeinate -i make train-full-multi   # seeds 0 1 2
-make showcase                    # choose the best run, test it on held-out seeds
-make eval-heldout | eval-noisy | eval-dense    # extra baseline evaluations
-.venv/bin/python -m swarmflow view --checkpoint models/previous-runs/run3-pipeline-v3/showcase/best.pt --port 8766
-.venv/bin/python -m swarmflow eval --policy learned --checkpoint models/showcase/best.pt --drones 16
-.venv/bin/python runs/experiments/shield.py <checkpoint> 0.1 1.0    # safety-filter experiment
+make test
+make test-list
+make test-3
+.venv/bin/python -m swarmflow pipeline --smoke --models runs/knowledge-smoke --device cpu
 ```
 
-`make help` lists every target. Windows: use `.venv\Scripts\python` instead of `.venv/bin/python`.
+**Start and resume a curriculum run.** A full curriculum run can take hours. `make preflight` runs small checks and estimates timing for your machine. `--device auto` chooses CUDA, MPS or CPU as available. Use the same command and output folder after Ctrl+C to continue from saved state. For an NVIDIA run, confirm your PyTorch installation supports CUDA.
 
----
+```sh
+make preflight
+.venv/bin/python -m swarmflow pipeline --models runs/curriculum-seed0 --seeds 0
+.venv/bin/python -m swarmflow status --models runs/curriculum-seed0
+```
 
-## 16. Glossary
+Use `make run-train` to watch the SwarmFlow pipeline in the viewer. `make train-session HOURS=2` bounds the run to a training session, and `make train-full-multi` runs several independent training seeds. These Make targets use the project's normal model locations. [Training run book](guide.md).
 
-| Term | Meaning |
-| --- | --- |
-| Slot | A drone's fixed place in the formation, relative to the moving target |
-| Baseline / teacher | The hand-coded `PredictiveController`; the teacher uses wider clearance margins |
-| Behavior cloning (BC) | Supervised learning that copies the teacher's commands |
-| DART | Teacher flies with noise, labels stay clean |
-| DAgger | Student flies, teacher labels the states it visits |
-| PPO | Proximal Policy Optimization: clipped, safe policy-gradient updates |
-| IPPO / MAPPO | Independent PPO with a local critic / PPO with a centralized critic |
-| GAE | Generalized Advantage Estimation |
-| Critic warm-up | First updates train only the value network |
-| Crash replay (`--failure-reset`) | Restore a state ~2 s before a collision and practise it again |
-| Validation score | The number used to pick `best.pt` (section 6.3) |
-| Showcase | Final held-out test of the chosen model against the baseline |
-| Recovery | All drones back in their own slots (0.35 m, 0.35 m/s) for 1 s after a disturbance |
-| Slot RMSE | Root-mean-square distance between drones and their slots over an episode |
-| Epoch | One pass over a batch (cloning: 15 per round; PPO: 5 per update) |
-| Environment step | One 0.05 s tick of the whole swarm (8 drone decisions) |
-| Safety filter / shield | Override the learned command only when a collision is predicted (experiment) |
+**Evaluate a checkpoint and save the conditions.** Use a named output so you can compare results later. The first command builds a showcase from a saved stage into its own folder. The second checks the branch's default checkpoint with simulated sensing errors on development seeds.
+
+```sh
+.venv/bin/python -m swarmflow showcase models/stage3-seed0 --output runs/seed0-showcase
+.venv/bin/python -m swarmflow eval --policy learned \
+  --checkpoint models/showcase/best.pt \
+  --scenarios crossing multi_crossing terrain_follow \
+  --realistic-sensing --seed-start 1000 --seeds 20 --output runs/sumit-robust.json
+```
+
+Use `--safety-filter` for a labeled filtered evaluation or `--trace` for flight snapshots. `python -m swarmflow compare` accepts two evaluation JSON files. A repeatable comparison records the exact checkpoint, controller/filter mode, simulator, scenario, seed range, formation size, sensing flags and evaluator version. [CLI options](src/swarmflow/cli.py).
+
+## 12. File map
+
+- **Entry points and setup.** `pyproject.toml` declares packages and dependencies. `Makefile` provides common tasks. [Project configuration](pyproject.toml) · [Commands](Makefile).
+- **SwarmFlow simulation.** `config.py` sets the contract, `scenarios.py` builds worlds and trajectories, `env.py` owns dynamics, sensors, reward and recovery, and `geometry.py` contains the vector and swept-distance helpers. [Simulator package](src/swarmflow/).
+- **Control and learning.** `baseline.py` and `policy.py` map observations to commands. `train.py` implements cloning and PPO, `parallel.py` handles rollout/evaluation work, and `curriculum.py` coordinates stages and builds the showcase. On `main`, `gpusim.py` and `gradtrain.py` implement practice. [Training code](src/swarmflow/train.py) · [Curriculum](src/swarmflow/curriculum.py).
+- **Measurement and tooling.** `evaluate.py` aggregates episodes and compares controllers. `suite.py` defines the numbered tests, `stress.py` on `main` probes harder cases, `benchmark.py` builds report figures and summaries, `preflight.py` checks the run path, and `quantize.py` exports and evaluates actor variants. [Evaluator](src/swarmflow/evaluate.py) · [Tests](tests/).
+- **Viewer.** `server.py` owns the live state and HTTP routes. `web/` contains the markup, styles and browser code. V2 has its own viewer in `src/swarmv2/viewer/`. [SwarmFlow assets](src/swarmflow/web/) · [V2 viewer](src/swarmv2/viewer/).
+- **Evidence.** `models/` holds checkpoints and saved summaries, `runs/` holds experiment outputs, and `results/` holds the BTP1 archive. `Report/` contains the LaTeX report, figures and research notes. [Training inventory](https://github.com/GreatNerve/Drone-Swarm/blob/main/TRAINING_RESULTS.md#8-where-every-artifact-lives) · [Report files](Report/Final_Submission/README.md).
+- **Further reading.** The setup and run book are in `README.md` and `guide.md`. `training.md` explains the algorithm and previous recipe changes. `TRAINING_RESULTS.md` gives the branch-level, per-scenario, and quantization evidence. [Setup](README.md) · [Guide](guide.md) · [Training walkthrough](training.md) · [Training results](https://github.com/GreatNerve/Drone-Swarm/blob/main/TRAINING_RESULTS.md).
+
+## 13. Limits and open questions
+
+- **Flight fidelity.** SwarmFlow studies coordination at the velocity level. Its displayed drone tilt is illustrative. V2 adds rigid-body physics, but both sets of reported experiments are simulated. Hardware performance requires separate validation.
+- **Perception and communication.** The policies use modeled measurements, bounded detection sets, and a shared reference. Noisy sensing has already reduced completion on the practice checkpoint. Different sensor delays, terrain measurements, or swarm sizes need their own repeatable tests.
+- **Rare failures and comparisons.** Even 360 successful episodes cover a finite distribution. Keep overlapping-object and noisy-sensing tests separate from nominal marks, and report score, failure counts, recovery and clearance together. A filter changes the controller being evaluated.
+- **Reproducibility.** The archived runs span multiple pipeline versions and branches. Use each run's stored config and reports. Some archives omit intermediate optimizer state, and the practice-close parent checkpoint is absent from the checkout.
+- **Open comparisons.** The main gaps are a matched CPU showcase for practice-close, broader practice seed coverage, and learned V2 traffic performance. The reports also identify close clearances around overlapping objects and terrain-sensitive failures. [Evidence and open comparisons](https://github.com/GreatNerve/Drone-Swarm/blob/main/TRAINING_RESULTS.md#7-known-weaknesses-and-next-steps).
+
+## 14. Glossary
+
+- **Actor** is the network that chooses a command. **Critic** is a training network that estimates future reward.
+- **Baseline** is a hand-coded comparator. **Teacher** is the controller supplying imitation labels.
+- **Behavior cloning** fits the actor to demonstrated actions. **DAgger** adds labels on states the learner visits. **DART** uses perturbations during demonstrations.
+- **PPO** means Proximal Policy Optimization. **IPPO** uses local value estimates, and a **central critic** can use joint swarm information during training.
+- **GAE** means generalized advantage estimation. It estimates how an action compares with the expected return from the state.
+- **SHAC** means short-horizon actor-critic. Here it differentiates return through a short simulated flight.
+- **BPTT** means backpropagation through time. V2 uses it to train through an unrolled dynamics sequence.
+- **Slot** is a drone's assigned target-relative position. **Slot RMSE** measures tracking error in metres. **Recovery** requires a continuous period within both position and velocity tolerances.
+- **Clearance** is the gap between surfaces. **Shield** or **safety filter** is a controller wrapper that can intervene based on predicted risk.
+- **Selection seeds** choose a checkpoint. **Held-out seeds** are reserved for measuring the resulting policy. **Showcase** is the checkpoint bundle with that measured comparison.
+- **6-DoF** means three translational and three rotational degrees of freedom. **AGL** means above ground level. **CTBR** means collective thrust and body rates.
