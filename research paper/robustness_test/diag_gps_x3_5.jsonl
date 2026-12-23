@@ -1,0 +1,90 @@
+{"label": "gps x3", "hit": null, "scenario": "hold", "seed": 700005, "crash": false, "rmse": 0.36605762023794813, "clear": 0.09457844495773315, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "hold", "seed": 700006, "crash": false, "rmse": 0.38205459296450356, "clear": 0.3293877840042114, "rec": []}
+{"label": "gps x3", "hit": "drone", "scenario": "hold", "seed": 700007, "crash": true, "rmse": 0.26631066143227317, "clear": -0.0017519891262054443, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "hold", "seed": 700008, "crash": false, "rmse": 0.4074538784244389, "clear": 0.32812559604644775, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "hold", "seed": 700009, "crash": false, "rmse": 0.4042149964647688, "clear": 0.44552767276763916, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "follow", "seed": 700005, "crash": false, "rmse": 0.31570486925406516, "clear": 0.3906715512275696, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "follow", "seed": 700006, "crash": false, "rmse": 0.3928161413142293, "clear": 0.4295000433921814, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "follow", "seed": 700007, "crash": false, "rmse": 0.3786749486434354, "clear": 0.29600000381469727, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "follow", "seed": 700008, "crash": false, "rmse": 0.3721638452548399, "clear": 0.10943686962127686, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "follow", "seed": 700009, "crash": false, "rmse": 0.35803868463737265, "clear": 0.33669471740722656, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "crossing", "seed": 700005, "crash": false, "rmse": 0.44683980447729954, "clear": 0.03634873032569885, "rec": [null]}
+{"label": "gps x3", "hit": null, "scenario": "crossing", "seed": 700006, "crash": false, "rmse": 0.4029069318315669, "clear": 0.039290547370910645, "rec": [null]}
+{"label": "gps x3", "hit": "drone", "scenario": "crossing", "seed": 700007, "crash": true, "rmse": 0.2962765650102437, "clear": -0.0034683048725128174, "rec": [null]}
+{"label": "gps x3", "hit": null, "scenario": "crossing", "seed": 700008, "crash": false, "rmse": 0.43207610874592256, "clear": 0.027838706970214844, "rec": [null]}
+{"label": "gps x3", "hit": "drone", "scenario": "crossing", "seed": 700009, "crash": true, "rmse": 0.4800160088593799, "clear": -0.0007533729076385498, "rec": [null]}
+{"label": "gps x3", "hit": "drone", "scenario": "head_on", "seed": 700005, "crash": true, "rmse": 0.3617822095822662, "clear": -0.003909170627593994, "rec": [null]}
+{"label": "gps x3", "hit": "drone", "scenario": "head_on", "seed": 700006, "crash": true, "rmse": 0.3270013926770104, "clear": -0.02043074369430542, "rec": [null]}
+{"label": "gps x3", "hit": null, "scenario": "head_on", "seed": 700007, "crash": false, "rmse": 0.4660013667525518, "clear": 0.04319417476654053, "rec": [null]}
+{"label": "gps x3", "hit": "drone", "scenario": "head_on", "seed": 700008, "crash": true, "rmse": 0.3894508264644037, "clear": -0.042389631271362305, "rec": [null]}
+{"label": "gps x3", "hit": "drone", "scenario": "head_on", "seed": 700009, "crash": true, "rmse": 0.3113172976362911, "clear": -0.010053128004074097, "rec": [null]}
+{"label": "gps x3", "hit": "drone", "scenario": "double_crossing", "seed": 700005, "crash": true, "rmse": 0.49330155183445196, "clear": -0.011472195386886597, "rec": [null, null]}
+{"label": "gps x3", "hit": "drone", "scenario": "double_crossing", "seed": 700006, "crash": true, "rmse": 0.4031565744729292, "clear": -0.03523474931716919, "rec": [null]}
+{"label": "gps x3", "hit": null, "scenario": "double_crossing", "seed": 700007, "crash": false, "rmse": 0.48306391385980896, "clear": 0.11806774139404297, "rec": [null, null]}
+{"label": "gps x3", "hit": null, "scenario": "double_crossing", "seed": 700008, "crash": false, "rmse": 0.4713904106347272, "clear": 0.14841312170028687, "rec": [null, null]}
+{"label": "gps x3", "hit": "object", "scenario": "double_crossing", "seed": 700009, "crash": true, "rmse": 0.35431219863694335, "clear": -0.028864026069641113, "rec": [null]}
+{"label": "gps x3", "hit": null, "scenario": "multi_crossing", "seed": 700005, "crash": false, "rmse": 0.5124388732910226, "clear": 0.004792988300323486, "rec": [null, null, null, null]}
+{"label": "gps x3", "hit": null, "scenario": "multi_crossing", "seed": 700006, "crash": false, "rmse": 0.4267591638967855, "clear": 0.03520834445953369, "rec": [null, null]}
+{"label": "gps x3", "hit": null, "scenario": "multi_crossing", "seed": 700007, "crash": false, "rmse": 0.4410390653693186, "clear": 0.03098362684249878, "rec": [null, null, null]}
+{"label": "gps x3", "hit": "object", "scenario": "multi_crossing", "seed": 700008, "crash": true, "rmse": 0.38145009183092304, "clear": -0.015188813209533691, "rec": [null, null]}
+{"label": "gps x3", "hit": null, "scenario": "multi_crossing", "seed": 700009, "crash": false, "rmse": 0.3950232016069113, "clear": 0.17125308513641357, "rec": [null, null]}
+{"label": "gps x3", "hit": "drone", "scenario": "recover_crossing", "seed": 700005, "crash": true, "rmse": 0.4432738902900045, "clear": -0.02170872688293457, "rec": [null, null]}
+{"label": "gps x3", "hit": null, "scenario": "recover_crossing", "seed": 700006, "crash": false, "rmse": 0.471364250835592, "clear": 0.024850547313690186, "rec": [null, null]}
+{"label": "gps x3", "hit": "drone", "scenario": "recover_crossing", "seed": 700007, "crash": true, "rmse": 0.37113591772260246, "clear": -0.019604474306106567, "rec": [null]}
+{"label": "gps x3", "hit": "drone", "scenario": "recover_crossing", "seed": 700008, "crash": true, "rmse": 0.43113923656132996, "clear": -0.03254979848861694, "rec": [null, null]}
+{"label": "gps x3", "hit": "drone", "scenario": "recover_crossing", "seed": 700009, "crash": true, "rmse": 0.3143154230767913, "clear": -0.006690293550491333, "rec": [null]}
+{"label": "gps x3", "hit": "drone", "scenario": "popup", "seed": 700005, "crash": true, "rmse": 0.3856416004592484, "clear": -0.016215354204177856, "rec": [null, null, null]}
+{"label": "gps x3", "hit": null, "scenario": "popup", "seed": 700006, "crash": false, "rmse": 0.41681496686884956, "clear": 0.1168103814125061, "rec": [null]}
+{"label": "gps x3", "hit": "drone", "scenario": "popup", "seed": 700007, "crash": true, "rmse": 0.351548389198325, "clear": -0.03273284435272217, "rec": [null, null]}
+{"label": "gps x3", "hit": "drone", "scenario": "popup", "seed": 700008, "crash": true, "rmse": 0.32045910178604775, "clear": -0.02002778649330139, "rec": [null]}
+{"label": "gps x3", "hit": null, "scenario": "popup", "seed": 700009, "crash": false, "rmse": 0.44507858690120505, "clear": 0.10277020931243896, "rec": [null]}
+{"label": "gps x3", "hit": null, "scenario": "manoeuvring", "seed": 700005, "crash": false, "rmse": 0.4365778930382831, "clear": 0.1632903814315796, "rec": [null, null]}
+{"label": "gps x3", "hit": "drone", "scenario": "manoeuvring", "seed": 700006, "crash": true, "rmse": 0.4977575906546065, "clear": -0.00819098949432373, "rec": [null]}
+{"label": "gps x3", "hit": "drone", "scenario": "manoeuvring", "seed": 700007, "crash": true, "rmse": 0.3307365027642135, "clear": -0.03444314002990723, "rec": [null]}
+{"label": "gps x3", "hit": "object", "scenario": "manoeuvring", "seed": 700008, "crash": true, "rmse": 0.3713495334155275, "clear": -0.015644609928131104, "rec": [null]}
+{"label": "gps x3", "hit": null, "scenario": "manoeuvring", "seed": 700009, "crash": false, "rmse": 0.3626772673956694, "clear": 0.10826116800308228, "rec": [null]}
+{"label": "gps x3", "hit": null, "scenario": "drone_failure", "seed": 700005, "crash": false, "rmse": 0.4078831374384871, "clear": 0.23986363410949707, "rec": [null]}
+{"label": "gps x3", "hit": null, "scenario": "drone_failure", "seed": 700006, "crash": false, "rmse": 0.36926239565897573, "clear": 0.06576243042945862, "rec": [null]}
+{"label": "gps x3", "hit": null, "scenario": "drone_failure", "seed": 700007, "crash": false, "rmse": 0.39298727917635873, "clear": 0.09849905967712402, "rec": [null]}
+{"label": "gps x3", "hit": "drone", "scenario": "drone_failure", "seed": 700008, "crash": true, "rmse": 0.38014554868232087, "clear": -0.006527721881866455, "rec": [null]}
+{"label": "gps x3", "hit": "drone", "scenario": "drone_failure", "seed": 700009, "crash": true, "rmse": 0.35674133598587976, "clear": -0.0016222596168518066, "rec": [null]}
+{"label": "gps x3", "hit": null, "scenario": "turn", "seed": 700005, "crash": false, "rmse": 0.3783483405852008, "clear": 0.18464255332946777, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "turn", "seed": 700006, "crash": false, "rmse": 0.32316535180742284, "clear": 0.30156683921813965, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "turn", "seed": 700007, "crash": false, "rmse": 0.4218651821073845, "clear": 0.21649491786956787, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "turn", "seed": 700008, "crash": false, "rmse": 0.4268047980246774, "clear": 0.27808475494384766, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "turn", "seed": 700009, "crash": false, "rmse": 0.3828970944222904, "clear": 0.02567756175994873, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "agile_leader", "seed": 700005, "crash": false, "rmse": 0.39978426363460656, "clear": 0.10706683993339539, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "agile_leader", "seed": 700006, "crash": false, "rmse": 0.3771182134471992, "clear": 0.14125889539718628, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "agile_leader", "seed": 700007, "crash": false, "rmse": 0.42652751709278, "clear": 0.010399281978607178, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "agile_leader", "seed": 700008, "crash": false, "rmse": 0.3305526475175742, "clear": 0.2358405590057373, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "agile_leader", "seed": 700009, "crash": false, "rmse": 0.42788772143887177, "clear": 0.25653398036956787, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "gust", "seed": 700005, "crash": false, "rmse": 0.37617438939672176, "clear": 0.2919328808784485, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "gust", "seed": 700006, "crash": false, "rmse": 0.40882850421963574, "clear": 0.2475980520248413, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "gust", "seed": 700007, "crash": false, "rmse": 0.39231499595892527, "clear": 0.3414421081542969, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "gust", "seed": 700008, "crash": false, "rmse": 0.37552500367285957, "clear": 0.3043332099914551, "rec": []}
+{"label": "gps x3", "hit": "drone", "scenario": "gust", "seed": 700009, "crash": true, "rmse": 0.43793031739862165, "clear": -0.0005504190921783447, "rec": []}
+{"label": "gps x3", "hit": "drone", "scenario": "slalom", "seed": 700005, "crash": true, "rmse": 0.46367900492169345, "clear": -0.012502849102020264, "rec": []}
+{"label": "gps x3", "hit": "drone", "scenario": "slalom", "seed": 700006, "crash": true, "rmse": 0.47573149257707414, "clear": -0.0009441077709197998, "rec": []}
+{"label": "gps x3", "hit": "drone", "scenario": "slalom", "seed": 700007, "crash": true, "rmse": 0.49859256364775933, "clear": -0.014228790998458862, "rec": []}
+{"label": "gps x3", "hit": "drone", "scenario": "slalom", "seed": 700008, "crash": true, "rmse": 0.542418390206621, "clear": -0.01097869873046875, "rec": []}
+{"label": "gps x3", "hit": "drone", "scenario": "slalom", "seed": 700009, "crash": true, "rmse": 0.510263315030767, "clear": -0.011689573526382446, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "dense", "seed": 700005, "crash": false, "rmse": 0.5918756946455512, "clear": 0.0005884766578674316, "rec": []}
+{"label": "gps x3", "hit": "drone", "scenario": "dense", "seed": 700006, "crash": true, "rmse": 0.5164836184325101, "clear": -0.030967801809310913, "rec": []}
+{"label": "gps x3", "hit": "drone", "scenario": "dense", "seed": 700007, "crash": true, "rmse": 0.4961101862175471, "clear": -0.03760990500450134, "rec": []}
+{"label": "gps x3", "hit": "drone", "scenario": "dense", "seed": 700008, "crash": true, "rmse": 0.5267571449008129, "clear": -0.0152951180934906, "rec": []}
+{"label": "gps x3", "hit": "drone", "scenario": "dense", "seed": 700009, "crash": true, "rmse": 0.4354628758286924, "clear": -0.025024861097335815, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "pillar_field", "seed": 700005, "crash": false, "rmse": 0.4244355480706584, "clear": 0.05443337559700012, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "pillar_field", "seed": 700006, "crash": false, "rmse": 0.45881869052252017, "clear": 0.06557688117027283, "rec": []}
+{"label": "gps x3", "hit": "drone", "scenario": "pillar_field", "seed": 700007, "crash": true, "rmse": 0.5165829412260365, "clear": -0.004376143217086792, "rec": []}
+{"label": "gps x3", "hit": "drone", "scenario": "pillar_field", "seed": 700008, "crash": true, "rmse": 0.5114572071705137, "clear": -0.00039133429527282715, "rec": []}
+{"label": "gps x3", "hit": "drone", "scenario": "pillar_field", "seed": 700009, "crash": true, "rmse": 0.4588686951996258, "clear": -0.012567847967147827, "rec": []}
+{"label": "gps x3", "hit": "drone", "scenario": "canyon_run", "seed": 700005, "crash": true, "rmse": 0.4612001897479299, "clear": -0.006251394748687744, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "canyon_run", "seed": 700006, "crash": false, "rmse": 0.40610801935741997, "clear": 0.13515514135360718, "rec": []}
+{"label": "gps x3", "hit": "drone", "scenario": "canyon_run", "seed": 700007, "crash": true, "rmse": 0.3734734445500064, "clear": -0.009040147066116333, "rec": []}
+{"label": "gps x3", "hit": "drone", "scenario": "canyon_run", "seed": 700008, "crash": true, "rmse": 0.4794980678436538, "clear": -0.003275662660598755, "rec": []}
+{"label": "gps x3", "hit": null, "scenario": "canyon_run", "seed": 700009, "crash": false, "rmse": 0.4907675352953085, "clear": 0.10040846467018127, "rec": []}
+{"label": "gps x3", "hit": "ground", "scenario": "terrain_follow", "seed": 700005, "crash": true, "rmse": 0.4292177753036139, "clear": -0.01020115613937378, "rec": []}
+{"label": "gps x3", "hit": "ground", "scenario": "terrain_follow", "seed": 700006, "crash": true, "rmse": 0.3651703170487789, "clear": -0.007645308971405029, "rec": []}
+{"label": "gps x3", "hit": "ground", "scenario": "terrain_follow", "seed": 700007, "crash": true, "rmse": 0.4338822054636928, "clear": -0.01012486219406128, "rec": []}
+{"label": "gps x3", "hit": "ground", "scenario": "terrain_follow", "seed": 700008, "crash": true, "rmse": 0.4092555999857608, "clear": -0.0022920966148376465, "rec": []}
+{"label": "gps x3", "hit": "ground", "scenario": "terrain_follow", "seed": 700009, "crash": true, "rmse": 0.41951332451125745, "clear": -0.005877196788787842, "rec": []}

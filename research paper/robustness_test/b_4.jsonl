@@ -1,0 +1,360 @@
+{"label": "drones 12", "scenario": "hold", "seed": 700000, "crash": false, "rmse": 0.021146820243483775, "clear": 0.7889693975448608, "rec": []}
+{"label": "drones 12", "scenario": "hold", "seed": 700001, "crash": false, "rmse": 0.018321678861907966, "clear": 0.7747859954833984, "rec": []}
+{"label": "drones 12", "scenario": "hold", "seed": 700002, "crash": false, "rmse": 0.018480770097286357, "clear": 0.805438756942749, "rec": []}
+{"label": "drones 12", "scenario": "hold", "seed": 700003, "crash": false, "rmse": 0.023284293338409475, "clear": 0.7659854888916016, "rec": []}
+{"label": "drones 12", "scenario": "hold", "seed": 700004, "crash": false, "rmse": 0.02043442534671267, "clear": 0.8024674654006958, "rec": []}
+{"label": "drones 12", "scenario": "hold", "seed": 700005, "crash": false, "rmse": 0.02152211475209628, "clear": 0.7805887460708618, "rec": []}
+{"label": "drones 12", "scenario": "hold", "seed": 700006, "crash": false, "rmse": 0.021649242717586968, "clear": 0.7853150367736816, "rec": []}
+{"label": "drones 12", "scenario": "hold", "seed": 700007, "crash": false, "rmse": 0.025608851318704155, "clear": 0.7702772617340088, "rec": []}
+{"label": "drones 12", "scenario": "hold", "seed": 700008, "crash": false, "rmse": 0.020963494007891017, "clear": 0.7968705892562866, "rec": []}
+{"label": "drones 12", "scenario": "hold", "seed": 700009, "crash": false, "rmse": 0.017521014169053033, "clear": 0.8278319835662842, "rec": []}
+{"label": "drones 12", "scenario": "follow", "seed": 700000, "crash": false, "rmse": 0.019497183955899836, "clear": 0.7889716625213623, "rec": []}
+{"label": "drones 12", "scenario": "follow", "seed": 700001, "crash": false, "rmse": 0.01872212399715205, "clear": 0.7747915983200073, "rec": []}
+{"label": "drones 12", "scenario": "follow", "seed": 700002, "crash": false, "rmse": 0.01846047675721099, "clear": 0.8055081367492676, "rec": []}
+{"label": "drones 12", "scenario": "follow", "seed": 700003, "crash": false, "rmse": 0.022662059302266942, "clear": 0.766014814376831, "rec": []}
+{"label": "drones 12", "scenario": "follow", "seed": 700004, "crash": false, "rmse": 0.020961983776338344, "clear": 0.8025028705596924, "rec": []}
+{"label": "drones 12", "scenario": "follow", "seed": 700005, "crash": false, "rmse": 0.021217878337473423, "clear": 0.7806282043457031, "rec": []}
+{"label": "drones 12", "scenario": "follow", "seed": 700006, "crash": false, "rmse": 0.02057623766391931, "clear": 0.7853139638900757, "rec": []}
+{"label": "drones 12", "scenario": "follow", "seed": 700007, "crash": false, "rmse": 0.024152200394308328, "clear": 0.7703094482421875, "rec": []}
+{"label": "drones 12", "scenario": "follow", "seed": 700008, "crash": false, "rmse": 0.02092446218761814, "clear": 0.796887993812561, "rec": []}
+{"label": "drones 12", "scenario": "follow", "seed": 700009, "crash": false, "rmse": 0.017179715028824045, "clear": 0.827843189239502, "rec": []}
+{"label": "drones 12", "scenario": "crossing", "seed": 700000, "crash": false, "rmse": 0.1360621202539284, "clear": 0.16878807544708252, "rec": [1.0133359190472753]}
+{"label": "drones 12", "scenario": "crossing", "seed": 700001, "crash": false, "rmse": 0.09201297924504183, "clear": 0.19732719659805298, "rec": [1.0362616305634713]}
+{"label": "drones 12", "scenario": "crossing", "seed": 700002, "crash": false, "rmse": 0.10594505853318778, "clear": 0.19205588102340698, "rec": [1.0024350744480142]}
+{"label": "drones 12", "scenario": "crossing", "seed": 700003, "crash": false, "rmse": 0.10037736159261158, "clear": 0.17784619331359863, "rec": [1.002318209788175]}
+{"label": "drones 12", "scenario": "crossing", "seed": 700004, "crash": false, "rmse": 0.11989827709499984, "clear": 0.16896754503250122, "rec": [1.0139178632525532]}
+{"label": "drones 12", "scenario": "crossing", "seed": 700005, "crash": false, "rmse": 0.09092015169377876, "clear": 0.19746774435043335, "rec": [1.0084507293002432]}
+{"label": "drones 12", "scenario": "crossing", "seed": 700006, "crash": false, "rmse": 0.09271606920737982, "clear": 0.18100661039352417, "rec": [1.014325069809951]}
+{"label": "drones 12", "scenario": "crossing", "seed": 700007, "crash": false, "rmse": 0.11049135615544849, "clear": 0.17963802814483643, "rec": [1.0395438394338452]}
+{"label": "drones 12", "scenario": "crossing", "seed": 700008, "crash": false, "rmse": 0.1149170240258767, "clear": 0.17264819145202637, "rec": [1.0482346551348414]}
+{"label": "drones 12", "scenario": "crossing", "seed": 700009, "crash": false, "rmse": 0.1268531466919588, "clear": 0.18157553672790527, "rec": [1.0316680215676932]}
+{"label": "drones 12", "scenario": "head_on", "seed": 700000, "crash": false, "rmse": 0.07419678878672459, "clear": 0.20160889625549316, "rec": [1.019578830711806]}
+{"label": "drones 12", "scenario": "head_on", "seed": 700001, "crash": false, "rmse": 0.08868496410994976, "clear": 0.17660021781921387, "rec": [1.011092769268151]}
+{"label": "drones 12", "scenario": "head_on", "seed": 700002, "crash": false, "rmse": 0.07696905017212587, "clear": 0.20620065927505493, "rec": [1.0134638313642501]}
+{"label": "drones 12", "scenario": "head_on", "seed": 700003, "crash": false, "rmse": 0.0777948299121274, "clear": 0.20736479759216309, "rec": [1.0291731408142653]}
+{"label": "drones 12", "scenario": "head_on", "seed": 700004, "crash": false, "rmse": 0.07957608271574833, "clear": 0.18893927335739136, "rec": [1.047197498902424]}
+{"label": "drones 12", "scenario": "head_on", "seed": 700005, "crash": false, "rmse": 0.08938220031183261, "clear": 0.18558263778686523, "rec": [1.0312741122567601]}
+{"label": "drones 12", "scenario": "head_on", "seed": 700006, "crash": false, "rmse": 0.08265160258499257, "clear": 0.1927814483642578, "rec": [1.0441019570439938]}
+{"label": "drones 12", "scenario": "head_on", "seed": 700007, "crash": false, "rmse": 0.0810584920774628, "clear": 0.19080519676208496, "rec": [1.0310000312936243]}
+{"label": "drones 12", "scenario": "head_on", "seed": 700008, "crash": false, "rmse": 0.08367336331350946, "clear": 0.18602895736694336, "rec": [1.0486962634418546]}
+{"label": "drones 12", "scenario": "head_on", "seed": 700009, "crash": false, "rmse": 0.07187767600001166, "clear": 0.20380353927612305, "rec": [1.0031213005681963]}
+{"label": "drones 12", "scenario": "double_crossing", "seed": 700000, "crash": false, "rmse": 0.17167511361685497, "clear": 0.16878807544708252, "rec": [1.0133359190472753, 1.0220490138502072]}
+{"label": "drones 12", "scenario": "double_crossing", "seed": 700001, "crash": false, "rmse": 0.1354431274403981, "clear": 0.17159485816955566, "rec": [1.0362616305634713, 1.0314927176746878]}
+{"label": "drones 12", "scenario": "double_crossing", "seed": 700002, "crash": false, "rmse": 0.1376856368597039, "clear": 0.18778830766677856, "rec": [1.0024350744480142, 1.0377057929360127]}
+{"label": "drones 12", "scenario": "double_crossing", "seed": 700003, "crash": false, "rmse": 0.14127987727412408, "clear": 0.17784619331359863, "rec": [1.0205021568670851, 1.0205021568670851]}
+{"label": "drones 12", "scenario": "double_crossing", "seed": 700004, "crash": false, "rmse": 0.1589750723646663, "clear": 0.16896754503250122, "rec": [1.0240434273843633, 1.0240434273843633]}
+{"label": "drones 12", "scenario": "double_crossing", "seed": 700005, "crash": false, "rmse": 0.12278396907147719, "clear": 0.18810421228408813, "rec": [1.0084507293002432, 1.0204378869842863]}
+{"label": "drones 12", "scenario": "double_crossing", "seed": 700006, "crash": false, "rmse": 0.14350826985028256, "clear": 0.18100661039352417, "rec": [1.0390908153655225, 1.0390908153655225]}
+{"label": "drones 12", "scenario": "double_crossing", "seed": 700007, "crash": false, "rmse": 0.16789155154610114, "clear": 0.17963802814483643, "rec": [1.0160553173816318, 1.0160553173816318]}
+{"label": "drones 12", "scenario": "double_crossing", "seed": 700008, "crash": false, "rmse": 0.15621715224977556, "clear": 0.17264819145202637, "rec": [1.0482346551348414, 1.0378653783102578]}
+{"label": "drones 12", "scenario": "double_crossing", "seed": 700009, "crash": false, "rmse": 0.1665014589256309, "clear": 0.17687147855758667, "rec": [1.0316680215676932, 1.0260269746571495]}
+{"label": "drones 12", "scenario": "multi_crossing", "seed": 700000, "crash": false, "rmse": 0.19488827026934277, "clear": 0.15823853015899658, "rec": [1.0400259895952466, 1.0400259895952466, 1.0400259895952466, 1.0400259895952466]}
+{"label": "drones 12", "scenario": "multi_crossing", "seed": 700001, "crash": false, "rmse": 0.15603955920266344, "clear": 0.17883974313735962, "rec": [1.000467743652674, 1.000467743652674, 1.000467743652674]}
+{"label": "drones 12", "scenario": "multi_crossing", "seed": 700002, "crash": false, "rmse": 0.20757982874426265, "clear": 0.15768688917160034, "rec": [1.0274960537396716, 1.0274960537396716, 1.0274960537396716, 1.0274960537396716]}
+{"label": "drones 12", "scenario": "multi_crossing", "seed": 700003, "crash": false, "rmse": 0.11914717105618366, "clear": 0.16341865062713623, "rec": [1.0022003168573193, 1.0022003168573193]}
+{"label": "drones 12", "scenario": "multi_crossing", "seed": 700004, "crash": false, "rmse": 0.14998862117729697, "clear": 0.12990736961364746, "rec": [1.0439074346746722, 1.0439074346746722]}
+{"label": "drones 12", "scenario": "multi_crossing", "seed": 700005, "crash": false, "rmse": 0.179346881912962, "clear": 0.18746888637542725, "rec": [1.0125928470957568, 1.0125928470957568, 1.0125928470957568, 1.0125928470957568]}
+{"label": "drones 12", "scenario": "multi_crossing", "seed": 700006, "crash": false, "rmse": 0.17050999819245513, "clear": 0.1799958348274231, "rec": [1.0360565672589974, 1.0360565672589974, 1.0360565672589974]}
+{"label": "drones 12", "scenario": "multi_crossing", "seed": 700007, "crash": false, "rmse": 0.14676933364090033, "clear": 0.18850082159042358, "rec": [1.034397609458436, 1.034397609458436, 1.034397609458436]}
+{"label": "drones 12", "scenario": "multi_crossing", "seed": 700008, "crash": false, "rmse": 0.17196130974311505, "clear": 0.1998732089996338, "rec": [1.0206384280690894, 1.0206384280690894]}
+{"label": "drones 12", "scenario": "multi_crossing", "seed": 700009, "crash": false, "rmse": 0.16569853962060327, "clear": 0.172202467918396, "rec": [1.0002977834949611, 1.0002977834949611]}
+{"label": "drones 12", "scenario": "recover_crossing", "seed": 700000, "crash": false, "rmse": 0.17779095828220343, "clear": 0.18992656469345093, "rec": [1.0038421037184957, 1.0038421037184957]}
+{"label": "drones 12", "scenario": "recover_crossing", "seed": 700001, "crash": false, "rmse": 0.1338375533814696, "clear": 0.1749841570854187, "rec": [1.0295394120433166, 1.0295394120433166]}
+{"label": "drones 12", "scenario": "recover_crossing", "seed": 700002, "crash": false, "rmse": 0.1547456720448158, "clear": 0.17546701431274414, "rec": [1.0451025191534153, 1.0451025191534153]}
+{"label": "drones 12", "scenario": "recover_crossing", "seed": 700003, "crash": false, "rmse": 0.1211047879248357, "clear": 0.17723697423934937, "rec": [1.0423453745605435, 1.0423453745605435]}
+{"label": "drones 12", "scenario": "recover_crossing", "seed": 700004, "crash": false, "rmse": 0.12216708621160362, "clear": 0.18865668773651123, "rec": [1.0210461163509699, 1.0210461163509699]}
+{"label": "drones 12", "scenario": "recover_crossing", "seed": 700005, "crash": false, "rmse": 0.12925771160777375, "clear": 0.1818852424621582, "rec": [1.0087183395195307, 1.0087183395195307]}
+{"label": "drones 12", "scenario": "recover_crossing", "seed": 700006, "crash": false, "rmse": 0.1574065974554478, "clear": 0.1773281693458557, "rec": [1.010176228226003, 1.010176228226003]}
+{"label": "drones 12", "scenario": "recover_crossing", "seed": 700007, "crash": false, "rmse": 0.12794909329941379, "clear": 0.17137008905410767, "rec": [1.0191778789580628, 1.0191778789580628]}
+{"label": "drones 12", "scenario": "recover_crossing", "seed": 700008, "crash": false, "rmse": 0.1289668602047098, "clear": 0.1089264452457428, "rec": [1.0165671715078766, 1.0165671715078766]}
+{"label": "drones 12", "scenario": "recover_crossing", "seed": 700009, "crash": false, "rmse": 0.15460085571791626, "clear": 0.181895911693573, "rec": [1.0017318572087426, 1.0017318572087426]}
+{"label": "drones 12", "scenario": "popup", "seed": 700000, "crash": false, "rmse": 0.1953390494197034, "clear": 0.1770014762878418, "rec": [1.0396684927475768, 1.0396684927475768, 1.0396684927475768]}
+{"label": "drones 12", "scenario": "popup", "seed": 700001, "crash": false, "rmse": 0.12955517015086707, "clear": 0.19339489936828613, "rec": [1.0213495790441183, 1.0213495790441183]}
+{"label": "drones 12", "scenario": "popup", "seed": 700002, "crash": false, "rmse": 0.14917152325038308, "clear": 0.16069245338439941, "rec": [1.048730713237461, 1.048730713237461, 1.048730713237461]}
+{"label": "drones 12", "scenario": "popup", "seed": 700003, "crash": false, "rmse": 0.09172708959920256, "clear": 0.21077501773834229, "rec": [1.0261589651401444]}
+{"label": "drones 12", "scenario": "popup", "seed": 700004, "crash": false, "rmse": 0.049835260611952384, "clear": 0.23755007982254028, "rec": [1.0039270018417472]}
+{"label": "drones 12", "scenario": "popup", "seed": 700005, "crash": false, "rmse": 0.13811878118499551, "clear": 0.18982815742492676, "rec": [1.0072180749943502, 1.0072180749943502, 1.0072180749943502]}
+{"label": "drones 12", "scenario": "popup", "seed": 700006, "crash": false, "rmse": 0.12707542539032995, "clear": 0.18527382612228394, "rec": [1.0417573800878674, 1.0417573800878674]}
+{"label": "drones 12", "scenario": "popup", "seed": 700007, "crash": false, "rmse": 0.08942199265396124, "clear": 0.1910303831100464, "rec": [1.0089605211647346, 1.0089605211647346]}
+{"label": "drones 12", "scenario": "popup", "seed": 700008, "crash": false, "rmse": 0.06645759032396427, "clear": 0.20906484127044678, "rec": [1.0124510703108367]}
+{"label": "drones 12", "scenario": "popup", "seed": 700009, "crash": false, "rmse": 0.1076120372991565, "clear": 0.18289059400558472, "rec": [1.04041918521051]}
+{"label": "drones 12", "scenario": "manoeuvring", "seed": 700000, "crash": false, "rmse": 0.1778455905716735, "clear": 0.023145556449890137, "rec": [1.0315800043071839, 1.0315800043071839]}
+{"label": "drones 12", "scenario": "manoeuvring", "seed": 700001, "crash": false, "rmse": 0.11033160532490612, "clear": 0.14908546209335327, "rec": [1.000866094800955]}
+{"label": "drones 12", "scenario": "manoeuvring", "seed": 700002, "crash": false, "rmse": 0.15493756404747427, "clear": 0.14738011360168457, "rec": [1.0414064691643716, 1.0414064691643716]}
+{"label": "drones 12", "scenario": "manoeuvring", "seed": 700003, "crash": false, "rmse": 0.05455664426031529, "clear": 0.22657549381256104, "rec": [1.0297087353757401]}
+{"label": "drones 12", "scenario": "manoeuvring", "seed": 700004, "crash": false, "rmse": 0.11000774752460817, "clear": 0.028458118438720703, "rec": [1.0061197342773731]}
+{"label": "drones 12", "scenario": "manoeuvring", "seed": 700005, "crash": false, "rmse": 0.11370692591500672, "clear": 0.12570738792419434, "rec": [1.0041048823582273, 1.0041048823582273]}
+{"label": "drones 12", "scenario": "manoeuvring", "seed": 700006, "crash": false, "rmse": 0.05614304100764981, "clear": 0.20288687944412231, "rec": [1.0403419063885462]}
+{"label": "drones 12", "scenario": "manoeuvring", "seed": 700007, "crash": false, "rmse": 0.14351538157372926, "clear": 0.13090598583221436, "rec": [1.0393164185988635, 1.0393164185988635]}
+{"label": "drones 12", "scenario": "manoeuvring", "seed": 700008, "crash": false, "rmse": 0.12993130721459625, "clear": 0.1476479172706604, "rec": [1.048411154642647]}
+{"label": "drones 12", "scenario": "manoeuvring", "seed": 700009, "crash": false, "rmse": 0.11873329230211577, "clear": 0.18659532070159912, "rec": [1.0296595795201373]}
+{"label": "drones 12", "scenario": "drone_failure", "seed": 700000, "crash": false, "rmse": 0.018473507859646826, "clear": 0.7889716625213623, "rec": [1.0]}
+{"label": "drones 12", "scenario": "drone_failure", "seed": 700001, "crash": false, "rmse": 0.018356652806340787, "clear": 0.7747915983200073, "rec": [1.0]}
+{"label": "drones 12", "scenario": "drone_failure", "seed": 700002, "crash": false, "rmse": 0.04267202049974732, "clear": 0.20511120557785034, "rec": [1.0]}
+{"label": "drones 12", "scenario": "drone_failure", "seed": 700003, "crash": false, "rmse": 0.035244506184260144, "clear": 0.25681984424591064, "rec": [1.0]}
+{"label": "drones 12", "scenario": "drone_failure", "seed": 700004, "crash": false, "rmse": 0.03175422761745304, "clear": 0.231678307056427, "rec": [1.0]}
+{"label": "drones 12", "scenario": "drone_failure", "seed": 700005, "crash": false, "rmse": 0.04163426209174001, "clear": 0.20446902513504028, "rec": [1.0000000000000018]}
+{"label": "drones 12", "scenario": "drone_failure", "seed": 700006, "crash": false, "rmse": 0.03726523919015492, "clear": 0.19865447282791138, "rec": [1.0]}
+{"label": "drones 12", "scenario": "drone_failure", "seed": 700007, "crash": false, "rmse": 0.04798864816469407, "clear": 0.21659058332443237, "rec": [1.0]}
+{"label": "drones 12", "scenario": "drone_failure", "seed": 700008, "crash": false, "rmse": 0.036473482691547765, "clear": 0.21732115745544434, "rec": [1.0]}
+{"label": "drones 12", "scenario": "drone_failure", "seed": 700009, "crash": false, "rmse": 0.03050553054467748, "clear": 0.23673677444458008, "rec": [1.0]}
+{"label": "drones 12", "scenario": "turn", "seed": 700000, "crash": false, "rmse": 0.02714030596444763, "clear": 0.7889808416366577, "rec": []}
+{"label": "drones 12", "scenario": "turn", "seed": 700001, "crash": false, "rmse": 0.025340116066613252, "clear": 0.774795413017273, "rec": []}
+{"label": "drones 12", "scenario": "turn", "seed": 700002, "crash": false, "rmse": 0.025684291679910622, "clear": 0.8054864406585693, "rec": []}
+{"label": "drones 12", "scenario": "turn", "seed": 700003, "crash": false, "rmse": 0.028675797566995394, "clear": 0.7660039663314819, "rec": []}
+{"label": "drones 12", "scenario": "turn", "seed": 700004, "crash": false, "rmse": 0.02698841422540605, "clear": 0.8025010824203491, "rec": []}
+{"label": "drones 12", "scenario": "turn", "seed": 700005, "crash": false, "rmse": 0.02595475081760354, "clear": 0.7806283235549927, "rec": []}
+{"label": "drones 12", "scenario": "turn", "seed": 700006, "crash": false, "rmse": 0.026189822325050613, "clear": 0.7853131294250488, "rec": []}
+{"label": "drones 12", "scenario": "turn", "seed": 700007, "crash": false, "rmse": 0.02915756537666421, "clear": 0.7703084945678711, "rec": []}
+{"label": "drones 12", "scenario": "turn", "seed": 700008, "crash": false, "rmse": 0.02628839563529191, "clear": 0.7968875169754028, "rec": []}
+{"label": "drones 12", "scenario": "turn", "seed": 700009, "crash": false, "rmse": 0.02363629259545756, "clear": 0.8278348445892334, "rec": []}
+{"label": "drones 12", "scenario": "agile_leader", "seed": 700000, "crash": false, "rmse": 0.0389622562485384, "clear": 0.7889102697372437, "rec": []}
+{"label": "drones 12", "scenario": "agile_leader", "seed": 700001, "crash": false, "rmse": 0.038720993264248764, "clear": 0.7747609615325928, "rec": []}
+{"label": "drones 12", "scenario": "agile_leader", "seed": 700002, "crash": false, "rmse": 0.037091002744480725, "clear": 0.8053922653198242, "rec": []}
+{"label": "drones 12", "scenario": "agile_leader", "seed": 700003, "crash": false, "rmse": 0.04024441990850372, "clear": 0.7659362554550171, "rec": []}
+{"label": "drones 12", "scenario": "agile_leader", "seed": 700004, "crash": false, "rmse": 0.03942515424589528, "clear": 0.8024637699127197, "rec": []}
+{"label": "drones 12", "scenario": "agile_leader", "seed": 700005, "crash": false, "rmse": 0.04041620403459862, "clear": 0.7805944681167603, "rec": []}
+{"label": "drones 12", "scenario": "agile_leader", "seed": 700006, "crash": false, "rmse": 0.03997010361336808, "clear": 0.7852882146835327, "rec": []}
+{"label": "drones 12", "scenario": "agile_leader", "seed": 700007, "crash": false, "rmse": 0.04153162966897165, "clear": 0.770269513130188, "rec": []}
+{"label": "drones 12", "scenario": "agile_leader", "seed": 700008, "crash": false, "rmse": 0.038691394083791075, "clear": 0.7968826293945312, "rec": []}
+{"label": "drones 12", "scenario": "agile_leader", "seed": 700009, "crash": false, "rmse": 0.036868315147080104, "clear": 0.827789306640625, "rec": []}
+{"label": "drones 12", "scenario": "gust", "seed": 700000, "crash": false, "rmse": 0.0230618980267868, "clear": 0.7889716625213623, "rec": []}
+{"label": "drones 12", "scenario": "gust", "seed": 700001, "crash": false, "rmse": 0.022481593577733966, "clear": 0.7747915983200073, "rec": []}
+{"label": "drones 12", "scenario": "gust", "seed": 700002, "crash": false, "rmse": 0.022435484502305134, "clear": 0.8055081367492676, "rec": []}
+{"label": "drones 12", "scenario": "gust", "seed": 700003, "crash": false, "rmse": 0.02529185911785898, "clear": 0.766014814376831, "rec": []}
+{"label": "drones 12", "scenario": "gust", "seed": 700004, "crash": false, "rmse": 0.024201997306702167, "clear": 0.8025028705596924, "rec": []}
+{"label": "drones 12", "scenario": "gust", "seed": 700005, "crash": false, "rmse": 0.02524986460122882, "clear": 0.7806282043457031, "rec": []}
+{"label": "drones 12", "scenario": "gust", "seed": 700006, "crash": false, "rmse": 0.0243438991379694, "clear": 0.7853139638900757, "rec": []}
+{"label": "drones 12", "scenario": "gust", "seed": 700007, "crash": false, "rmse": 0.027669726868200305, "clear": 0.7703094482421875, "rec": []}
+{"label": "drones 12", "scenario": "gust", "seed": 700008, "crash": false, "rmse": 0.02465684040873502, "clear": 0.796887993812561, "rec": []}
+{"label": "drones 12", "scenario": "gust", "seed": 700009, "crash": false, "rmse": 0.02065608946359613, "clear": 0.827843189239502, "rec": []}
+{"label": "drones 12", "scenario": "slalom", "seed": 700000, "crash": false, "rmse": 0.20458006407976775, "clear": 0.2132251262664795, "rec": []}
+{"label": "drones 12", "scenario": "slalom", "seed": 700001, "crash": false, "rmse": 0.18349068873307645, "clear": 0.20962858200073242, "rec": []}
+{"label": "drones 12", "scenario": "slalom", "seed": 700002, "crash": false, "rmse": 0.18979371595556474, "clear": 0.20950567722320557, "rec": []}
+{"label": "drones 12", "scenario": "slalom", "seed": 700003, "crash": false, "rmse": 0.22440999154040134, "clear": 0.2119591236114502, "rec": []}
+{"label": "drones 12", "scenario": "slalom", "seed": 700004, "crash": false, "rmse": 0.19479818556242576, "clear": 0.21012961864471436, "rec": []}
+{"label": "drones 12", "scenario": "slalom", "seed": 700005, "crash": false, "rmse": 0.20952907784718586, "clear": 0.20006990432739258, "rec": []}
+{"label": "drones 12", "scenario": "slalom", "seed": 700006, "crash": false, "rmse": 0.21538258417520056, "clear": 0.20813703536987305, "rec": []}
+{"label": "drones 12", "scenario": "slalom", "seed": 700007, "crash": false, "rmse": 0.20959225381737462, "clear": 0.20265448093414307, "rec": []}
+{"label": "drones 12", "scenario": "slalom", "seed": 700008, "crash": false, "rmse": 0.19836152545624353, "clear": 0.21036207675933838, "rec": []}
+{"label": "drones 12", "scenario": "slalom", "seed": 700009, "crash": false, "rmse": 0.2213811060448042, "clear": 0.21190011501312256, "rec": []}
+{"label": "drones 12", "scenario": "dense", "seed": 700000, "crash": false, "rmse": 0.2545881992359408, "clear": 0.21938878297805786, "rec": []}
+{"label": "drones 12", "scenario": "dense", "seed": 700001, "crash": false, "rmse": 0.21796561952096097, "clear": 0.2092248797416687, "rec": []}
+{"label": "drones 12", "scenario": "dense", "seed": 700002, "crash": false, "rmse": 0.24198446813383864, "clear": 0.2131618857383728, "rec": []}
+{"label": "drones 12", "scenario": "dense", "seed": 700003, "crash": false, "rmse": 0.27237526164946213, "clear": 0.2159184217453003, "rec": []}
+{"label": "drones 12", "scenario": "dense", "seed": 700004, "crash": false, "rmse": 0.29266714352790746, "clear": 0.19943010807037354, "rec": []}
+{"label": "drones 12", "scenario": "dense", "seed": 700005, "crash": false, "rmse": 0.2517319734057516, "clear": 0.21313011646270752, "rec": []}
+{"label": "drones 12", "scenario": "dense", "seed": 700006, "crash": false, "rmse": 0.2121901885033239, "clear": 0.21238607168197632, "rec": []}
+{"label": "drones 12", "scenario": "dense", "seed": 700007, "crash": false, "rmse": 0.2874244893347413, "clear": 0.20429491996765137, "rec": []}
+{"label": "drones 12", "scenario": "dense", "seed": 700008, "crash": false, "rmse": 0.25350239037766065, "clear": 0.20301342010498047, "rec": []}
+{"label": "drones 12", "scenario": "dense", "seed": 700009, "crash": false, "rmse": 0.23992874830036573, "clear": 0.20402508974075317, "rec": []}
+{"label": "drones 12", "scenario": "pillar_field", "seed": 700000, "crash": false, "rmse": 0.1868233493190016, "clear": 0.19665247201919556, "rec": []}
+{"label": "drones 12", "scenario": "pillar_field", "seed": 700001, "crash": false, "rmse": 0.2063283692114044, "clear": 0.20800721645355225, "rec": []}
+{"label": "drones 12", "scenario": "pillar_field", "seed": 700002, "crash": false, "rmse": 0.1703091964237341, "clear": 0.20877566933631897, "rec": []}
+{"label": "drones 12", "scenario": "pillar_field", "seed": 700003, "crash": false, "rmse": 0.12697521175824128, "clear": 0.14759159088134766, "rec": []}
+{"label": "drones 12", "scenario": "pillar_field", "seed": 700004, "crash": false, "rmse": 0.17101623419160486, "clear": 0.16453364491462708, "rec": []}
+{"label": "drones 12", "scenario": "pillar_field", "seed": 700005, "crash": false, "rmse": 0.2177201596911282, "clear": 0.14442288875579834, "rec": []}
+{"label": "drones 12", "scenario": "pillar_field", "seed": 700006, "crash": false, "rmse": 0.17833901942605995, "clear": 0.1984180212020874, "rec": []}
+{"label": "drones 12", "scenario": "pillar_field", "seed": 700007, "crash": false, "rmse": 0.19412603228148667, "clear": 0.12543004751205444, "rec": []}
+{"label": "drones 12", "scenario": "pillar_field", "seed": 700008, "crash": false, "rmse": 0.19139225667625553, "clear": 0.21195393800735474, "rec": []}
+{"label": "drones 12", "scenario": "pillar_field", "seed": 700009, "crash": false, "rmse": 0.22523133936352024, "clear": 0.17221865057945251, "rec": []}
+{"label": "drones 12", "scenario": "canyon_run", "seed": 700000, "crash": false, "rmse": 0.021110794972381056, "clear": 0.23733818531036377, "rec": []}
+{"label": "drones 12", "scenario": "canyon_run", "seed": 700001, "crash": false, "rmse": 0.021507511270991254, "clear": 0.23650866746902466, "rec": []}
+{"label": "drones 12", "scenario": "canyon_run", "seed": 700002, "crash": false, "rmse": 0.02121191641224283, "clear": 0.23676961660385132, "rec": []}
+{"label": "drones 12", "scenario": "canyon_run", "seed": 700003, "crash": false, "rmse": 0.022113445780500948, "clear": 0.23582053184509277, "rec": []}
+{"label": "drones 12", "scenario": "canyon_run", "seed": 700004, "crash": false, "rmse": 0.021805834826739753, "clear": 0.23727571964263916, "rec": []}
+{"label": "drones 12", "scenario": "canyon_run", "seed": 700005, "crash": false, "rmse": 0.021483065260367033, "clear": 0.23788750171661377, "rec": []}
+{"label": "drones 12", "scenario": "canyon_run", "seed": 700006, "crash": false, "rmse": 0.02141010778131175, "clear": 0.2357860803604126, "rec": []}
+{"label": "drones 12", "scenario": "canyon_run", "seed": 700007, "crash": false, "rmse": 0.022414764365512135, "clear": 0.23632466793060303, "rec": []}
+{"label": "drones 12", "scenario": "canyon_run", "seed": 700008, "crash": false, "rmse": 0.021815263017508444, "clear": 0.23772096633911133, "rec": []}
+{"label": "drones 12", "scenario": "canyon_run", "seed": 700009, "crash": false, "rmse": 0.02109785587525134, "clear": 0.2369372844696045, "rec": []}
+{"label": "drones 12", "scenario": "terrain_follow", "seed": 700000, "crash": false, "rmse": 0.07015450051189906, "clear": 0.24680715799331665, "rec": []}
+{"label": "drones 12", "scenario": "terrain_follow", "seed": 700001, "crash": false, "rmse": 0.057633596524137, "clear": 0.2625642418861389, "rec": []}
+{"label": "drones 12", "scenario": "terrain_follow", "seed": 700002, "crash": false, "rmse": 0.06459584168804405, "clear": 0.2865913510322571, "rec": []}
+{"label": "drones 12", "scenario": "terrain_follow", "seed": 700003, "crash": false, "rmse": 0.05390690722707256, "clear": 0.24347859621047974, "rec": []}
+{"label": "drones 12", "scenario": "terrain_follow", "seed": 700004, "crash": false, "rmse": 0.07220125948589862, "clear": 0.2471347451210022, "rec": []}
+{"label": "drones 12", "scenario": "terrain_follow", "seed": 700005, "crash": false, "rmse": 0.07205935964041732, "clear": 0.26828891038894653, "rec": []}
+{"label": "drones 12", "scenario": "terrain_follow", "seed": 700006, "crash": false, "rmse": 0.05736559818554927, "clear": 0.30074816942214966, "rec": []}
+{"label": "drones 12", "scenario": "terrain_follow", "seed": 700007, "crash": false, "rmse": 0.07472634861464242, "clear": 0.27738577127456665, "rec": []}
+{"label": "drones 12", "scenario": "terrain_follow", "seed": 700008, "crash": false, "rmse": 0.0790215092279067, "clear": 0.28728705644607544, "rec": []}
+{"label": "drones 12", "scenario": "terrain_follow", "seed": 700009, "crash": false, "rmse": 0.06621608351127901, "clear": 0.24288398027420044, "rec": []}
+{"label": "latency 0.4", "scenario": "hold", "seed": 700000, "crash": false, "rmse": 0.019675099524547865, "clear": 0.7848809957504272, "rec": []}
+{"label": "latency 0.4", "scenario": "hold", "seed": 700001, "crash": false, "rmse": 0.0167084441233878, "clear": 0.8265844583511353, "rec": []}
+{"label": "latency 0.4", "scenario": "hold", "seed": 700002, "crash": false, "rmse": 0.014656479067834101, "clear": 0.8347212076187134, "rec": []}
+{"label": "latency 0.4", "scenario": "hold", "seed": 700003, "crash": false, "rmse": 0.01943538492267268, "clear": 0.7985585927963257, "rec": []}
+{"label": "latency 0.4", "scenario": "hold", "seed": 700004, "crash": false, "rmse": 0.016519629848755265, "clear": 0.7821580171585083, "rec": []}
+{"label": "latency 0.4", "scenario": "hold", "seed": 700005, "crash": false, "rmse": 0.017632074589725887, "clear": 0.7981870174407959, "rec": []}
+{"label": "latency 0.4", "scenario": "hold", "seed": 700006, "crash": false, "rmse": 0.01944591653243344, "clear": 0.7853041887283325, "rec": []}
+{"label": "latency 0.4", "scenario": "hold", "seed": 700007, "crash": false, "rmse": 0.02086997475374093, "clear": 0.8272455930709839, "rec": []}
+{"label": "latency 0.4", "scenario": "hold", "seed": 700008, "crash": false, "rmse": 0.01773948637522599, "clear": 0.8278013467788696, "rec": []}
+{"label": "latency 0.4", "scenario": "hold", "seed": 700009, "crash": false, "rmse": 0.017873324988395393, "clear": 0.8239282369613647, "rec": []}
+{"label": "latency 0.4", "scenario": "follow", "seed": 700000, "crash": false, "rmse": 0.02285544785456933, "clear": 0.7849031686782837, "rec": []}
+{"label": "latency 0.4", "scenario": "follow", "seed": 700001, "crash": false, "rmse": 0.020079951986268628, "clear": 0.8265844583511353, "rec": []}
+{"label": "latency 0.4", "scenario": "follow", "seed": 700002, "crash": false, "rmse": 0.017917943323498314, "clear": 0.834735631942749, "rec": []}
+{"label": "latency 0.4", "scenario": "follow", "seed": 700003, "crash": false, "rmse": 0.021086437605422472, "clear": 0.798589825630188, "rec": []}
+{"label": "latency 0.4", "scenario": "follow", "seed": 700004, "crash": false, "rmse": 0.01757297591632437, "clear": 0.7821768522262573, "rec": []}
+{"label": "latency 0.4", "scenario": "follow", "seed": 700005, "crash": false, "rmse": 0.018374925970354762, "clear": 0.7981977462768555, "rec": []}
+{"label": "latency 0.4", "scenario": "follow", "seed": 700006, "crash": false, "rmse": 0.019487727343172973, "clear": 0.7853101491928101, "rec": []}
+{"label": "latency 0.4", "scenario": "follow", "seed": 700007, "crash": false, "rmse": 0.019167848775979927, "clear": 0.8272631168365479, "rec": []}
+{"label": "latency 0.4", "scenario": "follow", "seed": 700008, "crash": false, "rmse": 0.02126916925677103, "clear": 0.8278104066848755, "rec": []}
+{"label": "latency 0.4", "scenario": "follow", "seed": 700009, "crash": false, "rmse": 0.02090095900907173, "clear": 0.8239399194717407, "rec": []}
+{"label": "latency 0.4", "scenario": "crossing", "seed": 700000, "crash": false, "rmse": 0.12104704208193695, "clear": 0.17558127641677856, "rec": [1.0211689792120087]}
+{"label": "latency 0.4", "scenario": "crossing", "seed": 700001, "crash": false, "rmse": 0.11965682630285614, "clear": 0.17448079586029053, "rec": [1.0284253627563125]}
+{"label": "latency 0.4", "scenario": "crossing", "seed": 700002, "crash": false, "rmse": 0.11266761645778324, "clear": 0.1755543351173401, "rec": [1.0496608439508748]}
+{"label": "latency 0.4", "scenario": "crossing", "seed": 700003, "crash": false, "rmse": 0.12121167606201849, "clear": 0.17317765951156616, "rec": [1.0304838607252478]}
+{"label": "latency 0.4", "scenario": "crossing", "seed": 700004, "crash": false, "rmse": 0.11068854082082522, "clear": 0.1840537190437317, "rec": [1.016362851498931]}
+{"label": "latency 0.4", "scenario": "crossing", "seed": 700005, "crash": false, "rmse": 0.11002704146903122, "clear": 0.18014931678771973, "rec": [1.0061417766435614]}
+{"label": "latency 0.4", "scenario": "crossing", "seed": 700006, "crash": false, "rmse": 0.10744436086776533, "clear": 0.189649760723114, "rec": [1.0357413643921713]}
+{"label": "latency 0.4", "scenario": "crossing", "seed": 700007, "crash": false, "rmse": 0.11152652712903384, "clear": 0.18701410293579102, "rec": [1.0285646739260095]}
+{"label": "latency 0.4", "scenario": "crossing", "seed": 700008, "crash": false, "rmse": 0.11350075532246667, "clear": 0.18850558996200562, "rec": [1.0407703427788313]}
+{"label": "latency 0.4", "scenario": "crossing", "seed": 700009, "crash": false, "rmse": 0.11524470991450675, "clear": 0.17730480432510376, "rec": [1.040782318229624]}
+{"label": "latency 0.4", "scenario": "head_on", "seed": 700000, "crash": false, "rmse": 0.12772366819708325, "clear": 0.19316333532333374, "rec": [1.0473225046179415]}
+{"label": "latency 0.4", "scenario": "head_on", "seed": 700001, "crash": false, "rmse": 0.13683106402717124, "clear": 0.16675376892089844, "rec": [1.0482931860949432]}
+{"label": "latency 0.4", "scenario": "head_on", "seed": 700002, "crash": false, "rmse": 0.11047929109552673, "clear": 0.19654244184494019, "rec": [1.0229618883897285]}
+{"label": "latency 0.4", "scenario": "head_on", "seed": 700003, "crash": false, "rmse": 0.11038068926861261, "clear": 0.19626003503799438, "rec": [1.0238621469158833]}
+{"label": "latency 0.4", "scenario": "head_on", "seed": 700004, "crash": false, "rmse": 0.11092239569979828, "clear": 0.206981360912323, "rec": [1.0027011462617743]}
+{"label": "latency 0.4", "scenario": "head_on", "seed": 700005, "crash": false, "rmse": 0.1328539199525274, "clear": 0.1899968385696411, "rec": [1.007948298410195]}
+{"label": "latency 0.4", "scenario": "head_on", "seed": 700006, "crash": false, "rmse": 0.1291350724001489, "clear": 0.17598366737365723, "rec": [1.0264070162833239]}
+{"label": "latency 0.4", "scenario": "head_on", "seed": 700007, "crash": false, "rmse": 0.12504838524838133, "clear": 0.1900123953819275, "rec": [1.020992894139793]}
+{"label": "latency 0.4", "scenario": "head_on", "seed": 700008, "crash": false, "rmse": 0.13902955928132596, "clear": 0.17430996894836426, "rec": [1.0063501332836875]}
+{"label": "latency 0.4", "scenario": "head_on", "seed": 700009, "crash": false, "rmse": 0.11432421558086622, "clear": 0.20192968845367432, "rec": [1.0213642218500976]}
+{"label": "latency 0.4", "scenario": "double_crossing", "seed": 700000, "crash": false, "rmse": 0.16655629327221944, "clear": 0.17430078983306885, "rec": [1.0247311782416446, 1.0247311782416446]}
+{"label": "latency 0.4", "scenario": "double_crossing", "seed": 700001, "crash": false, "rmse": 0.15269722492844837, "clear": 0.17448079586029053, "rec": [1.0284253627563125, 1.013515101879424]}
+{"label": "latency 0.4", "scenario": "double_crossing", "seed": 700002, "crash": false, "rmse": 0.15510792667295947, "clear": 0.1755543351173401, "rec": [1.0380376394957302, 1.0380376394957302]}
+{"label": "latency 0.4", "scenario": "double_crossing", "seed": 700003, "crash": false, "rmse": 0.1677340805712517, "clear": 0.17317765951156616, "rec": [1.0304838607252478, 1.0321191693262541]}
+{"label": "latency 0.4", "scenario": "double_crossing", "seed": 700004, "crash": false, "rmse": 0.14800452735952754, "clear": 0.1756870150566101, "rec": [1.0459949700274223, 1.0459949700274223]}
+{"label": "latency 0.4", "scenario": "double_crossing", "seed": 700005, "crash": false, "rmse": 0.14680700995076504, "clear": 0.18014931678771973, "rec": [1.0061417766435614, 1.0056563538237668]}
+{"label": "latency 0.4", "scenario": "double_crossing", "seed": 700006, "crash": false, "rmse": 0.15281324797887644, "clear": 0.189649760723114, "rec": [1.0357413643921713, 1.0303943142829333]}
+{"label": "latency 0.4", "scenario": "double_crossing", "seed": 700007, "crash": false, "rmse": 0.1662413198817476, "clear": 0.15962296724319458, "rec": [1.0285646739260095, 1.0182455063107803]}
+{"label": "latency 0.4", "scenario": "double_crossing", "seed": 700008, "crash": false, "rmse": 0.15057044215639576, "clear": 0.18076062202453613, "rec": [1.0407703427788313, 1.0403987514538038]}
+{"label": "latency 0.4", "scenario": "double_crossing", "seed": 700009, "crash": false, "rmse": 0.16992513305686796, "clear": 0.17730480432510376, "rec": [1.0449570084966204, 1.0449570084966204]}
+{"label": "latency 0.4", "scenario": "multi_crossing", "seed": 700000, "crash": false, "rmse": 0.19568296729315843, "clear": 0.18224751949310303, "rec": [1.0332235560727057, 1.0332235560727057, 1.0332235560727057, 1.0332235560727057]}
+{"label": "latency 0.4", "scenario": "multi_crossing", "seed": 700001, "crash": false, "rmse": 0.1712706157280201, "clear": 0.18629813194274902, "rec": [1.003031850725181, 1.003031850725181, 1.003031850725181]}
+{"label": "latency 0.4", "scenario": "multi_crossing", "seed": 700002, "crash": false, "rmse": 0.14595070283515668, "clear": 0.17486625909805298, "rec": [1.0332525136456923, 1.0332525136456923]}
+{"label": "latency 0.4", "scenario": "multi_crossing", "seed": 700003, "crash": false, "rmse": 0.1893726715926909, "clear": 0.05993300676345825, "rec": [1.0092540275746025, 1.0092540275746025]}
+{"label": "latency 0.4", "scenario": "multi_crossing", "seed": 700004, "crash": false, "rmse": 0.21823018120531595, "clear": 0.16767007112503052, "rec": [1.0140644757223782, 1.0140644757223782, 1.0140644757223782, 1.0140644757223782]}
+{"label": "latency 0.4", "scenario": "multi_crossing", "seed": 700005, "crash": false, "rmse": 0.2159924937227488, "clear": 0.17577695846557617, "rec": [1.0439192492991936, 1.0439192492991936, 1.0439192492991936, 1.0439192492991936]}
+{"label": "latency 0.4", "scenario": "multi_crossing", "seed": 700006, "crash": false, "rmse": 0.1548638486696292, "clear": 0.16193079948425293, "rec": [1.028589290824721, 1.028589290824721]}
+{"label": "latency 0.4", "scenario": "multi_crossing", "seed": 700007, "crash": false, "rmse": 0.16286132438197087, "clear": 0.21173185110092163, "rec": [1.0454664052483835, 1.0454664052483835, 1.0454664052483835]}
+{"label": "latency 0.4", "scenario": "multi_crossing", "seed": 700008, "crash": false, "rmse": 0.18108777888976502, "clear": 0.15454542636871338, "rec": [1.0110620916147575, 1.0110620916147575, 1.0110620916147575]}
+{"label": "latency 0.4", "scenario": "multi_crossing", "seed": 700009, "crash": false, "rmse": 0.13518316678065387, "clear": 0.1923336386680603, "rec": [1.0236095272970722, 1.0236095272970722]}
+{"label": "latency 0.4", "scenario": "recover_crossing", "seed": 700000, "crash": false, "rmse": 0.1458259964268798, "clear": 0.19687217473983765, "rec": [1.0494232543909199, 1.0494232543909199]}
+{"label": "latency 0.4", "scenario": "recover_crossing", "seed": 700001, "crash": false, "rmse": 0.15413463490389942, "clear": 0.18761438131332397, "rec": [1.0083117237813735, 1.0083117237813735]}
+{"label": "latency 0.4", "scenario": "recover_crossing", "seed": 700002, "crash": false, "rmse": 0.1488639598128146, "clear": 0.14091795682907104, "rec": [1.0156189269763782, 1.0156189269763782]}
+{"label": "latency 0.4", "scenario": "recover_crossing", "seed": 700003, "crash": false, "rmse": 0.16592364111836033, "clear": 0.17684346437454224, "rec": [1.0348734374574136, 1.0348734374574136]}
+{"label": "latency 0.4", "scenario": "recover_crossing", "seed": 700004, "crash": false, "rmse": 0.15358429494179102, "clear": 0.09753227233886719, "rec": [1.0326425480436683, 1.0326425480436683]}
+{"label": "latency 0.4", "scenario": "recover_crossing", "seed": 700005, "crash": false, "rmse": 0.15393465913906, "clear": 0.18747514486312866, "rec": [1.0244726059990477, 1.0244726059990477]}
+{"label": "latency 0.4", "scenario": "recover_crossing", "seed": 700006, "crash": false, "rmse": 0.16951585068332362, "clear": 0.09740421175956726, "rec": [1.0403638113453653, 1.0403638113453653]}
+{"label": "latency 0.4", "scenario": "recover_crossing", "seed": 700007, "crash": false, "rmse": 0.14735495884267527, "clear": 0.19203603267669678, "rec": [1.0477371592334688, 1.0477371592334688]}
+{"label": "latency 0.4", "scenario": "recover_crossing", "seed": 700008, "crash": false, "rmse": 0.14862228679000972, "clear": 0.16909360885620117, "rec": [1.0352551884133518, 1.0352551884133518]}
+{"label": "latency 0.4", "scenario": "recover_crossing", "seed": 700009, "crash": false, "rmse": 0.14318559407910209, "clear": 0.1734129786491394, "rec": [1.0449097798076412, 1.0449097798076412]}
+{"label": "latency 0.4", "scenario": "popup", "seed": 700000, "crash": false, "rmse": 0.16718247561471272, "clear": 0.16997289657592773, "rec": [1.047817170391074, 1.047817170391074, 1.047817170391074]}
+{"label": "latency 0.4", "scenario": "popup", "seed": 700001, "crash": false, "rmse": 0.13654255170842353, "clear": 0.18686598539352417, "rec": [1.0399539954066483, 1.0399539954066483]}
+{"label": "latency 0.4", "scenario": "popup", "seed": 700002, "crash": false, "rmse": 0.08908305369361388, "clear": 0.19682514667510986, "rec": [1.029668936211909]}
+{"label": "latency 0.4", "scenario": "popup", "seed": 700003, "crash": false, "rmse": 0.10793797190753848, "clear": 0.18550151586532593, "rec": [1.002062901663309]}
+{"label": "latency 0.4", "scenario": "popup", "seed": 700004, "crash": false, "rmse": 0.188678216651806, "clear": 0.16867589950561523, "rec": [1.0394871160907506, 1.0394871160907506, 1.0394871160907506]}
+{"label": "latency 0.4", "scenario": "popup", "seed": 700005, "crash": false, "rmse": 0.1759579447162901, "clear": 0.17103922367095947, "rec": [1.0342339751352334, 1.0342339751352334, 1.0342339751352334]}
+{"label": "latency 0.4", "scenario": "popup", "seed": 700006, "crash": false, "rmse": 0.11670975158465616, "clear": 0.182705819606781, "rec": [1.0185521781813733]}
+{"label": "latency 0.4", "scenario": "popup", "seed": 700007, "crash": false, "rmse": 0.14693469170509038, "clear": 0.16192543506622314, "rec": [1.0367575357095404, 1.0367575357095404]}
+{"label": "latency 0.4", "scenario": "popup", "seed": 700008, "crash": false, "rmse": 0.1364060520599121, "clear": 0.19268488883972168, "rec": [1.0135952296518198, 1.0135952296518198]}
+{"label": "latency 0.4", "scenario": "popup", "seed": 700009, "crash": false, "rmse": 0.08324687739941138, "clear": 0.20328360795974731, "rec": [1.0080827997489283]}
+{"label": "latency 0.4", "scenario": "manoeuvring", "seed": 700000, "crash": false, "rmse": 0.15614980261378086, "clear": 0.10004043579101562, "rec": [1.0469101386878474, 1.0469101386878474]}
+{"label": "latency 0.4", "scenario": "manoeuvring", "seed": 700001, "crash": false, "rmse": 0.10595418738385859, "clear": 0.18994969129562378, "rec": [1.0307463908737269]}
+{"label": "latency 0.4", "scenario": "manoeuvring", "seed": 700002, "crash": false, "rmse": 0.11497635851584431, "clear": 0.16742968559265137, "rec": [1.0197418190053522]}
+{"label": "latency 0.4", "scenario": "manoeuvring", "seed": 700003, "crash": false, "rmse": 0.11057803232107098, "clear": 0.13367456197738647, "rec": [1.0318804155624477]}
+{"label": "latency 0.4", "scenario": "manoeuvring", "seed": 700004, "crash": false, "rmse": 0.1272402526523202, "clear": 0.17335593700408936, "rec": [1.0216671349054955, 1.0216671349054955]}
+{"label": "latency 0.4", "scenario": "manoeuvring", "seed": 700005, "crash": false, "rmse": 0.17108768453189427, "clear": 0.10118037462234497, "rec": [1.0127877597610322, 1.0127877597610322]}
+{"label": "latency 0.4", "scenario": "manoeuvring", "seed": 700006, "crash": false, "rmse": 0.13187684987806772, "clear": 0.10869389772415161, "rec": [1.0168212421582474]}
+{"label": "latency 0.4", "scenario": "manoeuvring", "seed": 700007, "crash": false, "rmse": 0.11185531559081231, "clear": 0.010895013809204102, "rec": [1.0261079109722608]}
+{"label": "latency 0.4", "scenario": "manoeuvring", "seed": 700008, "crash": false, "rmse": 0.14546188267455662, "clear": 0.1684800386428833, "rec": [1.0040512527621743, 1.0040512527621743]}
+{"label": "latency 0.4", "scenario": "manoeuvring", "seed": 700009, "crash": false, "rmse": 0.10554431196249237, "clear": 0.16592538356781006, "rec": [1.0297288499561255]}
+{"label": "latency 0.4", "scenario": "drone_failure", "seed": 700000, "crash": false, "rmse": 0.019991179000154676, "clear": 0.7849031686782837, "rec": [1.0]}
+{"label": "latency 0.4", "scenario": "drone_failure", "seed": 700001, "crash": false, "rmse": 0.019010119846914558, "clear": 0.8265844583511353, "rec": [1.0]}
+{"label": "latency 0.4", "scenario": "drone_failure", "seed": 700002, "crash": false, "rmse": 0.016014164928031226, "clear": 0.834735631942749, "rec": [1.0]}
+{"label": "latency 0.4", "scenario": "drone_failure", "seed": 700003, "crash": false, "rmse": 0.04862933567469312, "clear": 0.22070884704589844, "rec": [1.0]}
+{"label": "latency 0.4", "scenario": "drone_failure", "seed": 700004, "crash": false, "rmse": 0.05208067480451436, "clear": 0.20189976692199707, "rec": [1.0000000000000018]}
+{"label": "latency 0.4", "scenario": "drone_failure", "seed": 700005, "crash": false, "rmse": 0.038820184733652244, "clear": 0.23378688097000122, "rec": [1.0]}
+{"label": "latency 0.4", "scenario": "drone_failure", "seed": 700006, "crash": false, "rmse": 0.019488308623278393, "clear": 0.7853101491928101, "rec": [1.0]}
+{"label": "latency 0.4", "scenario": "drone_failure", "seed": 700007, "crash": false, "rmse": 0.04575741893593287, "clear": 0.23699957132339478, "rec": [1.0]}
+{"label": "latency 0.4", "scenario": "drone_failure", "seed": 700008, "crash": false, "rmse": 0.04559840428362255, "clear": 0.21836590766906738, "rec": [1.0]}
+{"label": "latency 0.4", "scenario": "drone_failure", "seed": 700009, "crash": false, "rmse": 0.01859725141120682, "clear": 0.8239399194717407, "rec": [1.0]}
+{"label": "latency 0.4", "scenario": "turn", "seed": 700000, "crash": false, "rmse": 0.032770699337111485, "clear": 0.7849045991897583, "rec": []}
+{"label": "latency 0.4", "scenario": "turn", "seed": 700001, "crash": false, "rmse": 0.03155090728982731, "clear": 0.8265854120254517, "rec": []}
+{"label": "latency 0.4", "scenario": "turn", "seed": 700002, "crash": false, "rmse": 0.029546180333676217, "clear": 0.8347407579421997, "rec": []}
+{"label": "latency 0.4", "scenario": "turn", "seed": 700003, "crash": false, "rmse": 0.03415437689614522, "clear": 0.7985717058181763, "rec": []}
+{"label": "latency 0.4", "scenario": "turn", "seed": 700004, "crash": false, "rmse": 0.032653200980019156, "clear": 0.7821805477142334, "rec": []}
+{"label": "latency 0.4", "scenario": "turn", "seed": 700005, "crash": false, "rmse": 0.031570092175446, "clear": 0.798194408416748, "rec": []}
+{"label": "latency 0.4", "scenario": "turn", "seed": 700006, "crash": false, "rmse": 0.0324278511673346, "clear": 0.7853066921234131, "rec": []}
+{"label": "latency 0.4", "scenario": "turn", "seed": 700007, "crash": false, "rmse": 0.03730488889788185, "clear": 0.827257513999939, "rec": []}
+{"label": "latency 0.4", "scenario": "turn", "seed": 700008, "crash": false, "rmse": 0.030134998416779964, "clear": 0.8278151750564575, "rec": []}
+{"label": "latency 0.4", "scenario": "turn", "seed": 700009, "crash": false, "rmse": 0.03246736986852652, "clear": 0.8239376544952393, "rec": []}
+{"label": "latency 0.4", "scenario": "agile_leader", "seed": 700000, "crash": false, "rmse": 0.16124110389274754, "clear": 0.7848796844482422, "rec": []}
+{"label": "latency 0.4", "scenario": "agile_leader", "seed": 700001, "crash": false, "rmse": 0.1676716549492308, "clear": 0.7915345430374146, "rec": []}
+{"label": "latency 0.4", "scenario": "agile_leader", "seed": 700002, "crash": false, "rmse": 0.15928007990570406, "clear": 0.7904845476150513, "rec": []}
+{"label": "latency 0.4", "scenario": "agile_leader", "seed": 700003, "crash": false, "rmse": 0.16810844265987687, "clear": 0.7895872592926025, "rec": []}
+{"label": "latency 0.4", "scenario": "agile_leader", "seed": 700004, "crash": false, "rmse": 0.16639717809178595, "clear": 0.7821556329727173, "rec": []}
+{"label": "latency 0.4", "scenario": "agile_leader", "seed": 700005, "crash": false, "rmse": 0.1675544347315614, "clear": 0.79111647605896, "rec": []}
+{"label": "latency 0.4", "scenario": "agile_leader", "seed": 700006, "crash": false, "rmse": 0.16279003089937297, "clear": 0.7852746248245239, "rec": []}
+{"label": "latency 0.4", "scenario": "agile_leader", "seed": 700007, "crash": false, "rmse": 0.16733424494756638, "clear": 0.7928938865661621, "rec": []}
+{"label": "latency 0.4", "scenario": "agile_leader", "seed": 700008, "crash": false, "rmse": 0.1631352578982335, "clear": 0.7903803586959839, "rec": []}
+{"label": "latency 0.4", "scenario": "agile_leader", "seed": 700009, "crash": false, "rmse": 0.16238703268292892, "clear": 0.7919303178787231, "rec": []}
+{"label": "latency 0.4", "scenario": "gust", "seed": 700000, "crash": false, "rmse": 0.024718303327922384, "clear": 0.7849031686782837, "rec": []}
+{"label": "latency 0.4", "scenario": "gust", "seed": 700001, "crash": false, "rmse": 0.023329680389441994, "clear": 0.8265844583511353, "rec": []}
+{"label": "latency 0.4", "scenario": "gust", "seed": 700002, "crash": false, "rmse": 0.020911467313240128, "clear": 0.834735631942749, "rec": []}
+{"label": "latency 0.4", "scenario": "gust", "seed": 700003, "crash": false, "rmse": 0.022866782347208767, "clear": 0.798589825630188, "rec": []}
+{"label": "latency 0.4", "scenario": "gust", "seed": 700004, "crash": false, "rmse": 0.020749561950746412, "clear": 0.7821768522262573, "rec": []}
+{"label": "latency 0.4", "scenario": "gust", "seed": 700005, "crash": false, "rmse": 0.021717659247848173, "clear": 0.7981977462768555, "rec": []}
+{"label": "latency 0.4", "scenario": "gust", "seed": 700006, "crash": false, "rmse": 0.022410021655853322, "clear": 0.7853101491928101, "rec": []}
+{"label": "latency 0.4", "scenario": "gust", "seed": 700007, "crash": false, "rmse": 0.021458876851311957, "clear": 0.8272631168365479, "rec": []}
+{"label": "latency 0.4", "scenario": "gust", "seed": 700008, "crash": false, "rmse": 0.022809269067585243, "clear": 0.8278104066848755, "rec": []}
+{"label": "latency 0.4", "scenario": "gust", "seed": 700009, "crash": false, "rmse": 0.02344730440316344, "clear": 0.8239399194717407, "rec": []}
+{"label": "latency 0.4", "scenario": "slalom", "seed": 700000, "crash": false, "rmse": 0.20086200325490725, "clear": 0.21723484992980957, "rec": []}
+{"label": "latency 0.4", "scenario": "slalom", "seed": 700001, "crash": false, "rmse": 0.22278174017388688, "clear": 0.20527386665344238, "rec": []}
+{"label": "latency 0.4", "scenario": "slalom", "seed": 700002, "crash": false, "rmse": 0.2694768144705479, "clear": 0.20246732234954834, "rec": []}
+{"label": "latency 0.4", "scenario": "slalom", "seed": 700003, "crash": false, "rmse": 0.2691702645278954, "clear": 0.1888120174407959, "rec": []}
+{"label": "latency 0.4", "scenario": "slalom", "seed": 700004, "crash": false, "rmse": 0.2566735227478136, "clear": 0.20343971252441406, "rec": []}
+{"label": "latency 0.4", "scenario": "slalom", "seed": 700005, "crash": false, "rmse": 0.20323802801932486, "clear": 0.21684050559997559, "rec": []}
+{"label": "latency 0.4", "scenario": "slalom", "seed": 700006, "crash": false, "rmse": 0.2631357152464073, "clear": 0.20196926593780518, "rec": []}
+{"label": "latency 0.4", "scenario": "slalom", "seed": 700007, "crash": false, "rmse": 0.21880476465436044, "clear": 0.217995285987854, "rec": []}
+{"label": "latency 0.4", "scenario": "slalom", "seed": 700008, "crash": false, "rmse": 0.2664763041426097, "clear": 0.20397448539733887, "rec": []}
+{"label": "latency 0.4", "scenario": "slalom", "seed": 700009, "crash": false, "rmse": 0.24115021410753218, "clear": 0.216233491897583, "rec": []}
+{"label": "latency 0.4", "scenario": "dense", "seed": 700000, "crash": false, "rmse": 0.25657084384573114, "clear": 0.20664387941360474, "rec": []}
+{"label": "latency 0.4", "scenario": "dense", "seed": 700001, "crash": false, "rmse": 0.32782841198837337, "clear": 0.18494915962219238, "rec": []}
+{"label": "latency 0.4", "scenario": "dense", "seed": 700002, "crash": false, "rmse": 0.25345626643561986, "clear": 0.21071207523345947, "rec": []}
+{"label": "latency 0.4", "scenario": "dense", "seed": 700003, "crash": false, "rmse": 0.340409273808899, "clear": 0.17958968877792358, "rec": []}
+{"label": "latency 0.4", "scenario": "dense", "seed": 700004, "crash": false, "rmse": 0.30345162373144896, "clear": 0.15788781642913818, "rec": []}
+{"label": "latency 0.4", "scenario": "dense", "seed": 700005, "crash": false, "rmse": 0.303413755134822, "clear": 0.15182602405548096, "rec": []}
+{"label": "latency 0.4", "scenario": "dense", "seed": 700006, "crash": false, "rmse": 0.24048462156890896, "clear": 0.2112751007080078, "rec": []}
+{"label": "latency 0.4", "scenario": "dense", "seed": 700007, "crash": false, "rmse": 0.3174094595269749, "clear": 0.17714762687683105, "rec": []}
+{"label": "latency 0.4", "scenario": "dense", "seed": 700008, "crash": false, "rmse": 0.31614577457869314, "clear": 0.05228659510612488, "rec": []}
+{"label": "latency 0.4", "scenario": "dense", "seed": 700009, "crash": false, "rmse": 0.2534694362367037, "clear": 0.21374636888504028, "rec": []}
+{"label": "latency 0.4", "scenario": "pillar_field", "seed": 700000, "crash": false, "rmse": 0.12296790795580688, "clear": 0.1790759563446045, "rec": []}
+{"label": "latency 0.4", "scenario": "pillar_field", "seed": 700001, "crash": false, "rmse": 0.1354099705379199, "clear": 0.17195874452590942, "rec": []}
+{"label": "latency 0.4", "scenario": "pillar_field", "seed": 700002, "crash": false, "rmse": 0.1129447563039105, "clear": 0.14490073919296265, "rec": []}
+{"label": "latency 0.4", "scenario": "pillar_field", "seed": 700003, "crash": false, "rmse": 0.11896153842688978, "clear": 0.20943060517311096, "rec": []}
+{"label": "latency 0.4", "scenario": "pillar_field", "seed": 700004, "crash": false, "rmse": 0.16861532767222953, "clear": 0.1442776918411255, "rec": []}
+{"label": "latency 0.4", "scenario": "pillar_field", "seed": 700005, "crash": false, "rmse": 0.15288162320278945, "clear": 0.22108829021453857, "rec": []}
+{"label": "latency 0.4", "scenario": "pillar_field", "seed": 700006, "crash": false, "rmse": 0.23053192735737044, "clear": 0.03939187526702881, "rec": []}
+{"label": "latency 0.4", "scenario": "pillar_field", "seed": 700007, "crash": false, "rmse": 0.17939265958546213, "clear": 0.1687285304069519, "rec": []}
+{"label": "latency 0.4", "scenario": "pillar_field", "seed": 700008, "crash": false, "rmse": 0.18479152392876655, "clear": 0.17039263248443604, "rec": []}
+{"label": "latency 0.4", "scenario": "pillar_field", "seed": 700009, "crash": false, "rmse": 0.18835919822380356, "clear": 0.21989643573760986, "rec": []}
+{"label": "latency 0.4", "scenario": "canyon_run", "seed": 700000, "crash": false, "rmse": 0.013915703334876212, "clear": 0.6308706998825073, "rec": []}
+{"label": "latency 0.4", "scenario": "canyon_run", "seed": 700001, "crash": false, "rmse": 0.013434191494343063, "clear": 0.6339706182479858, "rec": []}
+{"label": "latency 0.4", "scenario": "canyon_run", "seed": 700002, "crash": false, "rmse": 0.013828073609494694, "clear": 0.6375652551651001, "rec": []}
+{"label": "latency 0.4", "scenario": "canyon_run", "seed": 700003, "crash": false, "rmse": 0.015501930145407319, "clear": 0.6322273015975952, "rec": []}
+{"label": "latency 0.4", "scenario": "canyon_run", "seed": 700004, "crash": false, "rmse": 0.01386154737284656, "clear": 0.629621148109436, "rec": []}
+{"label": "latency 0.4", "scenario": "canyon_run", "seed": 700005, "crash": false, "rmse": 0.01368489521382566, "clear": 0.6370404958724976, "rec": []}
+{"label": "latency 0.4", "scenario": "canyon_run", "seed": 700006, "crash": false, "rmse": 0.014066764123666267, "clear": 0.6312463283538818, "rec": []}
+{"label": "latency 0.4", "scenario": "canyon_run", "seed": 700007, "crash": false, "rmse": 0.015150136474406703, "clear": 0.6310714483261108, "rec": []}
+{"label": "latency 0.4", "scenario": "canyon_run", "seed": 700008, "crash": false, "rmse": 0.013581707799789459, "clear": 0.6365399360656738, "rec": []}
+{"label": "latency 0.4", "scenario": "canyon_run", "seed": 700009, "crash": false, "rmse": 0.013798483782725112, "clear": 0.6347273588180542, "rec": []}
+{"label": "latency 0.4", "scenario": "terrain_follow", "seed": 700000, "crash": false, "rmse": 0.07740840103380121, "clear": 0.24484854936599731, "rec": []}
+{"label": "latency 0.4", "scenario": "terrain_follow", "seed": 700001, "crash": false, "rmse": 0.0633285689152285, "clear": 0.2683871388435364, "rec": []}
+{"label": "latency 0.4", "scenario": "terrain_follow", "seed": 700002, "crash": false, "rmse": 0.0692899456010667, "clear": 0.28399211168289185, "rec": []}
+{"label": "latency 0.4", "scenario": "terrain_follow", "seed": 700003, "crash": false, "rmse": 0.061733678968545674, "clear": 0.25211459398269653, "rec": []}
+{"label": "latency 0.4", "scenario": "terrain_follow", "seed": 700004, "crash": false, "rmse": 0.07522048689737969, "clear": 0.2449379563331604, "rec": []}
+{"label": "latency 0.4", "scenario": "terrain_follow", "seed": 700005, "crash": false, "rmse": 0.07593939077764394, "clear": 0.26887017488479614, "rec": []}
+{"label": "latency 0.4", "scenario": "terrain_follow", "seed": 700006, "crash": false, "rmse": 0.062217007791054005, "clear": 0.29351264238357544, "rec": []}
+{"label": "latency 0.4", "scenario": "terrain_follow", "seed": 700007, "crash": false, "rmse": 0.07797927230336718, "clear": 0.2690280079841614, "rec": []}
+{"label": "latency 0.4", "scenario": "terrain_follow", "seed": 700008, "crash": false, "rmse": 0.08455325469065841, "clear": 0.27688056230545044, "rec": []}
+{"label": "latency 0.4", "scenario": "terrain_follow", "seed": 700009, "crash": false, "rmse": 0.072947611909912, "clear": 0.24509793519973755, "rec": []}

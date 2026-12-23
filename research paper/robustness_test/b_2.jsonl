@@ -1,0 +1,360 @@
+{"label": "all sensors x1", "scenario": "hold", "seed": 700000, "crash": false, "rmse": 0.10748020624660325, "clear": 0.6697491407394409, "rec": []}
+{"label": "all sensors x1", "scenario": "hold", "seed": 700001, "crash": false, "rmse": 0.1250796284393416, "clear": 0.6138519644737244, "rec": []}
+{"label": "all sensors x1", "scenario": "hold", "seed": 700002, "crash": false, "rmse": 0.11613439383150173, "clear": 0.6163421273231506, "rec": []}
+{"label": "all sensors x1", "scenario": "hold", "seed": 700003, "crash": false, "rmse": 0.1177498149065822, "clear": 0.6484631299972534, "rec": []}
+{"label": "all sensors x1", "scenario": "hold", "seed": 700004, "crash": false, "rmse": 0.11794585927235349, "clear": 0.702303409576416, "rec": []}
+{"label": "all sensors x1", "scenario": "hold", "seed": 700005, "crash": false, "rmse": 0.12567198345854128, "clear": 0.6170846819877625, "rec": []}
+{"label": "all sensors x1", "scenario": "hold", "seed": 700006, "crash": false, "rmse": 0.13594585057904887, "clear": 0.6040408611297607, "rec": []}
+{"label": "all sensors x1", "scenario": "hold", "seed": 700007, "crash": false, "rmse": 0.13999438307885123, "clear": 0.596574068069458, "rec": []}
+{"label": "all sensors x1", "scenario": "hold", "seed": 700008, "crash": false, "rmse": 0.110199173632477, "clear": 0.710964560508728, "rec": []}
+{"label": "all sensors x1", "scenario": "hold", "seed": 700009, "crash": false, "rmse": 0.13803959807700378, "clear": 0.6481461524963379, "rec": []}
+{"label": "all sensors x1", "scenario": "hold", "seed": 700010, "crash": false, "rmse": 0.11370612474904788, "clear": 0.6261180639266968, "rec": []}
+{"label": "all sensors x1", "scenario": "hold", "seed": 700011, "crash": false, "rmse": 0.12146761954745097, "clear": 0.7104014158248901, "rec": []}
+{"label": "all sensors x1", "scenario": "hold", "seed": 700012, "crash": false, "rmse": 0.1354337532063483, "clear": 0.6605849266052246, "rec": []}
+{"label": "all sensors x1", "scenario": "hold", "seed": 700013, "crash": false, "rmse": 0.10817295312534758, "clear": 0.6973651647567749, "rec": []}
+{"label": "all sensors x1", "scenario": "hold", "seed": 700014, "crash": false, "rmse": 0.13780685655052827, "clear": 0.5349159836769104, "rec": []}
+{"label": "all sensors x1", "scenario": "hold", "seed": 700015, "crash": false, "rmse": 0.13256573913770248, "clear": 0.6700574159622192, "rec": []}
+{"label": "all sensors x1", "scenario": "hold", "seed": 700016, "crash": false, "rmse": 0.121607966713635, "clear": 0.6875033378601074, "rec": []}
+{"label": "all sensors x1", "scenario": "hold", "seed": 700017, "crash": false, "rmse": 0.15059291367618183, "clear": 0.6035230755805969, "rec": []}
+{"label": "all sensors x1", "scenario": "hold", "seed": 700018, "crash": false, "rmse": 0.11629745877407353, "clear": 0.6469709873199463, "rec": []}
+{"label": "all sensors x1", "scenario": "hold", "seed": 700019, "crash": false, "rmse": 0.13140751771643405, "clear": 0.5798657536506653, "rec": []}
+{"label": "all sensors x1", "scenario": "follow", "seed": 700000, "crash": false, "rmse": 0.11239230256248205, "clear": 0.6401958465576172, "rec": []}
+{"label": "all sensors x1", "scenario": "follow", "seed": 700001, "crash": false, "rmse": 0.12841414253184877, "clear": 0.7506134510040283, "rec": []}
+{"label": "all sensors x1", "scenario": "follow", "seed": 700002, "crash": false, "rmse": 0.1029279758531902, "clear": 0.7179039716720581, "rec": []}
+{"label": "all sensors x1", "scenario": "follow", "seed": 700003, "crash": false, "rmse": 0.14173141374826498, "clear": 0.54817134141922, "rec": []}
+{"label": "all sensors x1", "scenario": "follow", "seed": 700004, "crash": false, "rmse": 0.11703119948051002, "clear": 0.6993229389190674, "rec": []}
+{"label": "all sensors x1", "scenario": "follow", "seed": 700005, "crash": false, "rmse": 0.13197103433165208, "clear": 0.6195817589759827, "rec": []}
+{"label": "all sensors x1", "scenario": "follow", "seed": 700006, "crash": false, "rmse": 0.14864942052648458, "clear": 0.6223649382591248, "rec": []}
+{"label": "all sensors x1", "scenario": "follow", "seed": 700007, "crash": false, "rmse": 0.13782421989927626, "clear": 0.6230185031890869, "rec": []}
+{"label": "all sensors x1", "scenario": "follow", "seed": 700008, "crash": false, "rmse": 0.14106745503109921, "clear": 0.675613284111023, "rec": []}
+{"label": "all sensors x1", "scenario": "follow", "seed": 700009, "crash": false, "rmse": 0.11782214982486795, "clear": 0.7122551202774048, "rec": []}
+{"label": "all sensors x1", "scenario": "follow", "seed": 700010, "crash": false, "rmse": 0.1322190355709479, "clear": 0.5939196944236755, "rec": []}
+{"label": "all sensors x1", "scenario": "follow", "seed": 700011, "crash": false, "rmse": 0.1272047213945943, "clear": 0.6795871257781982, "rec": []}
+{"label": "all sensors x1", "scenario": "follow", "seed": 700012, "crash": false, "rmse": 0.11964124283467174, "clear": 0.6273413300514221, "rec": []}
+{"label": "all sensors x1", "scenario": "follow", "seed": 700013, "crash": false, "rmse": 0.13135070414283276, "clear": 0.5587566494941711, "rec": []}
+{"label": "all sensors x1", "scenario": "follow", "seed": 700014, "crash": false, "rmse": 0.11321230231361366, "clear": 0.6045090556144714, "rec": []}
+{"label": "all sensors x1", "scenario": "follow", "seed": 700015, "crash": false, "rmse": 0.13426553284112974, "clear": 0.5695351958274841, "rec": []}
+{"label": "all sensors x1", "scenario": "follow", "seed": 700016, "crash": false, "rmse": 0.11298773957324673, "clear": 0.5739633440971375, "rec": []}
+{"label": "all sensors x1", "scenario": "follow", "seed": 700017, "crash": false, "rmse": 0.12998220571297908, "clear": 0.648405909538269, "rec": []}
+{"label": "all sensors x1", "scenario": "follow", "seed": 700018, "crash": false, "rmse": 0.12291627429799813, "clear": 0.4973534345626831, "rec": []}
+{"label": "all sensors x1", "scenario": "follow", "seed": 700019, "crash": false, "rmse": 0.12995879648865963, "clear": 0.7414237260818481, "rec": []}
+{"label": "all sensors x1", "scenario": "crossing", "seed": 700000, "crash": false, "rmse": 0.1665285396145137, "clear": 0.16739827394485474, "rec": [1.0211689792120087]}
+{"label": "all sensors x1", "scenario": "crossing", "seed": 700001, "crash": false, "rmse": 0.16148874750409356, "clear": 0.1320877969264984, "rec": [1.0284253627563125]}
+{"label": "all sensors x1", "scenario": "crossing", "seed": 700002, "crash": false, "rmse": 0.17377362646261277, "clear": 0.16193550825119019, "rec": [1.0496608439508748]}
+{"label": "all sensors x1", "scenario": "crossing", "seed": 700003, "crash": false, "rmse": 0.20133111124393444, "clear": 0.16716140508651733, "rec": [1.0304838607252478]}
+{"label": "all sensors x1", "scenario": "crossing", "seed": 700004, "crash": false, "rmse": 0.1529257325341412, "clear": 0.17699211835861206, "rec": [1.016362851498931]}
+{"label": "all sensors x1", "scenario": "crossing", "seed": 700005, "crash": false, "rmse": 0.1618572636802324, "clear": 0.1879509687423706, "rec": [1.0061417766435614]}
+{"label": "all sensors x1", "scenario": "crossing", "seed": 700006, "crash": false, "rmse": 0.16104780219335904, "clear": 0.1850610375404358, "rec": [1.0357413643921713]}
+{"label": "all sensors x1", "scenario": "crossing", "seed": 700007, "crash": false, "rmse": 0.16789342477570937, "clear": 0.19176697731018066, "rec": [1.0285646739260095]}
+{"label": "all sensors x1", "scenario": "crossing", "seed": 700008, "crash": false, "rmse": 0.1636932871003034, "clear": 0.19031387567520142, "rec": [1.0407703427788313]}
+{"label": "all sensors x1", "scenario": "crossing", "seed": 700009, "crash": false, "rmse": 0.15924197482862854, "clear": 0.16353052854537964, "rec": [1.040782318229624]}
+{"label": "all sensors x1", "scenario": "crossing", "seed": 700010, "crash": false, "rmse": 0.1634955484784521, "clear": 0.18589138984680176, "rec": [1.009549398824694]}
+{"label": "all sensors x1", "scenario": "crossing", "seed": 700011, "crash": false, "rmse": 0.15676761837401545, "clear": 0.18100190162658691, "rec": [1.0097934744919232]}
+{"label": "all sensors x1", "scenario": "crossing", "seed": 700012, "crash": false, "rmse": 0.16138123405535573, "clear": 0.13055002689361572, "rec": [1.0050225159998885]}
+{"label": "all sensors x1", "scenario": "crossing", "seed": 700013, "crash": false, "rmse": 0.1684101279845662, "clear": 0.13200917840003967, "rec": [1.0326480102063424]}
+{"label": "all sensors x1", "scenario": "crossing", "seed": 700014, "crash": false, "rmse": 0.1718172095784568, "clear": 0.2012215256690979, "rec": [1.0221212935323578]}
+{"label": "all sensors x1", "scenario": "crossing", "seed": 700015, "crash": false, "rmse": 0.16447769232637527, "clear": 0.16898012161254883, "rec": [1.0405617542025372]}
+{"label": "all sensors x1", "scenario": "crossing", "seed": 700016, "crash": false, "rmse": 0.17885964820392042, "clear": 0.19269335269927979, "rec": [1.0272481912207105]}
+{"label": "all sensors x1", "scenario": "crossing", "seed": 700017, "crash": false, "rmse": 0.18055399534987546, "clear": 0.17325180768966675, "rec": [1.0480810527267508]}
+{"label": "all sensors x1", "scenario": "crossing", "seed": 700018, "crash": false, "rmse": 0.1648136851967029, "clear": 0.1366281509399414, "rec": [1.0441710187881874]}
+{"label": "all sensors x1", "scenario": "crossing", "seed": 700019, "crash": false, "rmse": 0.16048105650795852, "clear": 0.185968279838562, "rec": [1.0334524700861643]}
+{"label": "all sensors x1", "scenario": "head_on", "seed": 700000, "crash": false, "rmse": 0.17809738194454505, "clear": 0.09108394384384155, "rec": [1.0473225046179415]}
+{"label": "all sensors x1", "scenario": "head_on", "seed": 700001, "crash": false, "rmse": 0.19739494551733514, "clear": 0.17758405208587646, "rec": [1.0482931860949432]}
+{"label": "all sensors x1", "scenario": "head_on", "seed": 700002, "crash": false, "rmse": 0.16259455019783142, "clear": 0.19853395223617554, "rec": [1.0229618883897285]}
+{"label": "all sensors x1", "scenario": "head_on", "seed": 700003, "crash": false, "rmse": 0.17445115158933494, "clear": 0.19632726907730103, "rec": [1.0238621469158833]}
+{"label": "all sensors x1", "scenario": "head_on", "seed": 700004, "crash": false, "rmse": 0.1740614356201556, "clear": 0.1881069540977478, "rec": [1.0027011462617743]}
+{"label": "all sensors x1", "scenario": "head_on", "seed": 700005, "crash": false, "rmse": 0.18618501811560811, "clear": 0.19021272659301758, "rec": [1.007948298410195]}
+{"label": "all sensors x1", "scenario": "head_on", "seed": 700006, "crash": false, "rmse": 0.1879008204507812, "clear": 0.17238330841064453, "rec": [1.0264070162833239]}
+{"label": "all sensors x1", "scenario": "head_on", "seed": 700007, "crash": false, "rmse": 0.17956038978405406, "clear": 0.16787880659103394, "rec": [1.020992894139793]}
+{"label": "all sensors x1", "scenario": "head_on", "seed": 700008, "crash": false, "rmse": 0.1951161674226075, "clear": 0.18805789947509766, "rec": [1.0063501332836875]}
+{"label": "all sensors x1", "scenario": "head_on", "seed": 700009, "crash": false, "rmse": 0.1663817756258682, "clear": 0.18090808391571045, "rec": [1.0213642218500976]}
+{"label": "all sensors x1", "scenario": "head_on", "seed": 700010, "crash": false, "rmse": 0.1836946260268255, "clear": 0.17708349227905273, "rec": [1.0253026655348023]}
+{"label": "all sensors x1", "scenario": "head_on", "seed": 700011, "crash": false, "rmse": 0.1813061254097438, "clear": 0.04325902462005615, "rec": [1.0270075714366644]}
+{"label": "all sensors x1", "scenario": "head_on", "seed": 700012, "crash": false, "rmse": 0.1768249354468313, "clear": 0.20986896753311157, "rec": [1.0249721593179437]}
+{"label": "all sensors x1", "scenario": "head_on", "seed": 700013, "crash": false, "rmse": 0.18780795890818153, "clear": 0.165199875831604, "rec": [1.0076025046300572]}
+{"label": "all sensors x1", "scenario": "head_on", "seed": 700014, "crash": false, "rmse": 0.16777367408077587, "clear": 0.13078579306602478, "rec": [1.0441977472097008]}
+{"label": "all sensors x1", "scenario": "head_on", "seed": 700015, "crash": false, "rmse": 0.17248838115041895, "clear": 0.21850848197937012, "rec": [1.0445067786648625]}
+{"label": "all sensors x1", "scenario": "head_on", "seed": 700016, "crash": false, "rmse": 0.17797045511480863, "clear": 0.1945781111717224, "rec": [1.0308780471486774]}
+{"label": "all sensors x1", "scenario": "head_on", "seed": 700017, "crash": false, "rmse": 0.1862786508769691, "clear": 0.19859826564788818, "rec": [1.0148676364246167]}
+{"label": "all sensors x1", "scenario": "head_on", "seed": 700018, "crash": false, "rmse": 0.17314937465188177, "clear": 0.18917131423950195, "rec": [1.0211325194093188]}
+{"label": "all sensors x1", "scenario": "head_on", "seed": 700019, "crash": false, "rmse": 0.18176234979737582, "clear": 0.1811668872833252, "rec": [1.0152470514887622]}
+{"label": "all sensors x1", "scenario": "double_crossing", "seed": 700000, "crash": false, "rmse": 0.21415932145017072, "clear": 0.17184215784072876, "rec": [1.0247311782416446, 1.0247311782416446]}
+{"label": "all sensors x1", "scenario": "double_crossing", "seed": 700001, "crash": false, "rmse": 0.20503993217408606, "clear": 0.1469707489013672, "rec": [1.0284253627563125, 1.013515101879424]}
+{"label": "all sensors x1", "scenario": "double_crossing", "seed": 700002, "crash": false, "rmse": 0.20203395259630005, "clear": 0.09596496820449829, "rec": [1.0380376394957302, 1.0380376394957302]}
+{"label": "all sensors x1", "scenario": "double_crossing", "seed": 700003, "crash": false, "rmse": 0.21589911366832426, "clear": 0.1481977105140686, "rec": [1.0304838607252478, 1.0321191693262541]}
+{"label": "all sensors x1", "scenario": "double_crossing", "seed": 700004, "crash": false, "rmse": 0.18751138531469214, "clear": 0.13515308499336243, "rec": [1.0459949700274223, 1.0459949700274223]}
+{"label": "all sensors x1", "scenario": "double_crossing", "seed": 700005, "crash": false, "rmse": 0.20653926774279532, "clear": 0.10097098350524902, "rec": [1.0061417766435614, 1.0056563538237668]}
+{"label": "all sensors x1", "scenario": "double_crossing", "seed": 700006, "crash": false, "rmse": 0.20296968307595262, "clear": 0.2037453055381775, "rec": [1.0357413643921713, 1.0303943142829333]}
+{"label": "all sensors x1", "scenario": "double_crossing", "seed": 700007, "crash": false, "rmse": 0.21585792091829265, "clear": 0.15863364934921265, "rec": [1.0285646739260095, 1.0182455063107803]}
+{"label": "all sensors x1", "scenario": "double_crossing", "seed": 700008, "crash": false, "rmse": 0.20167493601383246, "clear": 0.16094142198562622, "rec": [1.0407703427788313, 1.0403987514538038]}
+{"label": "all sensors x1", "scenario": "double_crossing", "seed": 700009, "crash": false, "rmse": 0.21732987801430015, "clear": 0.1888338327407837, "rec": [1.0449570084966204, 1.0449570084966204]}
+{"label": "all sensors x1", "scenario": "double_crossing", "seed": 700010, "crash": false, "rmse": 0.19784065823950747, "clear": 0.1916888952255249, "rec": [1.0112845661032956, 1.0112845661032956]}
+{"label": "all sensors x1", "scenario": "double_crossing", "seed": 700011, "crash": false, "rmse": 0.19430973327687764, "clear": 0.17812585830688477, "rec": [1.0097934744919232, 1.0311800289129884]}
+{"label": "all sensors x1", "scenario": "double_crossing", "seed": 700012, "crash": false, "rmse": 0.19403255669210637, "clear": 0.12289154529571533, "rec": [1.0050225159998885, 1.0451689647326603]}
+{"label": "all sensors x1", "scenario": "double_crossing", "seed": 700013, "crash": false, "rmse": 0.19636361508713002, "clear": 0.1779356598854065, "rec": [1.0326480102063424, 1.0497201251287258]}
+{"label": "all sensors x1", "scenario": "double_crossing", "seed": 700014, "crash": false, "rmse": 0.19704059571805727, "clear": 0.1728084683418274, "rec": [1.0175461750795272, 1.0175461750795272]}
+{"label": "all sensors x1", "scenario": "double_crossing", "seed": 700015, "crash": false, "rmse": 0.19770673955124424, "clear": 0.17537158727645874, "rec": [1.0463390885237835, 1.0463390885237835]}
+{"label": "all sensors x1", "scenario": "double_crossing", "seed": 700016, "crash": false, "rmse": 0.19058559345098625, "clear": 0.1916777491569519, "rec": [1.0464461819165756, 1.0464461819165756]}
+{"label": "all sensors x1", "scenario": "double_crossing", "seed": 700017, "crash": false, "rmse": 0.200049109217611, "clear": 0.1725776195526123, "rec": [1.0480810527267508, 1.016025414862888]}
+{"label": "all sensors x1", "scenario": "double_crossing", "seed": 700018, "crash": false, "rmse": 0.1915319100537496, "clear": 0.17077010869979858, "rec": [1.0218770361350522, 1.0218770361350522]}
+{"label": "all sensors x1", "scenario": "double_crossing", "seed": 700019, "crash": false, "rmse": 0.2045088369333145, "clear": 0.1839693784713745, "rec": [1.0334524700861643, 1.0170155616513128]}
+{"label": "all sensors x1", "scenario": "multi_crossing", "seed": 700000, "crash": false, "rmse": 0.23590429843514943, "clear": 0.19139868021011353, "rec": [1.0332235560727057, 1.0332235560727057, 1.0332235560727057, 1.0332235560727057]}
+{"label": "all sensors x1", "scenario": "multi_crossing", "seed": 700001, "crash": false, "rmse": 0.21274871371862103, "clear": 0.17305326461791992, "rec": [1.003031850725181, 1.003031850725181, 1.003031850725181]}
+{"label": "all sensors x1", "scenario": "multi_crossing", "seed": 700002, "crash": false, "rmse": 0.19323631845089226, "clear": 0.1597786545753479, "rec": [1.0332525136456923, 1.0332525136456923]}
+{"label": "all sensors x1", "scenario": "multi_crossing", "seed": 700003, "crash": false, "rmse": 0.23196341093079986, "clear": 0.042645275592803955, "rec": [1.0092540275746025, 1.0092540275746025]}
+{"label": "all sensors x1", "scenario": "multi_crossing", "seed": 700004, "crash": false, "rmse": 0.25530003343619373, "clear": 0.14360839128494263, "rec": [1.0140644757223782, 1.0140644757223782, 1.0140644757223782, 1.0140644757223782]}
+{"label": "all sensors x1", "scenario": "multi_crossing", "seed": 700005, "crash": false, "rmse": 0.26866935593931535, "clear": 0.06351414322853088, "rec": [1.0439192492991936, 1.0439192492991936, 1.0439192492991936, 1.0439192492991936]}
+{"label": "all sensors x1", "scenario": "multi_crossing", "seed": 700006, "crash": false, "rmse": 0.1987345190200773, "clear": 0.13428914546966553, "rec": [1.028589290824721, 1.028589290824721]}
+{"label": "all sensors x1", "scenario": "multi_crossing", "seed": 700007, "crash": false, "rmse": 0.19239188298858576, "clear": 0.1868399977684021, "rec": [1.0454664052483835, 1.0454664052483835, 1.0454664052483835]}
+{"label": "all sensors x1", "scenario": "multi_crossing", "seed": 700008, "crash": false, "rmse": 0.22810072260751343, "clear": 0.10865551233291626, "rec": [1.0110620916147575, 1.0110620916147575, 1.0110620916147575]}
+{"label": "all sensors x1", "scenario": "multi_crossing", "seed": 700009, "crash": false, "rmse": 0.19738589784890553, "clear": 0.18029379844665527, "rec": [1.0236095272970722, 1.0236095272970722]}
+{"label": "all sensors x1", "scenario": "multi_crossing", "seed": 700010, "crash": false, "rmse": 0.23055257029203766, "clear": 0.11146557331085205, "rec": [1.039756920536572, 1.039756920536572, 1.039756920536572, 1.039756920536572]}
+{"label": "all sensors x1", "scenario": "multi_crossing", "seed": 700011, "crash": false, "rmse": 0.2775514488363922, "clear": 0.1622108817100525, "rec": [1.0406876529668807, 1.0406876529668807, 1.0406876529668807, 1.0406876529668807]}
+{"label": "all sensors x1", "scenario": "multi_crossing", "seed": 700012, "crash": false, "rmse": 0.24556516404478543, "clear": 0.16549885272979736, "rec": [1.0256051071598158, 1.0256051071598158, 1.0256051071598158, 1.0256051071598158]}
+{"label": "all sensors x1", "scenario": "multi_crossing", "seed": 700013, "crash": false, "rmse": 0.1966263069296115, "clear": 0.18035101890563965, "rec": [1.0403779573586505, 1.0403779573586505]}
+{"label": "all sensors x1", "scenario": "multi_crossing", "seed": 700014, "crash": false, "rmse": 0.254621491709075, "clear": 0.01163792610168457, "rec": [1.0429522479728348, 1.0429522479728348, 1.0429522479728348, 1.0429522479728348]}
+{"label": "all sensors x1", "scenario": "multi_crossing", "seed": 700015, "crash": false, "rmse": 0.24889714319060213, "clear": 0.1826157569885254, "rec": [1.0123359171615398, 1.0123359171615398, 1.0123359171615398, 1.0123359171615398]}
+{"label": "all sensors x1", "scenario": "multi_crossing", "seed": 700016, "crash": false, "rmse": 0.1851270995370952, "clear": 0.14282971620559692, "rec": [1.0383155902544399, 1.0383155902544399]}
+{"label": "all sensors x1", "scenario": "multi_crossing", "seed": 700017, "crash": false, "rmse": 0.21447289613269674, "clear": 0.17709869146347046, "rec": [1.025843875565311, 1.025843875565311]}
+{"label": "all sensors x1", "scenario": "multi_crossing", "seed": 700018, "crash": false, "rmse": 0.2739750316714405, "clear": 0.10544824600219727, "rec": [1.0028139835869716, 1.0028139835869716, 1.0028139835869716, 1.0028139835869716]}
+{"label": "all sensors x1", "scenario": "multi_crossing", "seed": 700019, "crash": false, "rmse": 0.25535038161041795, "clear": 0.10639682412147522, "rec": [1.0489796414071364, 1.0489796414071364, 1.0489796414071364, 1.0489796414071364]}
+{"label": "all sensors x1", "scenario": "recover_crossing", "seed": 700000, "crash": false, "rmse": 0.20088369623864782, "clear": 0.19473260641098022, "rec": [1.0494232543909199, 1.0494232543909199]}
+{"label": "all sensors x1", "scenario": "recover_crossing", "seed": 700001, "crash": false, "rmse": 0.2103577562166673, "clear": 0.18169909715652466, "rec": [1.0083117237813735, 1.0083117237813735]}
+{"label": "all sensors x1", "scenario": "recover_crossing", "seed": 700002, "crash": false, "rmse": 0.19987840252934275, "clear": 0.16584813594818115, "rec": [1.0156189269763782, 1.0156189269763782]}
+{"label": "all sensors x1", "scenario": "recover_crossing", "seed": 700003, "crash": false, "rmse": 0.2059468029882958, "clear": 0.16089648008346558, "rec": [1.0348734374574136, 1.0348734374574136]}
+{"label": "all sensors x1", "scenario": "recover_crossing", "seed": 700004, "crash": false, "rmse": 0.2042649501140877, "clear": 0.1324332356452942, "rec": [1.0326425480436683, 1.0326425480436683]}
+{"label": "all sensors x1", "scenario": "recover_crossing", "seed": 700005, "crash": false, "rmse": 0.2074793431412566, "clear": 0.1886081099510193, "rec": [1.0244726059990477, 1.0244726059990477]}
+{"label": "all sensors x1", "scenario": "recover_crossing", "seed": 700006, "crash": false, "rmse": 0.2185778694099196, "clear": 0.16428035497665405, "rec": [1.0403638113453653, 1.0403638113453653]}
+{"label": "all sensors x1", "scenario": "recover_crossing", "seed": 700007, "crash": false, "rmse": 0.20555534342345538, "clear": 0.18976306915283203, "rec": [1.0477371592334688, 1.0477371592334688]}
+{"label": "all sensors x1", "scenario": "recover_crossing", "seed": 700008, "crash": false, "rmse": 0.1916148867821312, "clear": 0.1940516233444214, "rec": [1.0352551884133518, 1.0352551884133518]}
+{"label": "all sensors x1", "scenario": "recover_crossing", "seed": 700009, "crash": false, "rmse": 0.19132921535910274, "clear": 0.029325366020202637, "rec": [1.0449097798076412, 1.0449097798076412]}
+{"label": "all sensors x1", "scenario": "recover_crossing", "seed": 700010, "crash": false, "rmse": 0.20111711279681044, "clear": 0.16757327318191528, "rec": [1.0075384106765135, 1.0075384106765135]}
+{"label": "all sensors x1", "scenario": "recover_crossing", "seed": 700011, "crash": false, "rmse": 0.2037651873154331, "clear": 0.1795603632926941, "rec": [1.0482505032406237, 1.0482505032406237]}
+{"label": "all sensors x1", "scenario": "recover_crossing", "seed": 700012, "crash": false, "rmse": 0.19681679615947714, "clear": 0.07504689693450928, "rec": [1.01837573868076, 1.01837573868076]}
+{"label": "all sensors x1", "scenario": "recover_crossing", "seed": 700013, "crash": false, "rmse": 0.20865439203210193, "clear": 0.1470063328742981, "rec": [1.0255830751247537, 1.0255830751247537]}
+{"label": "all sensors x1", "scenario": "recover_crossing", "seed": 700014, "crash": false, "rmse": 0.19531163052772665, "clear": 0.1597745418548584, "rec": [1.0483774358099112, 1.0483774358099112]}
+{"label": "all sensors x1", "scenario": "recover_crossing", "seed": 700015, "crash": false, "rmse": 0.202150204390868, "clear": 0.1805640459060669, "rec": [1.0055344798766228, 1.0055344798766228]}
+{"label": "all sensors x1", "scenario": "recover_crossing", "seed": 700016, "crash": false, "rmse": 0.19093989913509574, "clear": 0.19354510307312012, "rec": [1.0024540038281238, 1.0024540038281238]}
+{"label": "all sensors x1", "scenario": "recover_crossing", "seed": 700017, "crash": false, "rmse": 0.2050036781127501, "clear": 0.17452621459960938, "rec": [1.0225441183297708, 1.0225441183297708]}
+{"label": "all sensors x1", "scenario": "recover_crossing", "seed": 700018, "crash": false, "rmse": 0.20212434932635853, "clear": 0.17553108930587769, "rec": [1.0003069177801933, 1.0003069177801933]}
+{"label": "all sensors x1", "scenario": "recover_crossing", "seed": 700019, "crash": false, "rmse": 0.1973691351287226, "clear": 0.1734532117843628, "rec": [1.0433831440705106, 1.0433831440705106]}
+{"label": "all sensors x1", "scenario": "popup", "seed": 700000, "crash": false, "rmse": 0.2188844736510659, "clear": 0.1453714370727539, "rec": [1.047817170391074, 1.047817170391074, 1.047817170391074]}
+{"label": "all sensors x1", "scenario": "popup", "seed": 700001, "crash": false, "rmse": 0.1801795996596895, "clear": 0.1834128499031067, "rec": [1.0399539954066483, 1.0399539954066483]}
+{"label": "all sensors x1", "scenario": "popup", "seed": 700002, "crash": false, "rmse": 0.15464144384443046, "clear": 0.17673474550247192, "rec": [1.029668936211909]}
+{"label": "all sensors x1", "scenario": "popup", "seed": 700003, "crash": false, "rmse": 0.188480789224885, "clear": 0.17049115896224976, "rec": [1.002062901663309]}
+{"label": "all sensors x1", "scenario": "popup", "seed": 700004, "crash": false, "rmse": 0.23143908504281327, "clear": 0.1603527069091797, "rec": [1.0394871160907506, 1.0394871160907506, 1.0394871160907506]}
+{"label": "all sensors x1", "scenario": "popup", "seed": 700005, "crash": false, "rmse": 0.21332505702920634, "clear": 0.182059645652771, "rec": [1.0342339751352334, 1.0342339751352334, 1.0342339751352334]}
+{"label": "all sensors x1", "scenario": "popup", "seed": 700006, "crash": false, "rmse": 0.18041383753486648, "clear": 0.17777591943740845, "rec": [1.0185521781813733]}
+{"label": "all sensors x1", "scenario": "popup", "seed": 700007, "crash": false, "rmse": 0.1886594782738034, "clear": 0.16725122928619385, "rec": [1.0367575357095404, 1.0367575357095404]}
+{"label": "all sensors x1", "scenario": "popup", "seed": 700008, "crash": false, "rmse": 0.18672991524809918, "clear": 0.18237245082855225, "rec": [1.0135952296518198, 1.0135952296518198]}
+{"label": "all sensors x1", "scenario": "popup", "seed": 700009, "crash": false, "rmse": 0.1506510891260634, "clear": 0.19656765460968018, "rec": [1.0080827997489283]}
+{"label": "all sensors x1", "scenario": "popup", "seed": 700010, "crash": false, "rmse": 0.2056563889689835, "clear": 0.18115174770355225, "rec": [1.0323295875372303, 1.0323295875372303, 1.0323295875372303]}
+{"label": "all sensors x1", "scenario": "popup", "seed": 700011, "crash": false, "rmse": 0.23361551016883692, "clear": 0.14468640089035034, "rec": [1.0170300686230256, 1.0170300686230256, 1.0170300686230256]}
+{"label": "all sensors x1", "scenario": "popup", "seed": 700012, "crash": false, "rmse": 0.21391217367455, "clear": 0.19471526145935059, "rec": [1.0408302798439593, 1.0408302798439593, 1.0408302798439593]}
+{"label": "all sensors x1", "scenario": "popup", "seed": 700013, "crash": false, "rmse": 0.16644540933903157, "clear": 0.17487740516662598, "rec": [1.007802663730157]}
+{"label": "all sensors x1", "scenario": "popup", "seed": 700014, "crash": false, "rmse": 0.20235617728845645, "clear": 0.19764673709869385, "rec": [1.0288968911245036, 1.0288968911245036, 1.0288968911245036]}
+{"label": "all sensors x1", "scenario": "popup", "seed": 700015, "crash": false, "rmse": 0.20418213777163627, "clear": 0.1540660858154297, "rec": [1.0173858966196718, 1.0173858966196718, 1.0173858966196718]}
+{"label": "all sensors x1", "scenario": "popup", "seed": 700016, "crash": false, "rmse": 0.14052367796855453, "clear": 0.21032649278640747, "rec": [1.005817883185177]}
+{"label": "all sensors x1", "scenario": "popup", "seed": 700017, "crash": false, "rmse": 0.16826924948651076, "clear": 0.19081705808639526, "rec": [1.0462365507744575]}
+{"label": "all sensors x1", "scenario": "popup", "seed": 700018, "crash": false, "rmse": 0.2218059723369592, "clear": 0.1874016523361206, "rec": [1.036969133903245, 1.036969133903245, 1.036969133903245]}
+{"label": "all sensors x1", "scenario": "popup", "seed": 700019, "crash": false, "rmse": 0.21928120818669283, "clear": 0.18358319997787476, "rec": [1.0076798128483198, 1.0076798128483198, 1.0076798128483198]}
+{"label": "all sensors x1", "scenario": "manoeuvring", "seed": 700000, "crash": false, "rmse": 0.20826508860782372, "clear": 0.14784789085388184, "rec": [1.0469101386878474, 1.0469101386878474]}
+{"label": "all sensors x1", "scenario": "manoeuvring", "seed": 700001, "crash": false, "rmse": 0.16533800364254223, "clear": 0.17082703113555908, "rec": [1.0307463908737269]}
+{"label": "all sensors x1", "scenario": "manoeuvring", "seed": 700002, "crash": false, "rmse": 0.16574420996313996, "clear": 0.15116000175476074, "rec": [1.0197418190053522]}
+{"label": "all sensors x1", "scenario": "manoeuvring", "seed": 700003, "crash": false, "rmse": 0.16538669226092922, "clear": 0.13940292596817017, "rec": [1.0318804155624477]}
+{"label": "all sensors x1", "scenario": "manoeuvring", "seed": 700004, "crash": false, "rmse": 0.17188589113660235, "clear": 0.16104763746261597, "rec": [1.0216671349054955, 1.0216671349054955]}
+{"label": "all sensors x1", "scenario": "manoeuvring", "seed": 700005, "crash": false, "rmse": 0.20853829263435958, "clear": 0.13044250011444092, "rec": [1.0127877597610322, 1.0127877597610322]}
+{"label": "all sensors x1", "scenario": "manoeuvring", "seed": 700006, "crash": false, "rmse": 0.18951545820595353, "clear": 0.08881479501724243, "rec": [1.0168212421582474]}
+{"label": "all sensors x1", "scenario": "manoeuvring", "seed": 700007, "crash": false, "rmse": 0.15385434580950935, "clear": 0.03682601451873779, "rec": [1.0261079109722608]}
+{"label": "all sensors x1", "scenario": "manoeuvring", "seed": 700008, "crash": false, "rmse": 0.18640633430906683, "clear": 0.1683627963066101, "rec": [1.0040512527621743, 1.0040512527621743]}
+{"label": "all sensors x1", "scenario": "manoeuvring", "seed": 700009, "crash": false, "rmse": 0.1730017327670036, "clear": 0.1670275330543518, "rec": [1.0297288499561255]}
+{"label": "all sensors x1", "scenario": "manoeuvring", "seed": 700010, "crash": false, "rmse": 0.1944111263396533, "clear": 0.17004239559173584, "rec": [1.0062471876956423, 1.0062471876956423]}
+{"label": "all sensors x1", "scenario": "manoeuvring", "seed": 700011, "crash": false, "rmse": 0.19976365241591795, "clear": 0.164328932762146, "rec": [1.0001769398095703, 1.0001769398095703]}
+{"label": "all sensors x1", "scenario": "manoeuvring", "seed": 700012, "crash": false, "rmse": 0.21345023621130518, "clear": 0.17057305574417114, "rec": [1.0239032255565679, 1.0239032255565679]}
+{"label": "all sensors x1", "scenario": "manoeuvring", "seed": 700013, "crash": false, "rmse": 0.1510977807034824, "clear": 0.11213818192481995, "rec": [1.0376861034370215]}
+{"label": "all sensors x1", "scenario": "manoeuvring", "seed": 700014, "crash": false, "rmse": 0.21363060023487174, "clear": 0.09908515214920044, "rec": [1.0448504551390414, 1.0448504551390414]}
+{"label": "all sensors x1", "scenario": "manoeuvring", "seed": 700015, "crash": false, "rmse": 0.1954357915226001, "clear": 0.057464599609375, "rec": [1.0168740731617838, 1.0168740731617838]}
+{"label": "all sensors x1", "scenario": "manoeuvring", "seed": 700016, "crash": false, "rmse": 0.14265193325334427, "clear": 0.06583452224731445, "rec": [1.0087693858814593]}
+{"label": "all sensors x1", "scenario": "manoeuvring", "seed": 700017, "crash": false, "rmse": 0.17594675417002287, "clear": 0.17283588647842407, "rec": [1.0194350926787976]}
+{"label": "all sensors x1", "scenario": "manoeuvring", "seed": 700018, "crash": false, "rmse": 0.2017911874621253, "clear": 0.05350548028945923, "rec": [1.0101258351442368, 1.0101258351442368]}
+{"label": "all sensors x1", "scenario": "manoeuvring", "seed": 700019, "crash": false, "rmse": 0.19035797370491786, "clear": 0.1907193660736084, "rec": [1.024512191635207, 1.024512191635207]}
+{"label": "all sensors x1", "scenario": "drone_failure", "seed": 700000, "crash": false, "rmse": 0.11252085273142888, "clear": 0.6568770408630371, "rec": [1.0]}
+{"label": "all sensors x1", "scenario": "drone_failure", "seed": 700001, "crash": false, "rmse": 0.13965585496558683, "clear": 0.4867880344390869, "rec": [1.0]}
+{"label": "all sensors x1", "scenario": "drone_failure", "seed": 700002, "crash": false, "rmse": 0.12411545259281566, "clear": 0.5471287965774536, "rec": [1.0]}
+{"label": "all sensors x1", "scenario": "drone_failure", "seed": 700003, "crash": false, "rmse": 0.15877149943679505, "clear": 0.20905756950378418, "rec": [1.0]}
+{"label": "all sensors x1", "scenario": "drone_failure", "seed": 700004, "crash": false, "rmse": 0.1409679600420091, "clear": 0.2166438102722168, "rec": [1.0]}
+{"label": "all sensors x1", "scenario": "drone_failure", "seed": 700005, "crash": false, "rmse": 0.12647709080684702, "clear": 0.24789810180664062, "rec": [1.0]}
+{"label": "all sensors x1", "scenario": "drone_failure", "seed": 700006, "crash": false, "rmse": 0.12382713720027817, "clear": 0.6382931470870972, "rec": [1.0]}
+{"label": "all sensors x1", "scenario": "drone_failure", "seed": 700007, "crash": false, "rmse": 0.13432851757281694, "clear": 0.17237478494644165, "rec": [1.0]}
+{"label": "all sensors x1", "scenario": "drone_failure", "seed": 700008, "crash": false, "rmse": 0.13698909794982295, "clear": 0.17812931537628174, "rec": [1.0]}
+{"label": "all sensors x1", "scenario": "drone_failure", "seed": 700009, "crash": false, "rmse": 0.14163296336971437, "clear": 0.6960276365280151, "rec": [1.0]}
+{"label": "all sensors x1", "scenario": "drone_failure", "seed": 700010, "crash": false, "rmse": 0.1435551067457543, "clear": 0.19502311944961548, "rec": [1.0]}
+{"label": "all sensors x1", "scenario": "drone_failure", "seed": 700011, "crash": false, "rmse": 0.13338831292434078, "clear": 0.19574201107025146, "rec": [1.0]}
+{"label": "all sensors x1", "scenario": "drone_failure", "seed": 700012, "crash": false, "rmse": 0.13079880409719055, "clear": 0.2295655608177185, "rec": [1.0]}
+{"label": "all sensors x1", "scenario": "drone_failure", "seed": 700013, "crash": false, "rmse": 0.11673033268678538, "clear": 0.7039620876312256, "rec": [1.0]}
+{"label": "all sensors x1", "scenario": "drone_failure", "seed": 700014, "crash": false, "rmse": 0.13168673443560405, "clear": 0.6407351493835449, "rec": [1.0]}
+{"label": "all sensors x1", "scenario": "drone_failure", "seed": 700015, "crash": false, "rmse": 0.12812426456501055, "clear": 0.2659981846809387, "rec": [1.0]}
+{"label": "all sensors x1", "scenario": "drone_failure", "seed": 700016, "crash": false, "rmse": 0.14613706821463474, "clear": 0.2307356595993042, "rec": [1.0]}
+{"label": "all sensors x1", "scenario": "drone_failure", "seed": 700017, "crash": false, "rmse": 0.1381966738897503, "clear": 0.542239248752594, "rec": [1.0]}
+{"label": "all sensors x1", "scenario": "drone_failure", "seed": 700018, "crash": false, "rmse": 0.13102087277811997, "clear": 0.1991574764251709, "rec": [1.0]}
+{"label": "all sensors x1", "scenario": "drone_failure", "seed": 700019, "crash": false, "rmse": 0.12332435911825819, "clear": 0.5432077646255493, "rec": [1.0]}
+{"label": "all sensors x1", "scenario": "turn", "seed": 700000, "crash": false, "rmse": 0.11924603125195089, "clear": 0.6766817569732666, "rec": []}
+{"label": "all sensors x1", "scenario": "turn", "seed": 700001, "crash": false, "rmse": 0.11380221667534707, "clear": 0.6666933298110962, "rec": []}
+{"label": "all sensors x1", "scenario": "turn", "seed": 700002, "crash": false, "rmse": 0.11449638235717677, "clear": 0.6678502559661865, "rec": []}
+{"label": "all sensors x1", "scenario": "turn", "seed": 700003, "crash": false, "rmse": 0.12231080000368728, "clear": 0.6767715215682983, "rec": []}
+{"label": "all sensors x1", "scenario": "turn", "seed": 700004, "crash": false, "rmse": 0.11712447118031483, "clear": 0.6942144632339478, "rec": []}
+{"label": "all sensors x1", "scenario": "turn", "seed": 700005, "crash": false, "rmse": 0.13665611031669234, "clear": 0.5157085061073303, "rec": []}
+{"label": "all sensors x1", "scenario": "turn", "seed": 700006, "crash": false, "rmse": 0.1300110250911455, "clear": 0.632963240146637, "rec": []}
+{"label": "all sensors x1", "scenario": "turn", "seed": 700007, "crash": false, "rmse": 0.11119735812356155, "clear": 0.7070876359939575, "rec": []}
+{"label": "all sensors x1", "scenario": "turn", "seed": 700008, "crash": false, "rmse": 0.12300154406846224, "clear": 0.6928577423095703, "rec": []}
+{"label": "all sensors x1", "scenario": "turn", "seed": 700009, "crash": false, "rmse": 0.11218219175178515, "clear": 0.6626520156860352, "rec": []}
+{"label": "all sensors x1", "scenario": "turn", "seed": 700010, "crash": false, "rmse": 0.14716759585266548, "clear": 0.5775752663612366, "rec": []}
+{"label": "all sensors x1", "scenario": "turn", "seed": 700011, "crash": false, "rmse": 0.13015896181412953, "clear": 0.6768461465835571, "rec": []}
+{"label": "all sensors x1", "scenario": "turn", "seed": 700012, "crash": false, "rmse": 0.13715020509148448, "clear": 0.6594045162200928, "rec": []}
+{"label": "all sensors x1", "scenario": "turn", "seed": 700013, "crash": false, "rmse": 0.12012746347867675, "clear": 0.6225740313529968, "rec": []}
+{"label": "all sensors x1", "scenario": "turn", "seed": 700014, "crash": false, "rmse": 0.1289098586118618, "clear": 0.6333940029144287, "rec": []}
+{"label": "all sensors x1", "scenario": "turn", "seed": 700015, "crash": false, "rmse": 0.1238129895539453, "clear": 0.70025634765625, "rec": []}
+{"label": "all sensors x1", "scenario": "turn", "seed": 700016, "crash": false, "rmse": 0.12290439164341296, "clear": 0.6198904514312744, "rec": []}
+{"label": "all sensors x1", "scenario": "turn", "seed": 700017, "crash": false, "rmse": 0.1340566929617045, "clear": 0.6321716904640198, "rec": []}
+{"label": "all sensors x1", "scenario": "turn", "seed": 700018, "crash": false, "rmse": 0.1258201553552445, "clear": 0.6891279220581055, "rec": []}
+{"label": "all sensors x1", "scenario": "turn", "seed": 700019, "crash": false, "rmse": 0.09899702060563226, "clear": 0.6955974102020264, "rec": []}
+{"label": "all sensors x1", "scenario": "agile_leader", "seed": 700000, "crash": false, "rmse": 0.14639073520432055, "clear": 0.6746960878372192, "rec": []}
+{"label": "all sensors x1", "scenario": "agile_leader", "seed": 700001, "crash": false, "rmse": 0.14779441763278645, "clear": 0.6678308248519897, "rec": []}
+{"label": "all sensors x1", "scenario": "agile_leader", "seed": 700002, "crash": false, "rmse": 0.13271831342595716, "clear": 0.6360077857971191, "rec": []}
+{"label": "all sensors x1", "scenario": "agile_leader", "seed": 700003, "crash": false, "rmse": 0.1414582556786939, "clear": 0.653288722038269, "rec": []}
+{"label": "all sensors x1", "scenario": "agile_leader", "seed": 700004, "crash": false, "rmse": 0.13240529572286663, "clear": 0.7221523523330688, "rec": []}
+{"label": "all sensors x1", "scenario": "agile_leader", "seed": 700005, "crash": false, "rmse": 0.11659369694506048, "clear": 0.6726998090744019, "rec": []}
+{"label": "all sensors x1", "scenario": "agile_leader", "seed": 700006, "crash": false, "rmse": 0.13733782090657554, "clear": 0.6258095502853394, "rec": []}
+{"label": "all sensors x1", "scenario": "agile_leader", "seed": 700007, "crash": false, "rmse": 0.13320583874474007, "clear": 0.630760133266449, "rec": []}
+{"label": "all sensors x1", "scenario": "agile_leader", "seed": 700008, "crash": false, "rmse": 0.1471288089241864, "clear": 0.7120579481124878, "rec": []}
+{"label": "all sensors x1", "scenario": "agile_leader", "seed": 700009, "crash": false, "rmse": 0.13950357711297579, "clear": 0.6126596331596375, "rec": []}
+{"label": "all sensors x1", "scenario": "agile_leader", "seed": 700010, "crash": false, "rmse": 0.13673729677968433, "clear": 0.6820205450057983, "rec": []}
+{"label": "all sensors x1", "scenario": "agile_leader", "seed": 700011, "crash": false, "rmse": 0.1309362417858399, "clear": 0.5489071011543274, "rec": []}
+{"label": "all sensors x1", "scenario": "agile_leader", "seed": 700012, "crash": false, "rmse": 0.1344164709885433, "clear": 0.5725401639938354, "rec": []}
+{"label": "all sensors x1", "scenario": "agile_leader", "seed": 700013, "crash": false, "rmse": 0.1476627080975883, "clear": 0.6023826003074646, "rec": []}
+{"label": "all sensors x1", "scenario": "agile_leader", "seed": 700014, "crash": false, "rmse": 0.1267554218299029, "clear": 0.696280837059021, "rec": []}
+{"label": "all sensors x1", "scenario": "agile_leader", "seed": 700015, "crash": false, "rmse": 0.1446196094061648, "clear": 0.6404615640640259, "rec": []}
+{"label": "all sensors x1", "scenario": "agile_leader", "seed": 700016, "crash": false, "rmse": 0.14537643901442313, "clear": 0.5759242177009583, "rec": []}
+{"label": "all sensors x1", "scenario": "agile_leader", "seed": 700017, "crash": false, "rmse": 0.14135197696647384, "clear": 0.6915993690490723, "rec": []}
+{"label": "all sensors x1", "scenario": "agile_leader", "seed": 700018, "crash": false, "rmse": 0.1311702838739113, "clear": 0.5671638250350952, "rec": []}
+{"label": "all sensors x1", "scenario": "agile_leader", "seed": 700019, "crash": false, "rmse": 0.1451760824416418, "clear": 0.6599851846694946, "rec": []}
+{"label": "all sensors x1", "scenario": "gust", "seed": 700000, "crash": false, "rmse": 0.12407668923586164, "clear": 0.5959044694900513, "rec": []}
+{"label": "all sensors x1", "scenario": "gust", "seed": 700001, "crash": false, "rmse": 0.11866888883767564, "clear": 0.5600767135620117, "rec": []}
+{"label": "all sensors x1", "scenario": "gust", "seed": 700002, "crash": false, "rmse": 0.12761714705926683, "clear": 0.6543601751327515, "rec": []}
+{"label": "all sensors x1", "scenario": "gust", "seed": 700003, "crash": false, "rmse": 0.11089231399055786, "clear": 0.6460331678390503, "rec": []}
+{"label": "all sensors x1", "scenario": "gust", "seed": 700004, "crash": false, "rmse": 0.1336187199989004, "clear": 0.664800763130188, "rec": []}
+{"label": "all sensors x1", "scenario": "gust", "seed": 700005, "crash": false, "rmse": 0.11354588157469228, "clear": 0.7671809196472168, "rec": []}
+{"label": "all sensors x1", "scenario": "gust", "seed": 700006, "crash": false, "rmse": 0.11540312344250338, "clear": 0.6602702140808105, "rec": []}
+{"label": "all sensors x1", "scenario": "gust", "seed": 700007, "crash": false, "rmse": 0.12433731026522844, "clear": 0.7001259326934814, "rec": []}
+{"label": "all sensors x1", "scenario": "gust", "seed": 700008, "crash": false, "rmse": 0.12593364466392576, "clear": 0.7319134473800659, "rec": []}
+{"label": "all sensors x1", "scenario": "gust", "seed": 700009, "crash": false, "rmse": 0.11896941188103542, "clear": 0.7975062131881714, "rec": []}
+{"label": "all sensors x1", "scenario": "gust", "seed": 700010, "crash": false, "rmse": 0.1206136624171045, "clear": 0.6818073987960815, "rec": []}
+{"label": "all sensors x1", "scenario": "gust", "seed": 700011, "crash": false, "rmse": 0.11925082061384928, "clear": 0.6655001640319824, "rec": []}
+{"label": "all sensors x1", "scenario": "gust", "seed": 700012, "crash": false, "rmse": 0.12305992128811725, "clear": 0.6605850458145142, "rec": []}
+{"label": "all sensors x1", "scenario": "gust", "seed": 700013, "crash": false, "rmse": 0.13647122153929164, "clear": 0.724945068359375, "rec": []}
+{"label": "all sensors x1", "scenario": "gust", "seed": 700014, "crash": false, "rmse": 0.1222963609008267, "clear": 0.7046470642089844, "rec": []}
+{"label": "all sensors x1", "scenario": "gust", "seed": 700015, "crash": false, "rmse": 0.11895397887906708, "clear": 0.7316634654998779, "rec": []}
+{"label": "all sensors x1", "scenario": "gust", "seed": 700016, "crash": false, "rmse": 0.1107285889113472, "clear": 0.7139163017272949, "rec": []}
+{"label": "all sensors x1", "scenario": "gust", "seed": 700017, "crash": false, "rmse": 0.11134734444467786, "clear": 0.6191882491111755, "rec": []}
+{"label": "all sensors x1", "scenario": "gust", "seed": 700018, "crash": false, "rmse": 0.11576648550632321, "clear": 0.6080843806266785, "rec": []}
+{"label": "all sensors x1", "scenario": "gust", "seed": 700019, "crash": false, "rmse": 0.10918332753620648, "clear": 0.6839942932128906, "rec": []}
+{"label": "all sensors x1", "scenario": "slalom", "seed": 700000, "crash": false, "rmse": 0.24704928733816942, "clear": 0.17103511095046997, "rec": []}
+{"label": "all sensors x1", "scenario": "slalom", "seed": 700001, "crash": false, "rmse": 0.25728231384475053, "clear": 0.04845777153968811, "rec": []}
+{"label": "all sensors x1", "scenario": "slalom", "seed": 700002, "crash": false, "rmse": 0.30872186256326584, "clear": 0.19207119941711426, "rec": []}
+{"label": "all sensors x1", "scenario": "slalom", "seed": 700003, "crash": false, "rmse": 0.3037698704026155, "clear": 0.17758560180664062, "rec": []}
+{"label": "all sensors x1", "scenario": "slalom", "seed": 700004, "crash": false, "rmse": 0.30054578210658, "clear": 0.10876631736755371, "rec": []}
+{"label": "all sensors x1", "scenario": "slalom", "seed": 700005, "crash": false, "rmse": 0.25411471217756476, "clear": 0.20413100719451904, "rec": []}
+{"label": "all sensors x1", "scenario": "slalom", "seed": 700006, "crash": false, "rmse": 0.29391272260714757, "clear": 0.07341077923774719, "rec": []}
+{"label": "all sensors x1", "scenario": "slalom", "seed": 700007, "crash": false, "rmse": 0.25703289028197995, "clear": 0.13970568776130676, "rec": []}
+{"label": "all sensors x1", "scenario": "slalom", "seed": 700008, "crash": false, "rmse": 0.31954464080503625, "clear": 0.056300729513168335, "rec": []}
+{"label": "all sensors x1", "scenario": "slalom", "seed": 700009, "crash": false, "rmse": 0.27935444651499064, "clear": 0.17431098222732544, "rec": []}
+{"label": "all sensors x1", "scenario": "slalom", "seed": 700010, "crash": false, "rmse": 0.3029636823826823, "clear": 0.1686791181564331, "rec": []}
+{"label": "all sensors x1", "scenario": "slalom", "seed": 700011, "crash": false, "rmse": 0.282789858507424, "clear": 0.18641221523284912, "rec": []}
+{"label": "all sensors x1", "scenario": "slalom", "seed": 700012, "crash": false, "rmse": 0.25062019099778177, "clear": 0.2022799253463745, "rec": []}
+{"label": "all sensors x1", "scenario": "slalom", "seed": 700013, "crash": false, "rmse": 0.3076549709307672, "clear": 0.19343769550323486, "rec": []}
+{"label": "all sensors x1", "scenario": "slalom", "seed": 700014, "crash": false, "rmse": 0.2714379704350709, "clear": 0.1293506622314453, "rec": []}
+{"label": "all sensors x1", "scenario": "slalom", "seed": 700015, "crash": false, "rmse": 0.25368076821249996, "clear": 0.20259952545166016, "rec": []}
+{"label": "all sensors x1", "scenario": "slalom", "seed": 700016, "crash": false, "rmse": 0.31022177659996586, "clear": 0.1862947940826416, "rec": []}
+{"label": "all sensors x1", "scenario": "slalom", "seed": 700017, "crash": false, "rmse": 0.2659376892621608, "clear": 0.1213165819644928, "rec": []}
+{"label": "all sensors x1", "scenario": "slalom", "seed": 700018, "crash": false, "rmse": 0.30303956756899075, "clear": 0.16139501333236694, "rec": []}
+{"label": "all sensors x1", "scenario": "slalom", "seed": 700019, "crash": false, "rmse": 0.2626348406899194, "clear": 0.12740284204483032, "rec": []}
+{"label": "all sensors x1", "scenario": "dense", "seed": 700000, "crash": false, "rmse": 0.2867695821175632, "clear": 0.19787359237670898, "rec": []}
+{"label": "all sensors x1", "scenario": "dense", "seed": 700001, "crash": false, "rmse": 0.35851352012568566, "clear": 0.15961116552352905, "rec": []}
+{"label": "all sensors x1", "scenario": "dense", "seed": 700002, "crash": false, "rmse": 0.29209090726484604, "clear": 0.10378214716911316, "rec": []}
+{"label": "all sensors x1", "scenario": "dense", "seed": 700003, "crash": false, "rmse": 0.3680131144868928, "clear": 0.07549744844436646, "rec": []}
+{"label": "all sensors x1", "scenario": "dense", "seed": 700004, "crash": false, "rmse": 0.33534070294398655, "clear": 0.164301335811615, "rec": []}
+{"label": "all sensors x1", "scenario": "dense", "seed": 700005, "crash": false, "rmse": 0.3304433905159111, "clear": 0.0050508081912994385, "rec": []}
+{"label": "all sensors x1", "scenario": "dense", "seed": 700006, "crash": false, "rmse": 0.2773587688226329, "clear": 0.20034706592559814, "rec": []}
+{"label": "all sensors x1", "scenario": "dense", "seed": 700007, "crash": false, "rmse": 0.34311702098656566, "clear": 0.1872658133506775, "rec": []}
+{"label": "all sensors x1", "scenario": "dense", "seed": 700008, "crash": true, "rmse": 0.2953383320738131, "clear": -0.02817597985267639, "rec": []}
+{"label": "all sensors x1", "scenario": "dense", "seed": 700009, "crash": false, "rmse": 0.2899716367813947, "clear": 0.1991446614265442, "rec": []}
+{"label": "all sensors x1", "scenario": "dense", "seed": 700010, "crash": false, "rmse": 0.3533559637152153, "clear": 0.02386915683746338, "rec": []}
+{"label": "all sensors x1", "scenario": "dense", "seed": 700011, "crash": false, "rmse": 0.34529437098126553, "clear": 0.1434333324432373, "rec": []}
+{"label": "all sensors x1", "scenario": "dense", "seed": 700012, "crash": false, "rmse": 0.32918334342640787, "clear": 0.06703174114227295, "rec": []}
+{"label": "all sensors x1", "scenario": "dense", "seed": 700013, "crash": false, "rmse": 0.3083826806788319, "clear": 0.1822301149368286, "rec": []}
+{"label": "all sensors x1", "scenario": "dense", "seed": 700014, "crash": false, "rmse": 0.3083841395427713, "clear": 0.1911921501159668, "rec": []}
+{"label": "all sensors x1", "scenario": "dense", "seed": 700015, "crash": false, "rmse": 0.32265592728807263, "clear": 0.12158286571502686, "rec": []}
+{"label": "all sensors x1", "scenario": "dense", "seed": 700016, "crash": false, "rmse": 0.33015027414134873, "clear": 0.040577858686447144, "rec": []}
+{"label": "all sensors x1", "scenario": "dense", "seed": 700017, "crash": false, "rmse": 0.29450151093583327, "clear": 0.18893617391586304, "rec": []}
+{"label": "all sensors x1", "scenario": "dense", "seed": 700018, "crash": false, "rmse": 0.3240987153941229, "clear": 0.15113502740859985, "rec": []}
+{"label": "all sensors x1", "scenario": "dense", "seed": 700019, "crash": false, "rmse": 0.2903730554859987, "clear": 0.19520312547683716, "rec": []}
+{"label": "all sensors x1", "scenario": "pillar_field", "seed": 700000, "crash": false, "rmse": 0.18555706368986474, "clear": 0.18480002880096436, "rec": []}
+{"label": "all sensors x1", "scenario": "pillar_field", "seed": 700001, "crash": false, "rmse": 0.19005560603941984, "clear": 0.15572994947433472, "rec": []}
+{"label": "all sensors x1", "scenario": "pillar_field", "seed": 700002, "crash": false, "rmse": 0.16982210767934688, "clear": 0.12481075525283813, "rec": []}
+{"label": "all sensors x1", "scenario": "pillar_field", "seed": 700003, "crash": false, "rmse": 0.17200074792629866, "clear": 0.16590756177902222, "rec": []}
+{"label": "all sensors x1", "scenario": "pillar_field", "seed": 700004, "crash": false, "rmse": 0.20870374267643133, "clear": 0.1365581750869751, "rec": []}
+{"label": "all sensors x1", "scenario": "pillar_field", "seed": 700005, "crash": false, "rmse": 0.19683268857833489, "clear": 0.20117288827896118, "rec": []}
+{"label": "all sensors x1", "scenario": "pillar_field", "seed": 700006, "crash": false, "rmse": 0.2672628423593701, "clear": 0.10444790124893188, "rec": []}
+{"label": "all sensors x1", "scenario": "pillar_field", "seed": 700007, "crash": false, "rmse": 0.22496483843617304, "clear": 0.10791248083114624, "rec": []}
+{"label": "all sensors x1", "scenario": "pillar_field", "seed": 700008, "crash": false, "rmse": 0.23868624277768644, "clear": 0.15011471509933472, "rec": []}
+{"label": "all sensors x1", "scenario": "pillar_field", "seed": 700009, "crash": false, "rmse": 0.230567588057792, "clear": 0.20275729894638062, "rec": []}
+{"label": "all sensors x1", "scenario": "pillar_field", "seed": 700010, "crash": false, "rmse": 0.22378902303835424, "clear": 0.15459415316581726, "rec": []}
+{"label": "all sensors x1", "scenario": "pillar_field", "seed": 700011, "crash": false, "rmse": 0.25831954933841456, "clear": 0.10507610440254211, "rec": []}
+{"label": "all sensors x1", "scenario": "pillar_field", "seed": 700012, "crash": false, "rmse": 0.23537142696027097, "clear": 0.13278505206108093, "rec": []}
+{"label": "all sensors x1", "scenario": "pillar_field", "seed": 700013, "crash": false, "rmse": 0.20770591494250368, "clear": 0.14794409275054932, "rec": []}
+{"label": "all sensors x1", "scenario": "pillar_field", "seed": 700014, "crash": false, "rmse": 0.27197797938849894, "clear": 0.1684742569923401, "rec": []}
+{"label": "all sensors x1", "scenario": "pillar_field", "seed": 700015, "crash": false, "rmse": 0.2038641556324366, "clear": 0.1475626826286316, "rec": []}
+{"label": "all sensors x1", "scenario": "pillar_field", "seed": 700016, "crash": false, "rmse": 0.24525686718121598, "clear": 0.12305915355682373, "rec": []}
+{"label": "all sensors x1", "scenario": "pillar_field", "seed": 700017, "crash": false, "rmse": 0.2350283155095732, "clear": 0.13389021158218384, "rec": []}
+{"label": "all sensors x1", "scenario": "pillar_field", "seed": 700018, "crash": true, "rmse": 0.21182728016918073, "clear": -0.006107240915298462, "rec": []}
+{"label": "all sensors x1", "scenario": "pillar_field", "seed": 700019, "crash": false, "rmse": 0.2600085928286786, "clear": 0.13789081573486328, "rec": []}
+{"label": "all sensors x1", "scenario": "canyon_run", "seed": 700000, "crash": false, "rmse": 0.1114499614287642, "clear": 0.5202838182449341, "rec": []}
+{"label": "all sensors x1", "scenario": "canyon_run", "seed": 700001, "crash": false, "rmse": 0.1337423916344507, "clear": 0.6208509206771851, "rec": []}
+{"label": "all sensors x1", "scenario": "canyon_run", "seed": 700002, "crash": false, "rmse": 0.1251053880661805, "clear": 0.604924201965332, "rec": []}
+{"label": "all sensors x1", "scenario": "canyon_run", "seed": 700003, "crash": false, "rmse": 0.1388443869263131, "clear": 0.6419835090637207, "rec": []}
+{"label": "all sensors x1", "scenario": "canyon_run", "seed": 700004, "crash": false, "rmse": 0.12176033145980421, "clear": 0.5454093217849731, "rec": []}
+{"label": "all sensors x1", "scenario": "canyon_run", "seed": 700005, "crash": false, "rmse": 0.1339201401098286, "clear": 0.44359290599823, "rec": []}
+{"label": "all sensors x1", "scenario": "canyon_run", "seed": 700006, "crash": false, "rmse": 0.11715106790608908, "clear": 0.5863010883331299, "rec": []}
+{"label": "all sensors x1", "scenario": "canyon_run", "seed": 700007, "crash": false, "rmse": 0.12381421498129111, "clear": 0.5854263305664062, "rec": []}
+{"label": "all sensors x1", "scenario": "canyon_run", "seed": 700008, "crash": false, "rmse": 0.13338992038760833, "clear": 0.5296594500541687, "rec": []}
+{"label": "all sensors x1", "scenario": "canyon_run", "seed": 700009, "crash": false, "rmse": 0.12658407053264367, "clear": 0.5597381591796875, "rec": []}
+{"label": "all sensors x1", "scenario": "canyon_run", "seed": 700010, "crash": false, "rmse": 0.13466834486458054, "clear": 0.5791481137275696, "rec": []}
+{"label": "all sensors x1", "scenario": "canyon_run", "seed": 700011, "crash": false, "rmse": 0.15825186427402366, "clear": 0.4761143922805786, "rec": []}
+{"label": "all sensors x1", "scenario": "canyon_run", "seed": 700012, "crash": false, "rmse": 0.13421447843226433, "clear": 0.5937456488609314, "rec": []}
+{"label": "all sensors x1", "scenario": "canyon_run", "seed": 700013, "crash": false, "rmse": 0.14930840956859406, "clear": 0.5066502094268799, "rec": []}
+{"label": "all sensors x1", "scenario": "canyon_run", "seed": 700014, "crash": false, "rmse": 0.13394487944136801, "clear": 0.5845504403114319, "rec": []}
+{"label": "all sensors x1", "scenario": "canyon_run", "seed": 700015, "crash": false, "rmse": 0.11756897553153646, "clear": 0.5852662324905396, "rec": []}
+{"label": "all sensors x1", "scenario": "canyon_run", "seed": 700016, "crash": false, "rmse": 0.10972246389865782, "clear": 0.5537676215171814, "rec": []}
+{"label": "all sensors x1", "scenario": "canyon_run", "seed": 700017, "crash": false, "rmse": 0.11775047800141622, "clear": 0.5796570777893066, "rec": []}
+{"label": "all sensors x1", "scenario": "canyon_run", "seed": 700018, "crash": false, "rmse": 0.12638936437632695, "clear": 0.5459417104721069, "rec": []}
+{"label": "all sensors x1", "scenario": "canyon_run", "seed": 700019, "crash": false, "rmse": 0.13099373719475674, "clear": 0.5560263395309448, "rec": []}
+{"label": "all sensors x1", "scenario": "terrain_follow", "seed": 700000, "crash": false, "rmse": 0.16696027692867843, "clear": 0.19029313325881958, "rec": []}
+{"label": "all sensors x1", "scenario": "terrain_follow", "seed": 700001, "crash": false, "rmse": 0.16308414321483908, "clear": 0.18612796068191528, "rec": []}
+{"label": "all sensors x1", "scenario": "terrain_follow", "seed": 700002, "crash": false, "rmse": 0.1483230612862268, "clear": 0.1948755383491516, "rec": []}
+{"label": "all sensors x1", "scenario": "terrain_follow", "seed": 700003, "crash": false, "rmse": 0.15935302363467557, "clear": 0.08468824625015259, "rec": []}
+{"label": "all sensors x1", "scenario": "terrain_follow", "seed": 700004, "crash": false, "rmse": 0.17372477737533962, "clear": 0.14048582315444946, "rec": []}
+{"label": "all sensors x1", "scenario": "terrain_follow", "seed": 700005, "crash": false, "rmse": 0.16535255117543093, "clear": 0.11562114953994751, "rec": []}
+{"label": "all sensors x1", "scenario": "terrain_follow", "seed": 700006, "crash": false, "rmse": 0.14759131220017982, "clear": 0.06931763887405396, "rec": []}
+{"label": "all sensors x1", "scenario": "terrain_follow", "seed": 700007, "crash": false, "rmse": 0.17281357570660585, "clear": 0.1731920838356018, "rec": []}
+{"label": "all sensors x1", "scenario": "terrain_follow", "seed": 700008, "crash": false, "rmse": 0.16583780763010597, "clear": 0.1824548840522766, "rec": []}
+{"label": "all sensors x1", "scenario": "terrain_follow", "seed": 700009, "crash": false, "rmse": 0.1699849336687476, "clear": 0.10120230913162231, "rec": []}
+{"label": "all sensors x1", "scenario": "terrain_follow", "seed": 700010, "crash": false, "rmse": 0.14578818292801385, "clear": 0.1615808606147766, "rec": []}
+{"label": "all sensors x1", "scenario": "terrain_follow", "seed": 700011, "crash": false, "rmse": 0.172185772616435, "clear": 0.11537152528762817, "rec": []}
+{"label": "all sensors x1", "scenario": "terrain_follow", "seed": 700012, "crash": false, "rmse": 0.17961941355891042, "clear": 0.1411927342414856, "rec": []}
+{"label": "all sensors x1", "scenario": "terrain_follow", "seed": 700013, "crash": false, "rmse": 0.14985760154441083, "clear": 0.014259397983551025, "rec": []}
+{"label": "all sensors x1", "scenario": "terrain_follow", "seed": 700014, "crash": false, "rmse": 0.18688986077162667, "clear": 0.20489460229873657, "rec": []}
+{"label": "all sensors x1", "scenario": "terrain_follow", "seed": 700015, "crash": false, "rmse": 0.15271240120807494, "clear": 0.19718343019485474, "rec": []}
+{"label": "all sensors x1", "scenario": "terrain_follow", "seed": 700016, "crash": false, "rmse": 0.16614777703811062, "clear": 0.14878612756729126, "rec": []}
+{"label": "all sensors x1", "scenario": "terrain_follow", "seed": 700017, "crash": false, "rmse": 0.16621860490854504, "clear": 0.15496021509170532, "rec": []}
+{"label": "all sensors x1", "scenario": "terrain_follow", "seed": 700018, "crash": false, "rmse": 0.16279407028325385, "clear": 0.167497456073761, "rec": []}
+{"label": "all sensors x1", "scenario": "terrain_follow", "seed": 700019, "crash": false, "rmse": 0.14801741301536223, "clear": 0.2043173909187317, "rec": []}

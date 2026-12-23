@@ -1,0 +1,36 @@
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "hold", "seed": 700008, "crash": false, "rmse": 0.6680322860782345, "clear": 0.6472114324569702, "rec": []}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "hold", "seed": 700009, "crash": false, "rmse": 0.6347204659144552, "clear": 0.6354327201843262, "rec": []}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "follow", "seed": 700008, "crash": false, "rmse": 0.4838464592570779, "clear": 0.765125036239624, "rec": []}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "follow", "seed": 700009, "crash": false, "rmse": 0.31251192774988085, "clear": 0.5561431646347046, "rec": []}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "crossing", "seed": 700008, "crash": false, "rmse": 0.37504880041969024, "clear": 0.16727644205093384, "rec": [3.090770342778832]}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "crossing", "seed": 700009, "crash": false, "rmse": 0.30754663380034, "clear": 0.17236512899398804, "rec": [1.040782318229624]}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "head_on", "seed": 700008, "crash": false, "rmse": 0.5587736314551727, "clear": 0.09756854176521301, "rec": [null]}
+{"label": "gps x3 mostly shared drift", "hit": "object", "scenario": "head_on", "seed": 700009, "crash": true, "rmse": 0.3265177478127072, "clear": -0.012865066528320312, "rec": [null]}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "double_crossing", "seed": 700008, "crash": false, "rmse": 0.36358177248813, "clear": 0.1505029797554016, "rec": [null, null]}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "double_crossing", "seed": 700009, "crash": false, "rmse": 0.43172454928250165, "clear": 0.009704291820526123, "rec": [null, null]}
+{"label": "gps x3 mostly shared drift", "hit": "object", "scenario": "multi_crossing", "seed": 700008, "crash": true, "rmse": 0.5559730697637592, "clear": -0.03458738327026367, "rec": [null, null]}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "multi_crossing", "seed": 700009, "crash": false, "rmse": 0.4566690440925547, "clear": 0.015187561511993408, "rec": [10.073609527297073, 10.073609527297073]}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "recover_crossing", "seed": 700008, "crash": false, "rmse": 0.6578965075062083, "clear": 0.19220823049545288, "rec": [null, null]}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "recover_crossing", "seed": 700009, "crash": false, "rmse": 0.41114394249385255, "clear": 0.1761043667793274, "rec": [9.344909779807644, 9.344909779807644]}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "popup", "seed": 700008, "crash": false, "rmse": 0.44861154331242437, "clear": 0.11599123477935791, "rec": [null, null]}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "popup", "seed": 700009, "crash": false, "rmse": 0.3834194540384169, "clear": 0.2137371301651001, "rec": [null]}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "manoeuvring", "seed": 700008, "crash": false, "rmse": 0.48673239812780406, "clear": 0.1563088297843933, "rec": [null, null]}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "manoeuvring", "seed": 700009, "crash": false, "rmse": 0.6922696087849626, "clear": 0.18340682983398438, "rec": [null]}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "drone_failure", "seed": 700008, "crash": false, "rmse": 0.44684286203016915, "clear": 0.22511589527130127, "rec": [null]}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "drone_failure", "seed": 700009, "crash": false, "rmse": 0.42760554696927017, "clear": 0.6376343965530396, "rec": [null]}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "turn", "seed": 700008, "crash": false, "rmse": 0.3899376601534743, "clear": 0.6154468059539795, "rec": []}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "turn", "seed": 700009, "crash": false, "rmse": 0.3597560192283904, "clear": 0.6992943286895752, "rec": []}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "agile_leader", "seed": 700008, "crash": false, "rmse": 0.39259518833930057, "clear": 0.7179971933364868, "rec": []}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "agile_leader", "seed": 700009, "crash": false, "rmse": 0.42816418499268444, "clear": 0.7108627557754517, "rec": []}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "gust", "seed": 700008, "crash": false, "rmse": 0.44948164696062215, "clear": 0.6865861415863037, "rec": []}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "gust", "seed": 700009, "crash": false, "rmse": 0.3599249145822135, "clear": 0.6713390350341797, "rec": []}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "slalom", "seed": 700008, "crash": false, "rmse": 0.4528845673374599, "clear": 0.14707714319229126, "rec": []}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "slalom", "seed": 700009, "crash": false, "rmse": 0.45854099909159646, "clear": 0.17580533027648926, "rec": []}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "dense", "seed": 700008, "crash": false, "rmse": 0.5478258635861861, "clear": 0.08877283334732056, "rec": []}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "dense", "seed": 700009, "crash": false, "rmse": 0.40787225983475045, "clear": 0.09873339533805847, "rec": []}
+{"label": "gps x3 mostly shared drift", "hit": "drone", "scenario": "pillar_field", "seed": 700008, "crash": true, "rmse": 0.4730604983273165, "clear": -0.005894899368286133, "rec": []}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "pillar_field", "seed": 700009, "crash": false, "rmse": 0.6568064104694452, "clear": 0.19166958332061768, "rec": []}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "canyon_run", "seed": 700008, "crash": false, "rmse": 0.4429255491003402, "clear": 0.43822193145751953, "rec": []}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "canyon_run", "seed": 700009, "crash": false, "rmse": 0.3642774124660753, "clear": 0.45738649368286133, "rec": []}
+{"label": "gps x3 mostly shared drift", "hit": null, "scenario": "terrain_follow", "seed": 700008, "crash": false, "rmse": 0.5839029093641513, "clear": 0.2541521191596985, "rec": []}
+{"label": "gps x3 mostly shared drift", "hit": "ground", "scenario": "terrain_follow", "seed": 700009, "crash": true, "rmse": 0.2917756362314638, "clear": -0.016619384288787842, "rec": []}
